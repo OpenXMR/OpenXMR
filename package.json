@@ -1,0 +1,18 @@
+{
+  "name": "xmrdex",
+  "private": true,
+  "version": "0.1.0",
+  "description": "OPEN XMR DEX (working title): Monero vault, bridge and exchange contracts, signer, keeper and web app",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "devnet:up": "node infra/scripts/devnet.mjs up",
+    "devnet:down": "node infra/scripts/devnet.mjs down",
+    "devnet:logs": "node infra/scripts/devnet.mjs logs",
+    "devnet:status": "node infra/scripts/devnet.mjs status",
+    "e2e": "node infra/scripts/devnet.mjs wait && node infra/scripts/devnet.mjs e2e-prepare && npm --prefix e2e test"
+  }
+}

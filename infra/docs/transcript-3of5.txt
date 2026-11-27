@@ -1,0 +1,1221 @@
+Monero multisig vault spike: 3-of-5, run id mwybnw1m
+monerod http://monerod:18081, dev wallet http://wallet-dev:18082, signer wallets http://wallet-signer{n}:18082
+All integers are sent as JSON numbers. Amounts are piconero (1 XMR = 1e12).
+
+================================================================================
+(0) Preflight
+================================================================================
+  monerod: version 0.18.5.4-release, nettype fakechain, height 708, offline true
+  [ok] monerod is a regtest node (nettype "fakechain")
+  wallet-dev: wallet RPC version 65568 (1.32), release true
+  signer1: wallet RPC version 65568 (1.32), release true
+  signer2: wallet RPC version 65568 (1.32), release true
+  signer3: wallet RPC version 65568 (1.32), release true
+  signer4: wallet RPC version 65568 (1.32), release true
+  signer5: wallet RPC version 65568 (1.32), release true
+
+================================================================================
+(a) Dev wallet, regtest coins, decoy outputs
+================================================================================
+
+--- an external recipient wallet (used later as a payout target)
+  -> wallet-dev create_wallet {"filename":"spike-mwybnw1m-recipient","password":"<devnet-only>","language":"English"}
+  <- {}  [3403 ms]
+  -> wallet-dev get_address {"account_index":0}
+  <- {"address":"49uH3sFzSe9eNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamNhVMHRQ","addresses":[{"address":"49uH3sFzSe9eNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamNhVMHRQ","address_index":0,"label":"Primary account","used":false}]}  [90 ms]
+  -> wallet-dev make_integrated_address {}
+  <- {"integrated_address":"4Kbx4g5V3ufeNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamZ9vCZy6WYC88B7h8VH","payment_id":"3c1436313acd393f"}  [4 ms]
+  -> wallet-dev close_wallet {}
+  <- {}  [11 ms]
+
+--- the dev (faucet) wallet
+  -> wallet-dev create_wallet {"filename":"spike-mwybnw1m-dev","password":"<devnet-only>","language":"English"}
+  <- {}  [4128 ms]
+  -> wallet-dev get_address {"account_index":0}
+  <- {"address":"48bk8Vf9cppb5mbVp6EFcv4gJyrjf8m54EGyaPS55mqYYHFHyp4MKeCXKBge2L9SF3WRfzNicEZKNbvvhHCP8ia368VM9ET","addresses":[{"address":"48bk8Vf9cppb5mbVp6EFcv4gJyrjf8m54EGyaPS55mqYYHFHyp4MKeCXKBge2L9SF3WRfzNicEZKNbvvhHCP8ia368VM9ET","address_index":0,"label":"Primary account","used":false}]}  [3 ms]
+  -> wallet-dev create_address {"account_index":0,"label":"spike payout target"}
+  <- {"address":"86EptDacKQ7PHiiSfk75y2i5zUDvcCt7sePLU6Xuj9WiVcEorGDeyfq2SRr5FpePV86ZJXyhsH57KETn1SYrq5LnHUPVNBr","address_index":1,"address_indices":[1],"addresses":["86EptDacKQ7PHiiSfk75y2i5zUDvcCt7sePLU6Xuj9WiVcEorGDeyfq2SRr5FpePV86ZJXyhsH57KETn1SYrq5LnHUPVNBr"]}  [4 ms]
+  -> wallet-dev make_integrated_address {}
+  <- {"integrated_address":"4JJR9JUeE6Lb5mbVp6EFcv4gJyrjf8m54EGyaPS55mqYYHFHyp4MKeCXKBge2L9SF3WRfzNicEZKNbvvhHCP8ia38bsspks5ywo4H8oD2X","payment_id":"7204dac80218aa1d"}  [1 ms]
+
+--- mine: coinbase outputs unlock after 60 blocks; ring size 16 needs unlocked outputs to pick decoys from
+  mined 70 block(s) -> chain height 778 (top block 777)  [5338 ms]
+  -> wallet-dev get_balance {"account_index":0}
+  <- {"balance":2459422875693622,"blocks_to_unlock":59,"multisig_import_needed":false,"per_subaddress":[{"account_index":0,"address":"48bk8Vf9cppb5mbVp6EFcv4gJyrjf8m54EGyaPS55mqYYHFHyp4MKeCXKBge2L9SF3WRfzNicEZKNbvvhHCP8ia368VM9ET","address_index":0,"balance":2459422875693622,"blocks_to_unlock":59,"label":"Primary account","num_unspent_outputs":70,"time_to_unlock":0,"unlocked_balance":386502483989993}],"time_to_unlock":0,"unlocked_balance":386502483989993}  [2 ms]
+  [ok] dev wallet has spendable coins: unlocked 386.502483989993 XMR of 2459.422875693622 XMR
+  note: balances are 64-bit integers; this one still fits a double, larger ones do not (2^53 piconero = 9007.199254740992 XMR)
+
+--- integers sent as strings: this release is inconsistent, v0.19 rejects them all - always send numbers
+  -> wallet-dev get_balance {"account_index":"0"}
+  <- ERROR -32602: Invalid params  [2 ms]
+  [ok] a 32-bit field as a string (account_index "0") is rejected: -32602 "Invalid params"
+  -> wallet-dev refresh {"start_height":"0"}
+  <- {"blocks_fetched":0,"received_money":false}  [45 ms]
+  [ok] a 64-bit field as a string (start_height "0") is still accepted by this release
+
+================================================================================
+(b) Key ceremony: 3-of-5
+================================================================================
+
+--- pitfall first: the experimental switch must be given to prepare_multisig (2 throwaway wallets)
+  -> signer1 prepare_multisig {}
+  <- {"multisig_info":"MultisigxV2R1bhyhUxzw3MYbzBC...(189 chars)"}  [4 ms]
+  -> signer2 prepare_multisig {}
+  <- {"multisig_info":"MultisigxV2R19RxTzzpMX6o7sAn...(189 chars)"}  [3 ms]
+  -> signer1 make_multisig {"multisig_info":["MultisigxV2R19RxTzzpMX6o7sAn...(189 chars)"],"threshold":2,"password":"<devnet-only>"}
+  <- {"address":"4449DShSG4xcgWJXyXy2nKX3nPtCc1NAdZFnegKJYXXiZ4Q2S8fUAvncANz7HUQ6dc4CQj6wC64KEibBbm8AqXCMPAjTrUA","multisig_info":"MultisigxV2Rn1LVHwdSLjLS2ePv...(236 chars)"}  [806 ms]
+  -> signer2 make_multisig {"multisig_info":["MultisigxV2R1bhyhUxzw3MYbzBC...(189 chars)"],"threshold":2,"password":"<devnet-only>"}
+  <- {"address":"4449DShSG4xcgWJXyXy2nKX3nPtCc1NAdZFnegKJYXXiZ4Q2S8fUAvncANz7HUQ6dc4CQj6wC64KEibBbm8AqXCMPAjTrUA","multisig_info":"MultisigxV2Rn1LVHwdSLjLS2ePv...(236 chars)"}  [787 ms]
+  -> signer1 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1LVHwdSLjLS2ePv...(236 chars)"],"password":"<devnet-only>"}
+  <- ERROR -48: This wallet is multisig, and multisig is disabled. Multisig is an experimental feature and may have bugs. Things that could go wrong include: funds sent to a multisig wallet can't be spent at all, can only be spent with the participation of a malicious group member, or can be stolen by a malicious group member. You can enable it by running this once in monero-wallet-cli: set enable-multisig-experimental 1  [2 ms]
+  [ok] without enable_multisig_experimental the ceremony is refused at: exchange_multisig_keys (-48: This wallet is multisig, and multisig is disabled. Multisig ...)
+  -> signer1 prepare_multisig {"enable_multisig_experimental":true}
+  <- ERROR -28: This wallet is already multisig  [3 ms]
+  note: the wallet is now multisig with the switch off, and prepare_multisig refuses it (-28 "This wallet is already multisig"): no RPC is left to turn the switch on; start again with new wallets
+
+--- create one fresh wallet per signer
+  -> signer1 create_wallet {"filename":"spike-mwybnw1m-signer1","password":"<devnet-only>","language":"English"}
+  <- {}  [6856 ms]
+  -> signer2 create_wallet {"filename":"spike-mwybnw1m-signer2","password":"<devnet-only>","language":"English"}
+  <- {}  [4258 ms]
+  -> signer3 create_wallet {"filename":"spike-mwybnw1m-signer3","password":"<devnet-only>","language":"English"}
+  <- {}  [2461 ms]
+  -> signer4 create_wallet {"filename":"spike-mwybnw1m-signer4","password":"<devnet-only>","language":"English"}
+  <- {}  [2068 ms]
+  -> signer5 create_wallet {"filename":"spike-mwybnw1m-signer5","password":"<devnet-only>","language":"English"}
+  <- {}  [3500 ms]
+
+--- round 1a: prepare_multisig on every signer (this is where the experimental switch is set)
+  -> signer1 prepare_multisig {"enable_multisig_experimental":true}
+  <- {"multisig_info":"MultisigxV2R146xtRKTQzMsQHeH...(189 chars)"}  [3 ms]
+  -> signer2 prepare_multisig {"enable_multisig_experimental":true}
+  <- {"multisig_info":"MultisigxV2R1F71onueJqXf3V56...(189 chars)"}  [4 ms]
+  -> signer3 prepare_multisig {"enable_multisig_experimental":true}
+  <- {"multisig_info":"MultisigxV2R1evWQyWMTXaeL7xQ...(189 chars)"}  [3 ms]
+  -> signer4 prepare_multisig {"enable_multisig_experimental":true}
+  <- {"multisig_info":"MultisigxV2R1ecSSg5C15PQYuvB...(189 chars)"}  [1 ms]
+  -> signer5 prepare_multisig {"enable_multisig_experimental":true}
+  <- {"multisig_info":"MultisigxV2R164ecUDSxzJbU1g7...(189 chars)"}  [2 ms]
+
+--- round 1b: make_multisig with the 4 other messages and the threshold
+  -> signer1 make_multisig {"multisig_info":["MultisigxV2R1F71onueJqXf3V56...(189 chars)","MultisigxV2R1evWQyWMTXaeL7xQ...(189 chars)","MultisigxV2R1ecSSg5C15PQYuvB...(189 chars)","MultisigxV2R164ecUDSxzJbU1g7...(189 chars)"],"threshold":3,"password":"<devnet-only>"}
+  <- {"address":"41fJjQDhryD1111111111111111111111111111111111AeT9QF5Q3zDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUV6nU4a","multisig_info":"MultisigxV2Rn1La1dVecePZ2fY7...(324 chars)"}  [749 ms]
+  -> signer2 make_multisig {"multisig_info":["MultisigxV2R146xtRKTQzMsQHeH...(189 chars)","MultisigxV2R1evWQyWMTXaeL7xQ...(189 chars)","MultisigxV2R1ecSSg5C15PQYuvB...(189 chars)","MultisigxV2R164ecUDSxzJbU1g7...(189 chars)"],"threshold":3,"password":"<devnet-only>"}
+  <- {"address":"41fJjQDhryD1111111111111111111111111111111111AeT9QF5Q3zDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUV6nU4a","multisig_info":"MultisigxV2Rn1LazopzSE218ZH3...(324 chars)"}  [803 ms]
+  -> signer3 make_multisig {"multisig_info":["MultisigxV2R146xtRKTQzMsQHeH...(189 chars)","MultisigxV2R1F71onueJqXf3V56...(189 chars)","MultisigxV2R1ecSSg5C15PQYuvB...(189 chars)","MultisigxV2R164ecUDSxzJbU1g7...(189 chars)"],"threshold":3,"password":"<devnet-only>"}
+  <- {"address":"41fJjQDhryD1111111111111111111111111111111111AeT9QF5Q3zDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUV6nU4a","multisig_info":"MultisigxV2Rn1LazopzSE218ZH3...(324 chars)"}  [793 ms]
+  -> signer4 make_multisig {"multisig_info":["MultisigxV2R146xtRKTQzMsQHeH...(189 chars)","MultisigxV2R1F71onueJqXf3V56...(189 chars)","MultisigxV2R1evWQyWMTXaeL7xQ...(189 chars)","MultisigxV2R164ecUDSxzJbU1g7...(189 chars)"],"threshold":3,"password":"<devnet-only>"}
+  <- {"address":"41fJjQDhryD1111111111111111111111111111111111AeT9QF5Q3zDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUV6nU4a","multisig_info":"MultisigxV2Rn1La5d2C2FPFZQxL...(324 chars)"}  [807 ms]
+  -> signer5 make_multisig {"multisig_info":["MultisigxV2R146xtRKTQzMsQHeH...(189 chars)","MultisigxV2R1F71onueJqXf3V56...(189 chars)","MultisigxV2R1evWQyWMTXaeL7xQ...(189 chars)","MultisigxV2R1ecSSg5C15PQYuvB...(189 chars)"],"threshold":3,"password":"<devnet-only>"}
+  <- {"address":"41fJjQDhryD1111111111111111111111111111111111AeT9QF5Q3zDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUV6nU4a","multisig_info":"MultisigxV2Rn1Lahc3pEw8FFdrH...(324 chars)"}  [746 ms]
+
+--- exchange_multisig_keys round 1: every signer gets the 4 messages of the previous round
+  -> signer1 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1LazopzSE218ZH3...(324 chars)","MultisigxV2Rn1LazopzSE218ZH3...(324 chars)","MultisigxV2Rn1La5d2C2FPFZQxL...(324 chars)","MultisigxV2Rn1Lahc3pEw8FFdrH...(324 chars)"],"password":"<devnet-only>"}
+  <- {"address":"","multisig_info":"MultisigxV2Rn1WN5kzcpKrWY633...(412 chars)"}  [95 ms]
+  -> signer2 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1La1dVecePZ2fY7...(324 chars)","MultisigxV2Rn1LazopzSE218ZH3...(324 chars)","MultisigxV2Rn1La5d2C2FPFZQxL...(324 chars)","MultisigxV2Rn1Lahc3pEw8FFdrH...(324 chars)"],"password":"<devnet-only>"}
+  <- {"address":"","multisig_info":"MultisigxV2Rn1WMzJpEezWcVbLs...(412 chars)"}  [70 ms]
+  -> signer3 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1La1dVecePZ2fY7...(324 chars)","MultisigxV2Rn1LazopzSE218ZH3...(324 chars)","MultisigxV2Rn1La5d2C2FPFZQxL...(324 chars)","MultisigxV2Rn1Lahc3pEw8FFdrH...(324 chars)"],"password":"<devnet-only>"}
+  <- {"address":"","multisig_info":"MultisigxV2Rn1WNNyRai1gHEppL...(412 chars)"}  [73 ms]
+  -> signer4 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1La1dVecePZ2fY7...(324 chars)","MultisigxV2Rn1LazopzSE218ZH3...(324 chars)","MultisigxV2Rn1LazopzSE218ZH3...(324 chars)","MultisigxV2Rn1Lahc3pEw8FFdrH...(324 chars)"],"password":"<devnet-only>"}
+  <- {"address":"","multisig_info":"MultisigxV2Rn1WLkV2vrsPEDQnd...(412 chars)"}  [74 ms]
+  -> signer5 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1La1dVecePZ2fY7...(324 chars)","MultisigxV2Rn1LazopzSE218ZH3...(324 chars)","MultisigxV2Rn1LazopzSE218ZH3...(324 chars)","MultisigxV2Rn1La5d2C2FPFZQxL...(324 chars)"],"password":"<devnet-only>"}
+  <- {"address":"","multisig_info":"MultisigxV2Rn1WMCjmqr2yiPNkv...(412 chars)"}  [70 ms]
+
+--- exchange_multisig_keys round 2: every signer gets the 4 messages of the previous round
+  -> signer1 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1WMzJpEezWcVbLs...(412 chars)","MultisigxV2Rn1WNNyRai1gHEppL...(412 chars)","MultisigxV2Rn1WLkV2vrsPEDQnd...(412 chars)","MultisigxV2Rn1WMCjmqr2yiPNkv...(412 chars)"],"password":"<devnet-only>"}
+  <- {"address":"","multisig_info":"MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"}  [74 ms]
+  -> signer2 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1WN5kzcpKrWY633...(412 chars)","MultisigxV2Rn1WNNyRai1gHEppL...(412 chars)","MultisigxV2Rn1WLkV2vrsPEDQnd...(412 chars)","MultisigxV2Rn1WMCjmqr2yiPNkv...(412 chars)"],"password":"<devnet-only>"}
+  <- {"address":"","multisig_info":"MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"}  [70 ms]
+  -> signer3 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1WN5kzcpKrWY633...(412 chars)","MultisigxV2Rn1WMzJpEezWcVbLs...(412 chars)","MultisigxV2Rn1WLkV2vrsPEDQnd...(412 chars)","MultisigxV2Rn1WMCjmqr2yiPNkv...(412 chars)"],"password":"<devnet-only>"}
+  <- {"address":"","multisig_info":"MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"}  [82 ms]
+  -> signer4 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1WN5kzcpKrWY633...(412 chars)","MultisigxV2Rn1WMzJpEezWcVbLs...(412 chars)","MultisigxV2Rn1WNNyRai1gHEppL...(412 chars)","MultisigxV2Rn1WMCjmqr2yiPNkv...(412 chars)"],"password":"<devnet-only>"}
+  <- {"address":"","multisig_info":"MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"}  [64 ms]
+  -> signer5 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1WN5kzcpKrWY633...(412 chars)","MultisigxV2Rn1WMzJpEezWcVbLs...(412 chars)","MultisigxV2Rn1WNNyRai1gHEppL...(412 chars)","MultisigxV2Rn1WLkV2vrsPEDQnd...(412 chars)"],"password":"<devnet-only>"}
+  <- {"address":"","multisig_info":"MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"}  [66 ms]
+
+--- exchange_multisig_keys round 3: every signer gets the 4 messages of the previous round
+  -> signer1 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"],"password":"<devnet-only>"}
+  <- {"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","multisig_info":"MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"}  [785 ms]
+  -> signer2 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"],"password":"<devnet-only>"}
+  <- {"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","multisig_info":"MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"}  [861 ms]
+  -> signer3 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"],"password":"<devnet-only>"}
+  <- {"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","multisig_info":"MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"}  [813 ms]
+  -> signer4 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"],"password":"<devnet-only>"}
+  <- {"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","multisig_info":"MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"}  [909 ms]
+  -> signer5 exchange_multisig_keys {"multisig_info":["MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)","MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"],"password":"<devnet-only>"}
+  <- {"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","multisig_info":"MultisigxV2Rn1fukkvm9p1a8EGi...(236 chars)"}  [795 ms]
+
+--- result
+  -> signer1 is_multisig {}
+  <- {"multisig":true,"ready":true,"threshold":3,"total":5}  [4 ms]
+  [ok] signer1: is_multisig = multisig true, ready true, threshold 3, total 5
+  -> signer2 is_multisig {}
+  <- {"multisig":true,"ready":true,"threshold":3,"total":5}  [3 ms]
+  [ok] signer2: is_multisig = multisig true, ready true, threshold 3, total 5
+  -> signer3 is_multisig {}
+  <- {"multisig":true,"ready":true,"threshold":3,"total":5}  [3 ms]
+  [ok] signer3: is_multisig = multisig true, ready true, threshold 3, total 5
+  -> signer4 is_multisig {}
+  <- {"multisig":true,"ready":true,"threshold":3,"total":5}  [2 ms]
+  [ok] signer4: is_multisig = multisig true, ready true, threshold 3, total 5
+  -> signer5 is_multisig {}
+  <- {"multisig":true,"ready":true,"threshold":3,"total":5}  [5 ms]
+  [ok] signer5: is_multisig = multisig true, ready true, threshold 3, total 5
+  [ok] all 5 signers report the same vault address: 48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP
+  [ok] key exchange needed make_multisig + 3 exchange_multisig_keys round(s) (expected N-M+1 = 3); the last one is a verification round
+  note: make_multisig already returned an address (41fJjQDhryD1...); it is NOT the final vault address - only trust the address once is_multisig says ready
+  ceremony took 8848 ms (5 wallets, sequential calls)
+
+================================================================================
+(c) Vault keys; a view-only wallet from address + private view key
+================================================================================
+
+--- private view key (the same secret in every signer wallet; public by design in this system)
+  [ok] all signers return the same private view key: d1edbdf5345fc16f60607094e4008a90884afd8361ed783e24d99906704fff0e
+
+--- public spend key: the wallet RPC has no call for it; it is bytes 1..32 of the decoded address
+  [ok] vault address decodes (tag 18, checksum ok true)
+  vaultSpendPub (bytes32) = 0xc2450c05f41d2b37ddba60f3680f7cb03c035cb2722dedb71ed606697d04887f
+  vaultViewPriv (bytes32) = 0xd1edbdf5345fc16f60607094e4008a90884afd8361ed783e24d99906704fff0e
+  vault public view key   = 0xfe88bd274871c94ad1e1174074fd534e758b928a8324f6c961f7b9c446a6edf3
+
+================================================================================
+(d) Subaddresses, deposits, and how incoming outputs are reported
+================================================================================
+
+--- subaddresses (account 0, index 1 and 2): created on signer 1
+  -> signer1 create_address {"account_index":0,"count":2,"label":"route"}
+  <- {"address":"89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR","address_index":1,"address_indices":[1,2],"addresses":["89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR","8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z"]}  [7 ms]
+  [ok] create_address returned index 1 and 2
+
+--- another signer has not "created" them yet: get_address refuses, get_address_index resolves (lookahead table)
+  -> signer2 get_address {"account_index":0,"address_index":[1,2]}
+  <- ERROR -15: address index is out of bound  [2 ms]
+  [ok] signer2 get_address for an index it has not created: refused with error -15 "address index is out of bound"
+  -> signer2 get_address_index {"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z"}
+  <- {"index":{"major":0,"minor":2}}  [2 ms]
+  [ok] signer2 get_address_index maps the subaddress to (0, 2) without creating it
+  -> signer2 create_address {"account_index":0,"count":2,"label":"route"}
+  <- {"address":"89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR","address_index":1,"address_indices":[1,2],"addresses":["89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR","8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z"]}  [6 ms]
+  [ok] signer2 derives the same subaddresses 1 and 2
+  [ok] signer3 derives the same subaddresses 1 and 2
+  [ok] signer4 derives the same subaddresses 1 and 2
+  [ok] signer5 derives the same subaddresses 1 and 2
+
+--- deposits from the dev wallet: A = 5 XMR to index 1; B = 3 XMR to index 2; C = one tx with two outputs (2 + 1 XMR) to index 2
+  -> wallet-dev transfer {"destinations":[{"address":"89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR","amount":5000000000000}],"account_index":0,"priority":0}
+  <- {"amount":5000000000000,"amounts_by_dest":{"amounts":[5000000000000]},"fee":2601600000,"multisig_txset":"","spent_key_images":{"key_images":["b61af622395a74f9066cd43373958d4243c644c0d8d78dc71b3df123757ebdb2","52bb4843e7f93cad0dcf539680b213ed86e9377e5340964c5bd79165c7976852"]},"tx_blob":"","tx_hash":"d8d8f1db29b12f69de6f309f4e45c77baacc97b998262c501c02aaadc4ad98f7","tx_key":"","tx_metadata":"","unsigned_txset":"","weight":2168}  [668 ms]
+  -> wallet-dev transfer {"destinations":[{"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z","amount":3000000000000}],"account_index":0,"priority":0}
+  <- {"amount":3000000000000,"amounts_by_dest":{"amounts":[3000000000000]},"fee":1809600000,"multisig_txset":"","spent_key_images":{"key_images":["84e29dabaa75e6b6ff47c68a832daf747fedefa27c2800b2f36fb8528d25692a"]},"tx_blob":"","tx_hash":"4d0baa0e38faea247c411c41cc08f715925741e3c067e7701515f40d89b90080","tx_key":"","tx_metadata":"","unsigned_txset":"","weight":1508}  [260 ms]
+  -> wallet-dev transfer {"destinations":[{"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z","amount":2000000000000},{"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z","amount":1000000000000}],"account_index":0,"priority":0}
+  <- {"amount":3000000000000,"amounts_by_dest":{"amounts":[2000000000000,1000000000000]},"fee":2515200000,"multisig_txset":"","spent_key_images":{"key_images":["965b76d858b99703d53f370b0395379ef31bc0c0a78eddc89c20b2765ddf908d"]},"tx_blob":"","tx_hash":"a323accd4e280990e8830eb420920895135a9deab51e4324c65d731fd6180d4c","tx_key":"","tx_metadata":"","unsigned_txset":"","weight":2096}  [337 ms]
+
+--- 0 confirmations: get_transfers with pool:true shows them (per transaction and subaddress); incoming_transfers does not
+  -> signer1 get_transfers {"in":true,"pool":true,"account_index":0}
+  <- [47 ms]
+     {
+       "pool": [
+         {
+           "address": "89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR",
+           "amount": 5000000000000,
+           "amounts": [
+             5000000000000
+           ],
+           "double_spend_seen": false,
+           "fee": 2601600000,
+           "height": 0,
+           "locked": true,
+           "note": "",
+           "payment_id": "0000000000000000",
+           "subaddr_index": {
+             "major": 0,
+             "minor": 1
+           },
+           "subaddr_indices": [
+             {
+               "major": 0,
+               "minor": 1
+             }
+           ],
+           "suggested_confirmations_threshold": 1,
+           "timestamp": 1795744136,
+           "txid": "d8d8f1db29b12f69de6f309f4e45c77baacc97b998262c501c02aaadc4ad98f7",
+           "type": "pool",
+           "unlock_time": 0
+         },
+         {
+           "address": "8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z",
+           "amount": 3000000000000,
+           "amounts": [
+             3000000000000
+           ],
+           "double_spend_seen": false,
+           "fee": 1809600000,
+           "height": 0,
+           "locked": true,
+           "note": "",
+           "payment_id": "0000000000000000",
+           "subaddr_index": {
+             "major": 0,
+             "minor": 2
+           },
+           "subaddr_indices": [
+             {
+               "major": 0,
+               "minor": 2
+             }
+           ],
+           "suggested_confirmations_threshold": 1,
+           "timestamp": 1795744136,
+           "txid": "4d0baa0e38faea247c411c41cc08f715925741e3c067e7701515f40d89b90080",
+           "type": "pool",
+           "unlock_time": 0
+         },
+         {
+           "address": "8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z",
+           "amount": 3000000000000,
+           "amounts": [
+             2000000000000,
+             1000000000000
+           ],
+           "double_spend_seen": false,
+           "fee": 2515200000,
+           "height": 0,
+           "locked": true,
+           "note": "",
+           "payment_id": "0000000000000000",
+           "subaddr_index": {
+             "major": 0,
+             "minor": 2
+           },
+           "subaddr_indices": [
+             {
+               "major": 0,
+               "minor": 2
+             }
+           ],
+           "suggested_confirmations_threshold": 1,
+           "timestamp": 1795744136,
+           "txid": "a323accd4e280990e8830eb420920895135a9deab51e4324c65d731fd6180d4c",
+           "type": "pool",
+           "unlock_time": 0
+         }
+       ]
+     }
+  [ok] signer1 sees 3 pool entries and no confirmed entry
+  [ok] incoming_transfers is empty while the deposits are unconfirmed
+
+--- 1 confirmation: every field of incoming_transfers (one entry per output)
+  mined 1 block(s) -> chain height 779 (top block 778)  [73 ms]
+  -> signer1 incoming_transfers {"transfer_type":"all","account_index":0}
+  <- [2 ms]
+     {
+       "transfers": [
+         {
+           "amount": 3000000000000,
+           "block_height": 778,
+           "frozen": false,
+           "global_index": 869,
+           "key_image": "",
+           "pubkey": "5553b4b157c6368638bfae2acf5fcd6dd0047741a9a923a81f49b808013b77a5",
+           "spent": false,
+           "subaddr_index": {
+             "major": 0,
+             "minor": 2
+           },
+           "tx_hash": "4d0baa0e38faea247c411c41cc08f715925741e3c067e7701515f40d89b90080",
+           "unlocked": false
+         },
+         {
+           "amount": 5000000000000,
+           "block_height": 778,
+           "frozen": false,
+           "global_index": 871,
+           "key_image": "",
+           "pubkey": "48f68a8b0a9520643254b8423b02f584d0c4ba5c81855ddd75804f533ae2a7b2",
+           "spent": false,
+           "subaddr_index": {
+             "major": 0,
+             "minor": 1
+           },
+           "tx_hash": "d8d8f1db29b12f69de6f309f4e45c77baacc97b998262c501c02aaadc4ad98f7",
+           "unlocked": false
+         },
+         {
+           "amount": 2000000000000,
+           "block_height": 778,
+           "frozen": false,
+           "global_index": 872,
+           "key_image": "",
+           "pubkey": "fbf0ce0860c5244fd2593d0db7ab420bc75f65ec9e61d5b6c01299b9118b9953",
+           "spent": false,
+           "subaddr_index": {
+             "major": 0,
+             "minor": 2
+           },
+           "tx_hash": "a323accd4e280990e8830eb420920895135a9deab51e4324c65d731fd6180d4c",
+           "unlocked": false
+         },
+         {
+           "amount": 1000000000000,
+           "block_height": 778,
+           "frozen": false,
+           "global_index": 873,
+           "key_image": "",
+           "pubkey": "fbb21f0f710b9c05c794f42f6b263c3d1a2ffbb0efb3fa041f237aa4e8267aca",
+           "spent": false,
+           "subaddr_index": {
+             "major": 0,
+             "minor": 2
+           },
+           "tx_hash": "a323accd4e280990e8830eb420920895135a9deab51e4324c65d731fd6180d4c",
+           "unlocked": false
+         }
+       ]
+     }
+  [ok] signer1 lists 4 outputs (deposit C has two): amounts 3.000000000000 XMR, 5.000000000000 XMR, 2.000000000000 XMR, 1.000000000000 XMR
+  [ok] each output has pubkey (one-time output key), block_height, unlocked=false (below 10 confirmations), spent=false, frozen=false
+  [ok] the 4 one-time output keys are distinct
+  [ok] key_image is "" for every output: a multisig wallet does not know key images before the info exchange
+  [ok] subaddr_index maps the outputs to the right subaddress: 5 XMR on index 1, 6 XMR on index 2
+  [ok] signer2 lists the same outputs in the same order
+  [ok] signer3 lists the same outputs in the same order
+  [ok] signer4 lists the same outputs in the same order
+  [ok] signer5 lists the same outputs in the same order
+
+--- get_transfers (in): one entry per transaction and subaddress - unlock_time, locked and confirmations live here
+  -> signer1 get_transfers {"in":true,"account_index":0}
+  <- [3 ms]
+     {
+       "in": [
+         {
+           "address": "8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z",
+           "amount": 3000000000000,
+           "amounts": [
+             2000000000000,
+             1000000000000
+           ],
+           "confirmations": 1,
+           "double_spend_seen": false,
+           "fee": 2515200000,
+           "height": 778,
+           "locked": true,
+           "note": "",
+           "payment_id": "0000000000000000",
+           "subaddr_index": {
+             "major": 0,
+             "minor": 2
+           },
+           "subaddr_indices": [
+             {
+               "major": 0,
+               "minor": 2
+             }
+           ],
+           "suggested_confirmations_threshold": 1,
+           "timestamp": 1795744136,
+           "txid": "a323accd4e280990e8830eb420920895135a9deab51e4324c65d731fd6180d4c",
+           "type": "in",
+           "unlock_time": 0
+         },
+         {
+           "address": "89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR",
+           "amount": 5000000000000,
+           "amounts": [
+             5000000000000
+           ],
+           "confirmations": 1,
+           "double_spend_seen": false,
+           "fee": 2601600000,
+           "height": 778,
+           "locked": true,
+           "note": "",
+           "payment_id": "0000000000000000",
+           "subaddr_index": {
+             "major": 0,
+             "minor": 1
+           },
+           "subaddr_indices": [
+             {
+               "major": 0,
+               "minor": 1
+             }
+           ],
+           "suggested_confirmations_threshold": 1,
+           "timestamp": 1795744136,
+           "txid": "d8d8f1db29b12f69de6f309f4e45c77baacc97b998262c501c02aaadc4ad98f7",
+           "type": "in",
+           "unlock_time": 0
+         },
+         {
+           "address": "8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z",
+           "amount": 3000000000000,
+           "amounts": [
+             3000000000000
+           ],
+           "confirmations": 1,
+           "double_spend_seen": false,
+           "fee": 1809600000,
+           "height": 778,
+           "locked": true,
+           "note": "",
+           "payment_id": "0000000000000000",
+           "subaddr_index": {
+             "major": 0,
+             "minor": 2
+           },
+           "subaddr_indices": [
+             {
+               "major": 0,
+               "minor": 2
+             }
+           ],
+           "suggested_confirmations_threshold": 1,
+           "timestamp": 1795744136,
+           "txid": "4d0baa0e38faea247c411c41cc08f715925741e3c067e7701515f40d89b90080",
+           "type": "in",
+           "unlock_time": 0
+         }
+       ]
+     }
+  [ok] get_transfers lists 3 entries for the 4 outputs
+  [ok] deposit C is one entry: amount 3.000000000000 XMR, amounts [2.000000000000 XMR, 1.000000000000 XMR]
+  [ok] entries carry unlock_time 0, locked true, confirmations 1, height, type "in"
+
+--- the join a deposit watcher needs: output key and amount from incoming_transfers, lock data from get_transfers, block hash from the daemon
+  out_pub_key=5553b4b157c6368638bfae2acf5fcd6dd0047741a9a923a81f49b808013b77a5 amount=3000000000000 txid=4d0baa0e38faea24... subaddr=(0,2) height=778 block_hash=6cd829fc82e36f63... confirmations=1 unlock_time=0 locked=true unlocked=false
+  out_pub_key=48f68a8b0a9520643254b8423b02f584d0c4ba5c81855ddd75804f533ae2a7b2 amount=5000000000000 txid=d8d8f1db29b12f69... subaddr=(0,1) height=778 block_hash=6cd829fc82e36f63... confirmations=1 unlock_time=0 locked=true unlocked=false
+  out_pub_key=fbf0ce0860c5244fd2593d0db7ab420bc75f65ec9e61d5b6c01299b9118b9953 amount=2000000000000 txid=a323accd4e280990... subaddr=(0,2) height=778 block_hash=6cd829fc82e36f63... confirmations=1 unlock_time=0 locked=true unlocked=false
+  out_pub_key=fbb21f0f710b9c05c794f42f6b263c3d1a2ffbb0efb3fa041f237aa4e8267aca amount=1000000000000 txid=a323accd4e280990... subaddr=(0,2) height=778 block_hash=6cd829fc82e36f63... confirmations=1 unlock_time=0 locked=true unlocked=false
+
+--- view-only wallet from address + private view key (on the dev wallet RPC)
+  -> wallet-dev generate_from_keys {"filename":"spike-mwybnw1m-view","address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","viewkey":"d1edbdf5345fc16f60607094e4008a90884afd8361ed783e24d99906704fff0e","password":"<devnet-only>","restore_height":708}
+  <- {"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","info":"Watch-only wallet has been generated successfully."}  [5410 ms]
+  [ok] generate_from_keys accepted the key pair: "Watch-only wallet has been generated successfully."
+  -> wallet-dev incoming_transfers {"transfer_type":"all","account_index":0}
+  <- {"transfers":[{"amount":3000000000000,"block_height":778,"frozen":false,"global_index":869,"key_image":"","pubkey":"5553b4b157c6368638bfae2acf5fcd6dd0047741a9a923a81f49b808013b77a5","spent":false,"subaddr_index":{"major":0,"minor":2},"tx_hash":"4d0baa0e38faea247c411c41cc08f715925741e3c067e7701515f40d89b90080","unlocked":false},{"amount":5000000000000,"block_height":778,"frozen":false,"global_index":871,"key_image":"","pubkey":"48f68a8b0a9520643254b8423b02f584d0c4ba5c81855ddd75804f533ae2a7b2","spent":false,"subaddr_index":{"major":0,"minor":1},"tx_hash":"d8d8f1db29b12f69de6f309f4e45c77baacc97b998262c501c02aaadc4ad98f7","unlocked":false},{"amount":2000000000000,"block_height":778,"frozen":false,"global_index":872,"key_image":"","pubkey":"fbf0ce0860c5244fd2593d0db7ab420bc75f65ec9e61d5b6c01299b9118b9953","spent":false,"subaddr_index":{"major":0,"minor":2},"tx_hash":"a323accd4e280990e8830eb420920895135a9deab51e4324c65d731fd6180d4c","unlocked":false},{"amount":1000000000000,"block_height":778,"frozen":false,"global_index":873,"key_image":"","pubkey":"fbb21f0f710b9c05c794f42f6b263c3d1a2ffbb0efb3fa041f237aa4e8267aca","spent":false,"subaddr_index":{"major":0,"minor":2},"tx_hash":"a323accd4e280990e8830eb420920895135a9deab51e4324c65d731fd6180d4c","unlocked":false}]}  [1 ms]
+  [ok] the view-only wallet sees the same 4 deposit outputs (keys, amounts, subaddresses) without creating any subaddress
+  -> wallet-dev get_balance {"account_index":0}
+  <- {"balance":11000000000000,"blocks_to_unlock":9,"multisig_import_needed":false,"per_subaddress":[{"account_index":0,"address":"89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR","address_index":1,"balance":5000000000000,"blocks_to_unlock":9,"label":"","num_unspent_outputs":1,"time_to_unlock":0,"unlocked_balance":0},{"account_index":0,"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z","address_index":2,"balance":6000000000000,"blocks_to_unlock":9,"label":"","num_unspent_outputs":3,"time_to_unlock":0,"unlocked_balance":0}],"time_to_unlock":0,"unlocked_balance":0}  [3 ms]
+  [ok] view-only balance 11.000000000000 XMR
+  -> wallet-dev describe_transfer {"multisig_txset":"00"}
+  <- ERROR -29: command not supported by watch-only wallet  [2 ms]
+  [ok] describe_transfer on a view-only wallet: refused with error -29 "command not supported by watch-only wallet"
+
+--- lock boundary: 9 confirmations
+  mined 8 block(s) -> chain height 787 (top block 786)  [618 ms]
+  -> signer1 get_balance {"account_index":0}
+  <- {"balance":11000000000000,"blocks_to_unlock":1,"multisig_import_needed":true,"per_subaddress":[{"account_index":0,"address":"89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR","address_index":1,"balance":5000000000000,"blocks_to_unlock":1,"label":"route","num_unspent_outputs":1,"time_to_unlock":0,"unlocked_balance":0},{"account_index":0,"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z","address_index":2,"balance":6000000000000,"blocks_to_unlock":1,"label":"route","num_unspent_outputs":3,"time_to_unlock":0,"unlocked_balance":0}],"time_to_unlock":0,"unlocked_balance":0}  [2 ms]
+  [ok] at 9 confirmations: balance 11.000000000000 XMR, unlocked 0, blocks_to_unlock 1, locked true
+
+--- lock boundary: 10 confirmations
+  mined 1 block(s) -> chain height 788 (top block 787)  [71 ms]
+  -> signer1 get_balance {"account_index":0}
+  <- {"balance":11000000000000,"blocks_to_unlock":0,"multisig_import_needed":true,"per_subaddress":[{"account_index":0,"address":"89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR","address_index":1,"balance":5000000000000,"blocks_to_unlock":0,"label":"route","num_unspent_outputs":1,"time_to_unlock":0,"unlocked_balance":5000000000000},{"account_index":0,"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z","address_index":2,"balance":6000000000000,"blocks_to_unlock":0,"label":"route","num_unspent_outputs":3,"time_to_unlock":0,"unlocked_balance":6000000000000}],"time_to_unlock":0,"unlocked_balance":11000000000000}  [3 ms]
+  [ok] at 10 confirmations: unlocked_balance = balance, blocks_to_unlock 0, locked false, incoming_transfers unlocked true
+  [ok] get_balance says multisig_import_needed: true (new outputs, no info exchange yet)
+
+================================================================================
+(e) Info exchange, payout 1 (two recipients), inspection before signing
+================================================================================
+
+--- (g3a) stale info: building a transfer before any info exchange
+  -> signer1 transfer {"destinations":[{"address":"49uH3sFzSe9eNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamNhVMHRQ","amount":1500000000000},{"address":"86EptDacKQ7PHiiSfk75y2i5zUDvcCt7sePLU6Xuj9WiVcEorGDeyfq2SRr5FpePV86ZJXyhsH57KETn1SYrq5LnHUPVNBr","amount":700000000000}],"account_index":0,"priority":0}
+  <- ERROR -16: No transaction created  [397 ms]
+  [ok] transfer before the first import_multisig_info: refused with error -16 "No transaction created"
+
+--- multisig info exchange (round 1, all signers): signer1, signer2, signer3, signer4, signer5
+  -> signer1 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(8336 chars)"}  [45 ms]
+  -> signer2 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(8336 chars)"}  [62 ms]
+  -> signer3 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(8336 chars)"}  [51 ms]
+  -> signer4 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(8336 chars)"}  [51 ms]
+  -> signer5 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(8336 chars)"}  [49 ms]
+  -> signer1 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)"]}
+  <- {"n_outputs":4}  [341 ms]
+  -> signer2 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)"]}
+  <- {"n_outputs":4}  [320 ms]
+  -> signer3 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)"]}
+  <- {"n_outputs":4}  [412 ms]
+  -> signer4 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)"]}
+  <- {"n_outputs":4}  [336 ms]
+  -> signer5 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)","4d6f6e65726f206d756c74697369...(8336 chars)"]}
+  <- {"n_outputs":4}  [364 ms]
+  exchange round took 2069 ms in total
+  -> signer1 get_balance {"account_index":0}
+  <- {"balance":11000000000000,"blocks_to_unlock":0,"multisig_import_needed":false,"per_subaddress":[{"account_index":0,"address":"89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR","address_index":1,"balance":5000000000000,"blocks_to_unlock":0,"label":"route","num_unspent_outputs":1,"time_to_unlock":0,"unlocked_balance":5000000000000},{"account_index":0,"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z","address_index":2,"balance":6000000000000,"blocks_to_unlock":0,"label":"route","num_unspent_outputs":3,"time_to_unlock":0,"unlocked_balance":6000000000000}],"time_to_unlock":0,"unlocked_balance":11000000000000}  [3 ms]
+  [ok] after the exchange get_balance says multisig_import_needed: false
+  -> signer1 incoming_transfers {"transfer_type":"all","account_index":0}
+  <- {"transfers":[{"amount":3000000000000,"block_height":778,"frozen":false,"global_index":869,"key_image":"65bf26d149ba44aa8653db2a93a99040577f7e35a0e062b53cf9252f569323ba","pubkey":"5553b4b157c6368638bfae2acf5fcd6dd0047741a9a923a81f49b808013b77a5","spent":false,"subaddr_index":{"major":0,"minor":2},"tx_hash":"4d0baa0e38faea247c411c41cc08f715925741e3c067e7701515f40d89b90080","unlocked":true},{"amount":5000000000000,"block_height":778,"frozen":false,"global_index":871,"key_image":"1d7f04183428fbdb97a493c5f1ca642a32d092a8aaf5e45f0bc8d339a16106cf","pubkey":"48f68a8b0a9520643254b8423b02f584d0c4ba5c81855ddd75804f533ae2a7b2","spent":false,"subaddr_index":{"major":0,"minor":1},"tx_hash":"d8d8f1db29b12f69de6f309f4e45c77baacc97b998262c501c02aaadc4ad98f7","unlocked":true},{"amount":2000000000000,"block_height":778,"frozen":false,"global_index":872,"key_image":"8b0c31d8251390ac07722625af90dadac7c3d9407b29fba524c88a7e64f410af","pubkey":"fbf0ce0860c5244fd2593d0db7ab420bc75f65ec9e61d5b6c01299b9118b9953","spent":false,"subaddr_index":{"major":0,"minor":2},"tx_hash":"a323accd4e280990e8830eb420920895135a9deab51e4324c65d731fd6180d4c","unlocked":true},{"amount":1000000000000,"block_height":778,"frozen":false,"global_index":873,"key_image":"4b217910f8e5d80181f77a339df45d8394ebc5881dbd732058cad191c6346f0e","pubkey":"fbb21f0f710b9c05c794f42f6b263c3d1a2ffbb0efb3fa041f237aa4e8267aca","spent":false,"subaddr_index":{"major":0,"minor":2},"tx_hash":"a323accd4e280990e8830eb420920895135a9deab51e4324c65d731fd6180d4c","unlocked":true}]}  [2 ms]
+  [ok] incoming_transfers now shows a key image for every output
+  [ok] signer2 computed the same key images
+  [ok] signer3 computed the same key images
+  [ok] signer4 computed the same key images
+  [ok] signer5 computed the same key images
+
+--- signer 1 builds payout 1: 1.5 XMR to a standard address, 0.7 XMR to a subaddress, fee taken from both payouts
+  -> signer1 transfer {"destinations":[{"address":"49uH3sFzSe9eNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamNhVMHRQ","amount":1500000000000},{"address":"86EptDacKQ7PHiiSfk75y2i5zUDvcCt7sePLU6Xuj9WiVcEorGDeyfq2SRr5FpePV86ZJXyhsH57KETn1SYrq5LnHUPVNBr","amount":700000000000}],"account_index":0,"subtract_fee_from_outputs":[0,1],"priority":0}
+  <- {"amount":2197366000000,"amounts_by_dest":{"amounts":[1498683000000,698683000000]},"fee":2634000000,"multisig_txset":"4d6f6e65726f206d756c74697369...(17176 chars)","spent_key_images":{"key_images":["65bf26d149ba44aa8653db2a93a99040577f7e35a0e062b53cf9252f569323ba"]},"tx_blob":"","tx_hash":"","tx_key":"","tx_metadata":"","unsigned_txset":"","weight":2195}  [831 ms]
+  [ok] transfer on a multisig wallet returns multisig_txset (17176 hex chars) and broadcasts nothing
+  [ok] fee 2634000000 is split floor(fee/n) per payout, remainder one piconero each to the first payouts: recipients get 1498683000000 and 698683000000
+  [ok] nothing is in the pool yet
+
+--- (g2) submitting with too few signatures
+  -> signer1 submit_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(17176 chars)"}
+  <- ERROR -33: Not enough signers signed this transaction.  [62 ms]
+  [ok] submit_multisig with 1 of 3 signatures: refused with error -33 "Not enough signers signed this transaction."
+
+--- (g1) the proposer signing its own transaction set again
+  -> signer1 sign_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(17176 chars)"}
+  <- ERROR -35: Failed to sign multisig tx: Transaction already signed by this private key  [50 ms]
+  [ok] sign_multisig by the signer that built the set: refused with error -35 "Failed to sign multisig tx: Transaction already signed by this private key"
+
+--- signer 2 inspects the set BEFORE signing: describe_transfer with multisig_txset
+  -> signer2 describe_transfer {"multisig_txset":"4d6f6e65726f206d756c74697369...(17176 chars)"}
+  <- [62 ms]
+     {
+       "desc": [
+         {
+           "amount_in": 3000000000000,
+           "amount_out": 2997366000000,
+           "change_address": "48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP",
+           "change_amount": 800000000000,
+           "dummy_outputs": 0,
+           "extra": "01dc20469189ab4e56bd0fedfbd8070e5a321532541c470f50f893647c976964510403e0d25fc0a996fd6f38b409f8cc2cec988d14bbff5e079471cb025a055b590e64f970f8b28af3e70f210a4752f2ed6482e9014e8c3593368da84649c76d5feff0d0258ee71ba1f2a5ac141b7defd5966b5019e9ebea1265bc5f24c8d024f0e3ff",
+           "fee": 2634000000,
+           "payment_id": "",
+           "recipients": [
+             {
+               "address": "86EptDacKQ7PHiiSfk75y2i5zUDvcCt7sePLU6Xuj9WiVcEorGDeyfq2SRr5FpePV86ZJXyhsH57KETn1SYrq5LnHUPVNBr",
+               "amount": 698683000000
+             },
+             {
+               "address": "49uH3sFzSe9eNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamNhVMHRQ",
+               "amount": 1498683000000
+             }
+           ],
+           "ring_size": 16,
+           "sources": [
+             {
+               "amount": 3000000000000,
+               "global_index": 869,
+               "pubkey": "5553b4b157c6368638bfae2acf5fcd6dd0047741a9a923a81f49b808013b77a533c534e177c4441fbc57b27b9b35f7a911b930f418b578eea53b6c56fc52c6d0",
+               "rct": true
+             }
+           ],
+           "unlock_time": 0,
+           "weight": 2195
+         }
+       ],
+       "summary": {
+         "amount_in": 3000000000000,
+         "amount_out": 2997366000000,
+         "change_address": "48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP",
+         "change_amount": 800000000000,
+         "fee": 2634000000,
+         "recipients": [
+           {
+             "address": "49uH3sFzSe9eNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamNhVMHRQ",
+             "amount": 1498683000000
+           },
+           {
+             "address": "86EptDacKQ7PHiiSfk75y2i5zUDvcCt7sePLU6Xuj9WiVcEorGDeyfq2SRr5FpePV86ZJXyhsH57KETn1SYrq5LnHUPVNBr",
+             "amount": 698683000000
+           }
+         ]
+       }
+     }
+  [ok] one transaction in the set
+  [ok] recipients are exactly the two payout addresses with amount - fee share
+  [ok] change_address is the vault primary address
+  [ok] fee 2634000000 = amount_in - amount_out (amount_out includes the change)
+  [ok] recipients + change_amount (0.800000000000 XMR) = amount_out
+  [ok] unlock_time 0, ring_size 16, dummy_outputs 0
+  [ok] sources lists the 1 vault output(s) being spent; the first 64 hex chars of sources[].pubkey are the one-time output key (the other 64 are the amount commitment): 5553b4b157c6...=3.000000000000 XMR
+  [ok] summary repeats recipients, change and fee for the whole set
+
+--- co-signing until 3 signatures
+  -> signer2 sign_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(17176 chars)"}
+  <- {"tx_data_hex":"4d6f6e65726f206d756c74697369...(17816 chars)"}  [178 ms]
+  [ok] signer2 sign_multisig: tx_hash_list is empty (not yet fully signed)
+  -> signer1 submit_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(17816 chars)"}
+  <- ERROR -33: Not enough signers signed this transaction.  [60 ms]
+  [ok] submit_multisig with 2 of 3 signatures: refused with error -33 "Not enough signers signed this transaction."
+  -> signer3 sign_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(17816 chars)"}
+  <- {"tx_data_hex":"4d6f6e65726f206d756c74697369...(18328 chars)","tx_hash_list":["06a3f00ea0a37b3ba6d243e7474ecffa4b42d41c1725afef1197303228aab0bf"]}  [133 ms]
+  [ok] signer3 sign_multisig: tx_hash_list has the final txid 06a3f00ea0a37b3ba6d243e7474ecffa4b42d41c1725afef1197303228aab0bf
+  [ok] transfer on a multisig wallet returns an empty tx_hash: the transaction id (06a3f00ea0a37b3b...) only exists after the last signature
+
+--- (g1) signing the same set twice
+  -> signer3 sign_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(18328 chars)"}
+  <- ERROR -35: Failed to sign multisig tx: Transaction already signed by this private key  [52 ms]
+  [ok] signer3 signing the set it has just completed: refused with error -35 "Failed to sign multisig tx: Transaction already signed by this private key"
+  -> signer3 sign_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(17816 chars)"}
+  <- ERROR -35: Failed to sign multisig tx: This signature was made with stale data: export fresh multisig data, which other participants must then use  [94 ms]
+  [ok] signer3 signing the earlier (M-1 signature) set a second time: refused with error -35 "Failed to sign multisig tx: This signature was made with stale data: export fresh multisig data, which other participants must then use"
+
+--- another signer (signer4) completes the same proposal independently
+  -> signer4 sign_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(17816 chars)"}
+  <- {"tx_data_hex":"4d6f6e65726f206d756c74697369...(18328 chars)","tx_hash_list":["0f191a0efa5010179575d65f06f5567f85a86a13f7cc90f57170bef5a0918711"]}  [147 ms]
+  [ok] a different final signer yields a different valid transaction id (0f191a0efa501017...) for the same inputs and outputs
+
+--- submit (any signer wallet can do it; here the proposer)
+  -> signer1 submit_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(18328 chars)"}
+  <- {"tx_hash_list":["06a3f00ea0a37b3ba6d243e7474ecffa4b42d41c1725afef1197303228aab0bf"]}  [74 ms]
+  [ok] submit_multisig returns the same final txid
+  [ok] monerod has the transaction in its pool, fee 2634000000
+  [ok] its key images are the spent_key_images that transfer reported to the proposer
+
+--- submitting the alternative version while the first is in the pool
+  -> signer1 submit_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(18328 chars)"}
+  <- ERROR -36: Failed to submit multisig tx: transaction was rejected by daemon  [51 ms]
+  [ok] second version of the same payout: refused with error -36 "Failed to submit multisig tx: transaction was rejected by daemon"
+
+--- mine 1 block and verify
+  mined 1 block(s) -> chain height 789 (top block 788)  [76 ms]
+  [ok] payout 1 is in block 788
+  -> wallet-dev get_transfer_by_txid {"txid":"06a3f00ea0a37b3ba6d243e7474ecffa4b42d41c1725afef1197303228aab0bf"}
+  <- {"transfer":{"address":"86EptDacKQ7PHiiSfk75y2i5zUDvcCt7sePLU6Xuj9WiVcEorGDeyfq2SRr5FpePV86ZJXyhsH57KETn1SYrq5LnHUPVNBr","amount":698683000000,"amounts":[698683000000],"confirmations":1,"double_spend_seen":false,"fee":2634000000,"height":788,"locked":true,"note":"","payment_id":"0000000000000000","subaddr_index":{"major":0,"minor":1},"subaddr_indices":[{"major":0,"minor":1}],"suggested_confirmations_threshold":1,"timestamp":1795744149,"txid":"06a3f00ea0a37b3ba6d243e7474ecffa4b42d41c1725afef1197303228aab0bf","type":"in","unlock_time":0},"transfers":[{"address":"86EptDacKQ7PHiiSfk75y2i5zUDvcCt7sePLU6Xuj9WiVcEorGDeyfq2SRr5FpePV86ZJXyhsH57KETn1SYrq5LnHUPVNBr","amount":698683000000,"amounts":[698683000000],"confirmations":1,"double_spend_seen":false,"fee":2634000000,"height":788,"locked":true,"note":"","payment_id":"0000000000000000","subaddr_index":{"major":0,"minor":1},"subaddr_indices":[{"major":0,"minor":1}],"suggested_confirmations_threshold":1,"timestamp":1795744149,"txid":"06a3f00ea0a37b3ba6d243e7474ecffa4b42d41c1725afef1197303228aab0bf","type":"in","unlock_time":0}]}  [44 ms]
+  [ok] the dev wallet subaddress received exactly 0.698683000000 XMR
+  [ok] signer1: vault balance 8.800000000000 XMR = 11 - payouts - fee
+  [ok] signer2: vault balance 8.800000000000 XMR = 11 - payouts - fee
+  [ok] signer3: vault balance 8.800000000000 XMR = 11 - payouts - fee
+  [ok] signer4: vault balance 8.800000000000 XMR = 11 - payouts - fee
+  [ok] signer5: vault balance 8.800000000000 XMR = 11 - payouts - fee
+
+================================================================================
+(f) Payout 2 right after payout 1: the 10-block lock on change
+================================================================================
+
+--- what the wallet reports one block after payout 1
+  -> signer1 get_balance {"account_index":0}
+  <- [3 ms]
+     {
+       "balance": 8800000000000,
+       "blocks_to_unlock": 9,
+       "multisig_import_needed": true,
+       "per_subaddress": [
+         {
+           "account_index": 0,
+           "address": "48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP",
+           "address_index": 0,
+           "balance": 800000000000,
+           "blocks_to_unlock": 9,
+           "label": "Primary account",
+           "num_unspent_outputs": 1,
+           "time_to_unlock": 0,
+           "unlocked_balance": 0
+         },
+         {
+           "account_index": 0,
+           "address": "89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR",
+           "address_index": 1,
+           "balance": 5000000000000,
+           "blocks_to_unlock": 0,
+           "label": "route",
+           "num_unspent_outputs": 1,
+           "time_to_unlock": 0,
+           "unlocked_balance": 5000000000000
+         },
+         {
+           "account_index": 0,
+           "address": "8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z",
+           "address_index": 2,
+           "balance": 3000000000000,
+           "blocks_to_unlock": 0,
+           "label": "route",
+           "num_unspent_outputs": 2,
+           "time_to_unlock": 0,
+           "unlocked_balance": 3000000000000
+         }
+       ],
+       "time_to_unlock": 0,
+       "unlocked_balance": 8000000000000
+     }
+  -> signer1 incoming_transfers {"transfer_type":"all","account_index":0}
+  <- [3 ms]
+     {
+       "transfers": [
+         {
+           "amount": 3000000000000,
+           "block_height": 778,
+           "frozen": false,
+           "global_index": 869,
+           "key_image": "65bf26d149ba44aa8653db2a93a99040577f7e35a0e062b53cf9252f569323ba",
+           "pubkey": "5553b4b157c6368638bfae2acf5fcd6dd0047741a9a923a81f49b808013b77a5",
+           "spent": true,
+           "subaddr_index": {
+             "major": 0,
+             "minor": 2
+           },
+           "tx_hash": "4d0baa0e38faea247c411c41cc08f715925741e3c067e7701515f40d89b90080",
+           "unlocked": true
+         },
+         {
+           "amount": 5000000000000,
+           "block_height": 778,
+           "frozen": false,
+           "global_index": 871,
+           "key_image": "1d7f04183428fbdb97a493c5f1ca642a32d092a8aaf5e45f0bc8d339a16106cf",
+           "pubkey": "48f68a8b0a9520643254b8423b02f584d0c4ba5c81855ddd75804f533ae2a7b2",
+           "spent": false,
+           "subaddr_index": {
+             "major": 0,
+             "minor": 1
+           },
+           "tx_hash": "d8d8f1db29b12f69de6f309f4e45c77baacc97b998262c501c02aaadc4ad98f7",
+           "unlocked": true
+         },
+         {
+           "amount": 2000000000000,
+           "block_height": 778,
+           "frozen": false,
+           "global_index": 872,
+           "key_image": "8b0c31d8251390ac07722625af90dadac7c3d9407b29fba524c88a7e64f410af",
+           "pubkey": "fbf0ce0860c5244fd2593d0db7ab420bc75f65ec9e61d5b6c01299b9118b9953",
+           "spent": false,
+           "subaddr_index": {
+             "major": 0,
+             "minor": 2
+           },
+           "tx_hash": "a323accd4e280990e8830eb420920895135a9deab51e4324c65d731fd6180d4c",
+           "unlocked": true
+         },
+         {
+           "amount": 1000000000000,
+           "block_height": 778,
+           "frozen": false,
+           "global_index": 873,
+           "key_image": "4b217910f8e5d80181f77a339df45d8394ebc5881dbd732058cad191c6346f0e",
+           "pubkey": "fbb21f0f710b9c05c794f42f6b263c3d1a2ffbb0efb3fa041f237aa4e8267aca",
+           "spent": false,
+           "subaddr_index": {
+             "major": 0,
+             "minor": 2
+           },
+           "tx_hash": "a323accd4e280990e8830eb420920895135a9deab51e4324c65d731fd6180d4c",
+           "unlocked": true
+         },
+         {
+           "amount": 800000000000,
+           "block_height": 788,
+           "frozen": false,
+           "global_index": 885,
+           "key_image": "",
+           "pubkey": "de5338c707c886c4b37346fc26d0cbd682823fe454559d791cba12e4360781e5",
+           "spent": false,
+           "subaddr_index": {
+             "major": 0,
+             "minor": 0
+           },
+           "tx_hash": "06a3f00ea0a37b3ba6d243e7474ecffa4b42d41c1725afef1197303228aab0bf",
+           "unlocked": false
+         }
+       ]
+     }
+  [ok] the change (0.800000000000 XMR) came back to subaddress (0,0) and is locked
+  [ok] the change output has no key image yet (it arrived after the info exchange)
+  [ok] multisig_import_needed is true again
+  [ok] unlocked_balance 8.000000000000 XMR = the 3 older output(s); balance 8.800000000000 XMR; blocks_to_unlock 9
+
+--- (g3b) asking for more than the unlocked balance while the change is locked
+  -> signer1 transfer {"destinations":[{"address":"48bk8Vf9cppb5mbVp6EFcv4gJyrjf8m54EGyaPS55mqYYHFHyp4MKeCXKBge2L9SF3WRfzNicEZKNbvvhHCP8ia368VM9ET","amount":8000000000001}],"account_index":0,"priority":0}
+  <- ERROR -37: not enough unlocked money  [135 ms]
+  [ok] transfer above unlocked_balance: refused with error -37 "not enough unlocked money"
+
+--- two integrated addresses in one transaction
+  -> signer1 transfer {"destinations":[{"address":"4Kbx4g5V3ufeNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamZ9vCZy6WYC88B7h8VH","amount":100000000000},{"address":"4JJR9JUeE6Lb5mbVp6EFcv4gJyrjf8m54EGyaPS55mqYYHFHyp4MKeCXKBge2L9SF3WRfzNicEZKNbvvhHCP8ia38bsspks5ywo4H8oD2X","amount":100000000000}],"account_index":0,"priority":0}
+  <- ERROR -5: A single payment id is allowed per transaction  [3 ms]
+  [ok] transfer to two integrated addresses: refused with error -5 "A single payment id is allowed per transaction"
+
+--- an integrated address together with any other payout
+  -> signer1 transfer {"destinations":[{"address":"4Kbx4g5V3ufeNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamZ9vCZy6WYC88B7h8VH","amount":100000000000},{"address":"48bk8Vf9cppb5mbVp6EFcv4gJyrjf8m54EGyaPS55mqYYHFHyp4MKeCXKBge2L9SF3WRfzNicEZKNbvvhHCP8ia368VM9ET","amount":100000000000}],"account_index":0,"priority":0}
+  <- ERROR -4: error: multisig::signing::tx_builder_ringct_t::init  [152 ms]
+  [ok] transfer to an integrated address plus a second recipient: refused with error -4 "error: multisig::signing::tx_builder_ringct_t::init"
+  note: wallet source (multisig_tx_builder_ringct.cpp, set_tx_extra): "Destinations have to have exactly one output to support encrypted payment ids" - an integrated-address payout must be alone in its transaction.
+
+--- payout 2 without a new info exchange: one integrated address, inputs restricted with subaddr_indices
+  -> signer1 transfer {"destinations":[{"address":"4Kbx4g5V3ufeNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamZ9vCZy6WYC88B7h8VH","amount":1250000000000}],"account_index":0,"subaddr_indices":[1],"priority":0}
+  <- {"amount":1250000000000,"amounts_by_dest":{"amounts":[1250000000000]},"fee":1809600000,"multisig_txset":"4d6f6e65726f206d756c74697369...(15416 chars)","spent_key_images":{"key_images":["1d7f04183428fbdb97a493c5f1ca642a32d092a8aaf5e45f0bc8d339a16106cf"]},"tx_blob":"","tx_hash":"","tx_key":"","tx_metadata":"","unsigned_txset":"","weight":1508}  [615 ms]
+  -> signer2 describe_transfer {"multisig_txset":"4d6f6e65726f206d756c74697369...(15416 chars)"}
+  <- [35 ms]
+     {
+       "desc": [
+         {
+           "amount_in": 5000000000000,
+           "amount_out": 4998190400000,
+           "change_address": "48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP",
+           "change_amount": 3748190400000,
+           "dummy_outputs": 0,
+           "extra": "01fb2345f33d6483f2b8738293dfc7db7458cbb79280dff86119e84fefa00f635b0209013c1436313acd393f",
+           "fee": 1809600000,
+           "payment_id": "3c1436313acd393f",
+           "recipients": [
+             {
+               "address": "4Kbx4g5V3ufeNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamZ9vCZy6WYC88B7h8VH",
+               "amount": 1250000000000
+             }
+           ],
+           "ring_size": 16,
+           "sources": [
+             {
+               "amount": 5000000000000,
+               "global_index": 871,
+               "pubkey": "48f68a8b0a9520643254b8423b02f584d0c4ba5c81855ddd75804f533ae2a7b27f9e9873ac366fa52eda0627c92dbebd9cca77aaaff5c2003738550bb650e9e7",
+               "rct": true
+             }
+           ],
+           "unlock_time": 0,
+           "weight": 1508
+         }
+       ],
+       "summary": {
+         "amount_in": 5000000000000,
+         "amount_out": 4998190400000,
+         "change_address": "48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP",
+         "change_amount": 3748190400000,
+         "fee": 1809600000,
+         "recipients": [
+           {
+             "address": "4Kbx4g5V3ufeNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamZ9vCZy6WYC88B7h8VH",
+             "amount": 1250000000000
+           }
+         ]
+       }
+     }
+  [ok] all inputs come from subaddress index 1, as requested with subaddr_indices
+  [ok] the recipient is shown as the integrated address with the full amount (fee paid from the change this time)
+  [ok] describe_transfer payment_id 3c1436313acd393f is the one inside the integrated address
+  [ok] change to the vault, fee as reported by transfer
+  -> signer2 sign_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(15416 chars)"}
+  <- {"tx_data_hex":"4d6f6e65726f206d756c74697369...(16056 chars)"}  [122 ms]
+  -> signer3 sign_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(16056 chars)"}
+  <- {"tx_data_hex":"4d6f6e65726f206d756c74697369...(16568 chars)","tx_hash_list":["8aa768c087ba783ebe29bfd36a23c736924669e444167ef9eb2371690bf5d828"]}  [131 ms]
+  [ok] payout 2 was fully signed with the nonces of round 1 (inputs not used before): txid 8aa768c087ba783ebe29bfd36a23c736924669e444167ef9eb2371690bf5d828
+  -> signer1 submit_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(16568 chars)"}
+  <- {"tx_hash_list":["8aa768c087ba783ebe29bfd36a23c736924669e444167ef9eb2371690bf5d828"]}  [58 ms]
+  mined 1 block(s) -> chain height 790 (top block 789)  [71 ms]
+  [ok] payout 2 is in block 789, one block after payout 1
+  -> signer1 get_balance {"account_index":0}
+  <- {"balance":7548190400000,"blocks_to_unlock":9,"multisig_import_needed":true,"per_subaddress":[{"account_index":0,"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","address_index":0,"balance":4548190400000,"blocks_to_unlock":9,"label":"Primary account","num_unspent_outputs":2,"time_to_unlock":0,"unlocked_balance":0},{"account_index":0,"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z","address_index":2,"balance":3000000000000,"blocks_to_unlock":0,"label":"route","num_unspent_outputs":2,"time_to_unlock":0,"unlocked_balance":3000000000000}],"time_to_unlock":0,"unlocked_balance":3000000000000}  [4 ms]
+  [ok] vault balance 7.548190400000 XMR as expected
+
+--- waiting for the change: payout 1 change unlocks at 10 confirmations, payout 2 change one block later
+  mined 8 block(s) -> chain height 798 (top block 797)  [724 ms]
+  -> signer1 get_balance {"account_index":0}
+  <- {"balance":7548190400000,"blocks_to_unlock":1,"multisig_import_needed":true,"per_subaddress":[{"account_index":0,"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","address_index":0,"balance":4548190400000,"blocks_to_unlock":1,"label":"Primary account","num_unspent_outputs":2,"time_to_unlock":0,"unlocked_balance":800000000000},{"account_index":0,"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z","address_index":2,"balance":3000000000000,"blocks_to_unlock":0,"label":"route","num_unspent_outputs":2,"time_to_unlock":0,"unlocked_balance":3000000000000}],"time_to_unlock":0,"unlocked_balance":3800000000000}  [2 ms]
+  [ok] payout 1 change has 10 confirmations, payout 2 change 9: blocks_to_unlock 1
+  mined 1 block(s) -> chain height 799 (top block 798)  [76 ms]
+  -> signer1 get_balance {"account_index":0}
+  <- {"balance":7548190400000,"blocks_to_unlock":0,"multisig_import_needed":true,"per_subaddress":[{"account_index":0,"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","address_index":0,"balance":4548190400000,"blocks_to_unlock":0,"label":"Primary account","num_unspent_outputs":2,"time_to_unlock":0,"unlocked_balance":4548190400000},{"account_index":0,"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z","address_index":2,"balance":3000000000000,"blocks_to_unlock":0,"label":"route","num_unspent_outputs":2,"time_to_unlock":0,"unlocked_balance":3000000000000}],"time_to_unlock":0,"unlocked_balance":7548190400000}  [2 ms]
+  [ok] everything is unlocked by height: unlocked_balance 7.548190400000 XMR = balance, but multisig_import_needed is still true
+
+================================================================================
+(g) Failure cases: stale info, replacement transactions, restart, time locks, far subaddresses
+================================================================================
+
+--- (g3c) stale info: unlocked_balance says 7.548190400000 XMR, but only 3.000000000000 XMR has a known key image
+  -> signer1 transfer {"destinations":[{"address":"48bk8Vf9cppb5mbVp6EFcv4gJyrjf8m54EGyaPS55mqYYHFHyp4MKeCXKBge2L9SF3WRfzNicEZKNbvvhHCP8ia368VM9ET","amount":3500000000000}],"account_index":0,"priority":0}
+  <- ERROR -4: LR not found for enough participants  [283 ms]
+  [ok] transfer that needs the not-yet-exchanged change outputs: refused with error -4 "LR not found for enough participants"
+
+--- multisig info exchange (round 2, only 3 signers online): signer1, signer2, signer3
+  -> signer1 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(12312 chars)"}  [58 ms]
+  -> signer2 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(12312 chars)"}  [59 ms]
+  -> signer3 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(12312 chars)"}  [99 ms]
+  -> signer1 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(12312 chars)","4d6f6e65726f206d756c74697369...(12312 chars)"]}
+  <- {"n_outputs":6}  [303 ms]
+  -> signer2 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(12312 chars)","4d6f6e65726f206d756c74697369...(12312 chars)"]}
+  <- {"n_outputs":6}  [264 ms]
+  -> signer3 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(12312 chars)","4d6f6e65726f206d756c74697369...(12312 chars)"]}
+  <- {"n_outputs":6}  [287 ms]
+  exchange round took 1090 ms in total
+  -> signer1 get_balance {"account_index":0}
+  <- {"balance":7548190400000,"blocks_to_unlock":0,"multisig_import_needed":false,"per_subaddress":[{"account_index":0,"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","address_index":0,"balance":4548190400000,"blocks_to_unlock":0,"label":"Primary account","num_unspent_outputs":2,"time_to_unlock":0,"unlocked_balance":4548190400000},{"account_index":0,"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z","address_index":2,"balance":3000000000000,"blocks_to_unlock":0,"label":"route","num_unspent_outputs":2,"time_to_unlock":0,"unlocked_balance":3000000000000}],"time_to_unlock":0,"unlocked_balance":7548190400000}  [2 ms]
+  [ok] the online signers can spend everything again
+
+--- wallet reopened between info exchange and signing (what a graceful wallet-rpc restart does)
+
+--- payout 3, attempt A: 90% of the vault, co-signed but NOT submitted
+  -> signer1 transfer {"destinations":[{"address":"48bk8Vf9cppb5mbVp6EFcv4gJyrjf8m54EGyaPS55mqYYHFHyp4MKeCXKBge2L9SF3WRfzNicEZKNbvvhHCP8ia368VM9ET","amount":4528914240000},{"address":"49uH3sFzSe9eNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamNhVMHRQ","amount":2264457120000}],"account_index":0,"priority":0}
+  <- {"amount":6793371360000,"amounts_by_dest":{"amounts":[4528914240000,2264457120000]},"fee":4892400000,"multisig_txset":"4d6f6e65726f206d756c74697369...(24396 chars)","spent_key_images":{"key_images":["dda6c8beb4b8e4647a84401077a968d5aff9a402cd40a8b321513c0b122c9539","a183d990de53e10ab527f09b73f4c3a8215ce264aa4c62be27608d27883e0da0","8b0c31d8251390ac07722625af90dadac7c3d9407b29fba524c88a7e64f410af","4b217910f8e5d80181f77a339df45d8394ebc5881dbd732058cad191c6346f0e"]},"tx_blob":"","tx_hash":"","tx_key":"","tx_metadata":"","unsigned_txset":"","weight":4077}  [1234 ms]
+  -> signer2 sign_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(24396 chars)"}
+  <- {"tx_data_hex":"4d6f6e65726f206d756c74697369...(24652 chars)"}  [162 ms]
+  -> signer3 sign_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(24652 chars)"}
+  <- {"tx_data_hex":"4d6f6e65726f206d756c74697369...(24780 chars)","tx_hash_list":["edaab36e29d4ccba90498b4b6abfb16ac90c9c26f2a3bd9d5c179f401d713570"]}  [164 ms]
+  [ok] attempt A is fully signed after close_wallet/open_wallet: the nonces survive in the wallet file (txid edaab36e29d4ccba90498b4b6abfb16ac90c9c26f2a3bd9d5c179f401d713570)
+
+--- (g3d) attempt B: the proposer builds a replacement that spends the same outputs
+  -> signer1 transfer {"destinations":[{"address":"48bk8Vf9cppb5mbVp6EFcv4gJyrjf8m54EGyaPS55mqYYHFHyp4MKeCXKBge2L9SF3WRfzNicEZKNbvvhHCP8ia368VM9ET","amount":4528914240000},{"address":"49uH3sFzSe9eNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamNhVMHRQ","amount":2264457120000}],"account_index":0,"priority":0}
+  <- {"amount":6793371360000,"amounts_by_dest":{"amounts":[4528914240000,2264457120000]},"fee":4892400000,"multisig_txset":"4d6f6e65726f206d756c74697369...(24396 chars)","spent_key_images":{"key_images":["dda6c8beb4b8e4647a84401077a968d5aff9a402cd40a8b321513c0b122c9539","a183d990de53e10ab527f09b73f4c3a8215ce264aa4c62be27608d27883e0da0","8b0c31d8251390ac07722625af90dadac7c3d9407b29fba524c88a7e64f410af","4b217910f8e5d80181f77a339df45d8394ebc5881dbd732058cad191c6346f0e"]},"tx_blob":"","tx_hash":"","tx_key":"","tx_metadata":"","unsigned_txset":"","weight":4077}  [993 ms]
+  [ok] the proposer can build a replacement (nothing marks the inputs as used until a set is submitted)
+  [ok] attempt B spends at least one output of attempt A
+  -> signer2 sign_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(24396 chars)"}
+  <- ERROR -35: Failed to sign multisig tx: This signature was made with stale data: export fresh multisig data, which other participants must then use  [120 ms]
+  [ok] signer2 asked to co-sign the replacement after it signed attempt A: refused with error -35 "Failed to sign multisig tx: This signature was made with stale data: export fresh multisig data, which other participants must then use"
+
+--- attempt A is still valid: submit it
+  -> signer1 submit_multisig {"tx_data_hex":"4d6f6e65726f206d756c74697369...(24780 chars)"}
+  <- {"tx_hash_list":["edaab36e29d4ccba90498b4b6abfb16ac90c9c26f2a3bd9d5c179f401d713570"]}  [79 ms]
+  mined 1 block(s) -> chain height 800 (top block 799)  [107 ms]
+  [ok] payout 3 is in block 799
+  -> signer1 get_balance {"account_index":0}
+  <- {"balance":749926640000,"blocks_to_unlock":9,"multisig_import_needed":true,"per_subaddress":[{"account_index":0,"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","address_index":0,"balance":749926640000,"blocks_to_unlock":9,"label":"Primary account","num_unspent_outputs":1,"time_to_unlock":0,"unlocked_balance":0}],"time_to_unlock":0,"unlocked_balance":0}  [2 ms]
+  [ok] online signer: vault balance 0.749926640000 XMR as expected
+
+--- a signer that missed round 2 (signer4) has a wrong picture until it imports again
+  -> signer4 get_balance {"account_index":0}
+  <- {"balance":5298117040000,"blocks_to_unlock":9,"multisig_import_needed":true,"per_subaddress":[{"account_index":0,"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","address_index":0,"balance":5298117040000,"blocks_to_unlock":9,"label":"Primary account","num_unspent_outputs":3,"time_to_unlock":0,"unlocked_balance":4548190400000}],"time_to_unlock":0,"unlocked_balance":4548190400000}  [2 ms]
+  [ok] signer4 reports balance 5.298117040000 XMR instead of 0.749926640000 XMR and multisig_import_needed true: it cannot see spends of outputs whose key image it never computed
+
+--- multisig info exchange (round 3, all signers): signer1, signer2, signer3, signer4, signer5
+  -> signer1 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(14300 chars)"}  [138 ms]
+  -> signer2 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(14300 chars)"}  [89 ms]
+  -> signer3 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(14300 chars)"}  [97 ms]
+  -> signer4 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(14300 chars)"}  [74 ms]
+  -> signer5 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(14300 chars)"}  [70 ms]
+  -> signer1 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)"]}
+  <- {"n_outputs":7}  [428 ms]
+  -> signer2 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)"]}
+  <- {"n_outputs":7}  [420 ms]
+  -> signer3 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)"]}
+  <- {"n_outputs":7}  [380 ms]
+  -> signer4 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)"]}
+  <- {"n_outputs":7}  [456 ms]
+  -> signer5 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)","4d6f6e65726f206d756c74697369...(14300 chars)"]}
+  <- {"n_outputs":7}  [384 ms]
+  exchange round took 2573 ms in total
+  [ok] signer1: balance 0.749926640000 XMR, import needed false
+  [ok] signer2: balance 0.749926640000 XMR, import needed false
+  [ok] signer3: balance 0.749926640000 XMR, import needed false
+  [ok] signer4: balance 0.749926640000 XMR, import needed false
+  [ok] signer5: balance 0.749926640000 XMR, import needed false
+
+--- (g4) a deposit with unlock_time: this release refuses to create one
+  -> wallet-dev transfer {"destinations":[{"address":"89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR","amount":300000000000}],"account_index":0,"priority":0,"unlock_time":20}
+  <- ERROR -50: Transaction cannot have non-zero unlock time  [1 ms]
+  [ok] transfer with unlock_time 20 from the dev wallet: refused with error -50 "Transaction cannot have non-zero unlock time"
+  note: monerod also refuses to relay such a transaction (tx_pool.cpp: "transaction unlock time is not zero"); only a miner that bypasses the pool can put one in a block.
+
+--- (g4) the only time-locked output this release lets us make: a coinbase paid to the vault primary address
+  mined 1 block(s) -> chain height 801 (top block 800)  [88 ms]
+  -> signer1 get_transfers {"in":true,"account_index":0,"filter_by_height":true,"min_height":799}
+  <- [1 ms]
+     {
+       "in": [
+         {
+           "address": "48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP",
+           "amount": 35130759389019,
+           "amounts": [
+             35130759389019
+           ],
+           "confirmations": 1,
+           "double_spend_seen": false,
+           "fee": 0,
+           "height": 800,
+           "locked": true,
+           "note": "",
+           "payment_id": "0000000000000000",
+           "subaddr_index": {
+             "major": 0,
+             "minor": 0
+           },
+           "subaddr_indices": [
+             {
+               "major": 0,
+               "minor": 0
+             }
+           ],
+           "suggested_confirmations_threshold": 59,
+           "timestamp": 1795744169,
+           "txid": "88a3e2b9be57b203910ffb056e673f82437ee231263fbca2b5220043d3a3664e",
+           "type": "block",
+           "unlock_time": 860
+         }
+       ]
+     }
+  [ok] get_transfers shows it with type "block", unlock_time 860 (a block height: mined at 800 + 60), locked true
+  incoming_transfers entry: {"amount":35130759389019,"block_height":800,"frozen":false,"global_index":904,"key_image":"","pubkey":"3e57ebad9a85e64d0f3df08449a905ef4d595a92e707848a068b77ec1b28b096","spent":false,"subaddr_index":{"major":0,"minor":0},"tx_hash":"88a3e2b9be57b203910ffb056e673f82437ee231263fbca2b5220043d3a3664e","unlocked":false}
+  [ok] incoming_transfers has no unlock_time field: a time-locked output only shows as unlocked=false, the same as any output below 10 confirmations
+  mined 10 block(s) -> chain height 811 (top block 810)  [683 ms]
+  -> signer1 get_balance {"account_index":0}
+  <- {"balance":35880686029019,"blocks_to_unlock":49,"multisig_import_needed":true,"per_subaddress":[{"account_index":0,"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","address_index":0,"balance":35880686029019,"blocks_to_unlock":49,"label":"Primary account","num_unspent_outputs":2,"time_to_unlock":0,"unlocked_balance":749926640000}],"time_to_unlock":0,"unlocked_balance":749926640000}  [1 ms]
+  [ok] after 11 confirmations it is still locked (unlocked=false, locked=true), blocks_to_unlock 49; it counts in balance (35.880686029019 XMR) but not in unlocked_balance (0.749926640000 XMR)
+  [ok] balance includes the locked coinbase
+
+--- (g5) a deposit to a subaddress beyond the wallet lookahead window
+  -> wallet-dev create_address {"account_index":0,"count":249}
+  <- {"address":"85axM1Sg74LdZ5L8cYtoxWHV8iPJrx6MU3ZvHG4mvXBuFBXbV8b7bxWdQXQYmqFQ41HbqH3S3sCu5iyw9xbhBv6sTPSDXK3","address_index":4,"address_indices":[4,5,6,7,8,9,"...(+243 more)"],"addresses":["85axM1Sg74LdZ5L8cYtoxWHV8iPJrx6MU3ZvHG4mvXBuFBXbV8b7bxWdQXQYmqFQ41HbqH3S3sCu5iyw9xbhBv6sTPSDXK3","84w8v5KQnVE3qp2mNqR6c92u5jGEyAShn78FH5MsT8hCc9uXr25G495YQvSWEGuZRU6F4gyTqukfB8eYaGmivfVhPXgFQRs","86tEGKjXP145FSS2na61PH2TKF53wz6vq45VxNAWufVCFCFhQmDQNHnjTDH4yjYRipNQKcWbUJCy8X4MwT87z7LbTWcAs21","854LwKpcLSiK88xoj5eRebTHKC2crVw8xFWobEK1aHjnapkiF5jyyPsf6nFUPcsdUp1oRFYLaTQFp6aLR97ky8wFNoEaw3B","8A9rRd92zsST4kCoufJqc2FTrV8xQWytH4Qw5Ly96oDt6YzW7NMSPSBbbtpEirVZcBbVwMcP63jZHaRPB4hWw6Hd1pqS96f","82d1A9oURfq9D6BXdtkEdfZ5nBqU9FdVyaAXUKhuUiTzgXQzBoA5C5F3eQh1my1XkdU1pWnYbgiXXKeTMEpNwe6aKKh5Fik","...(+243 more)"]}  [464 ms]
+  [ok] the view-only wallet derived subaddress (0,252)
+  -> wallet-dev transfer {"destinations":[{"address":"83RVudMnvFjJSgYBogvbGNVX6EV8j8jQAHqqBT56dvPaijLmco97toSHTv5Y9Cp64U1JkezXq1sjUaGJfmB2AZAsN8ZcXeC","amount":250000000000}],"account_index":0,"priority":0}
+  <- {"amount":250000000000,"amounts_by_dest":{"amounts":[250000000000]},"fee":2604000000,"multisig_txset":"","spent_key_images":{"key_images":["a1aee4a69845833e942bf64d18f3d395f91f105d855c52af96bf1ad64747fa0e","0f787eec6ca380daeb108eed18cf4d429630f8056ff403770f39b6f99507a6d0"]},"tx_blob":"","tx_hash":"061f09949524731b439e08b61f678352ca5af828f7761f0b6978e06977a68234","tx_key":"","tx_metadata":"","unsigned_txset":"","weight":2170}  [655 ms]
+  mined 1 block(s) -> chain height 812 (top block 811)  [84 ms]
+  [ok] signer1 does NOT see the deposit to index 252: balance unchanged, no output listed
+  [ok] signer2 does NOT see the deposit to index 252: balance unchanged, no output listed
+  [ok] signer3 does NOT see the deposit to index 252: balance unchanged, no output listed
+  [ok] signer4 does NOT see the deposit to index 252: balance unchanged, no output listed
+  [ok] signer5 does NOT see the deposit to index 252: balance unchanged, no output listed
+
+--- (g5) recovery on every signer: create the subaddresses up to that index, then scan_tx
+  -> signer1 scan_tx {"txids":["061f09949524731b439e08b61f678352ca5af828f7761f0b6978e06977a68234"]}
+  <- {}  [93 ms]
+  -> signer2 scan_tx {"txids":["061f09949524731b439e08b61f678352ca5af828f7761f0b6978e06977a68234"]}
+  <- {}  [92 ms]
+  -> signer3 scan_tx {"txids":["061f09949524731b439e08b61f678352ca5af828f7761f0b6978e06977a68234"]}
+  <- {}  [92 ms]
+  -> signer4 scan_tx {"txids":["061f09949524731b439e08b61f678352ca5af828f7761f0b6978e06977a68234"]}
+  <- {}  [93 ms]
+  -> signer5 scan_tx {"txids":["061f09949524731b439e08b61f678352ca5af828f7761f0b6978e06977a68234"]}
+  <- {}  [93 ms]
+  [ok] signer1 now lists the output on subaddress (0,252); balance 36.130686029019 XMR
+  [ok] signer2 now lists the output on subaddress (0,252); balance 36.130686029019 XMR
+  [ok] signer3 now lists the output on subaddress (0,252); balance 36.130686029019 XMR
+  [ok] signer4 now lists the output on subaddress (0,252); balance 36.130686029019 XMR
+  [ok] signer5 now lists the output on subaddress (0,252); balance 36.130686029019 XMR
+
+--- multisig info exchange (round 4, after scan_tx): signer1, signer2, signer3, signer4, signer5
+  -> signer1 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(18276 chars)"}  [69 ms]
+  -> signer2 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(18276 chars)"}  [71 ms]
+  -> signer3 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(18276 chars)"}  [68 ms]
+  -> signer4 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(18276 chars)"}  [76 ms]
+  -> signer5 export_multisig_info {}
+  <- {"info":"4d6f6e65726f206d756c74697369...(18276 chars)"}  [75 ms]
+  -> signer1 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)"]}
+  <- {"n_outputs":9}  [456 ms]
+  -> signer2 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)"]}
+  <- {"n_outputs":9}  [452 ms]
+  -> signer3 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)"]}
+  <- {"n_outputs":9}  [583 ms]
+  -> signer4 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)"]}
+  <- {"n_outputs":9}  [481 ms]
+  -> signer5 import_multisig_info {"info":["4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)","4d6f6e65726f206d756c74697369...(18276 chars)"]}
+  <- {"n_outputs":9}  [439 ms]
+  exchange round took 2802 ms in total
+  [ok] signer1: consistent after the exchange, balance 36.130686029019 XMR
+  [ok] signer2: consistent after the exchange, balance 36.130686029019 XMR
+  [ok] signer3: consistent after the exchange, balance 36.130686029019 XMR
+  [ok] signer4: consistent after the exchange, balance 36.130686029019 XMR
+  [ok] signer5: consistent after the exchange, balance 36.130686029019 XMR
+  [ok] all signers agree on outputs, key images and spent flags
+
+================================================================================
+(end) Recipients, the view-only wallet after the spends, summary
+================================================================================
+
+--- recipient wallet
+  -> wallet-dev get_transfers {"in":true,"account_index":0}
+  <- {"in":[{"address":"49uH3sFzSe9eNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamNhVMHRQ","amount":1250000000000,"amounts":[1250000000000],"confirmations":23,"double_spend_seen":false,"fee":1809600000,"height":789,"locked":false,"note":"","payment_id":"3c1436313acd393f","subaddr_index":{"major":0,"minor":0},"subaddr_indices":[{"major":0,"minor":0}],"suggested_confirmations_threshold":1,"timestamp":1795744151,"txid":"8aa768c087ba783ebe29bfd36a23c736924669e444167ef9eb2371690bf5d828","type":"in","unlock_time":0},{"address":"49uH3sFzSe9eNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamNhVMHRQ","amount":2264457120000,"amounts":[2264457120000],"confirmations":13,"double_spend_seen":false,"fee":4892400000,"height":799,"locked":false,"note":"","payment_id":"0000000000000000","subaddr_index":{"major":0,"minor":0},"subaddr_indices":[{"major":0,"minor":0}],"suggested_confirmations_threshold":1,"timestamp":1795744166,"txid":"edaab36e29d4ccba90498b4b6abfb16ac90c9c26f2a3bd9d5c179f401d713570","type":"in","unlock_time":0},{"address":"49uH3sFzSe9eNqqwbdQSMLj9sU6gQ6rCMLuu2j2f13dVNcCa5eMY5Le5cRyrrDugqDLt7Ugh65PDzNV9xBHWLCamNhVMHRQ","amount":1498683000000,"amounts":[1498683000000],"confirmations":24,"double_spend_seen":false,"fee":2634000000,"height":788,"locked":false,"note":"","payment_id":"0000000000000000","subaddr_index":{"major":0,"minor":0},"subaddr_indices":[{"major":0,"minor":0}],"suggested_confirmations_threshold":1,"timestamp":1795744149,"txid":"06a3f00ea0a37b3ba6d243e7474ecffa4b42d41c1725afef1197303228aab0bf","type":"in","unlock_time":0}]}  [1 ms]
+  [ok] payout 1: the recipient wallet received exactly 1.498683000000 XMR
+  [ok] payout 2 (integrated address): received 1.250000000000 XMR, payment id 3c1436313acd393f
+  [ok] payout 3: received 2.264457120000 XMR
+
+--- view-only wallet: it sees every incoming output (deposits and change) and no spend
+  -> wallet-dev get_balance {"account_index":0}
+  <- {"balance":51678876429019,"blocks_to_unlock":48,"multisig_import_needed":false,"per_subaddress":[{"account_index":0,"address":"48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP","address_index":0,"balance":40428876429019,"blocks_to_unlock":48,"label":"Primary account","num_unspent_outputs":4,"time_to_unlock":0,"unlocked_balance":5298117040000},{"account_index":0,"address":"89K1z2N1Ni8Lpnj9rPBRQi7DJ4oJZTU8wMfUyaVSpCVPhaVkUWiB5oP7EoKMNhEyKc43BSWMvuPP7GMbAwaiBrMAJHadvAR","address_index":1,"balance":5000000000000,"blocks_to_unlock":0,"label":"","num_unspent_outputs":1,"time_to_unlock":0,"unlocked_balance":5000000000000},{"account_index":0,"address":"8BHWPMrcFTrY6sudSda6kzhdqd5BV5LFCGvmTjpjA3GnUVqm5GHq3J6hZ7PoizQUyZDaV9nWJsUfWF9oWRdmAtky73y7E9z","address_index":2,"balance":6000000000000,"blocks_to_unlock":0,"label":"","num_unspent_outputs":3,"time_to_unlock":0,"unlocked_balance":6000000000000},{"account_index":0,"address":"83RVudMnvFjJSgYBogvbGNVX6EV8j8jQAHqqBT56dvPaijLmco97toSHTv5Y9Cp64U1JkezXq1sjUaGJfmB2AZAsN8ZcXeC","address_index":252,"balance":250000000000,"blocks_to_unlock":9,"label":"","num_unspent_outputs":1,"time_to_unlock":0,"unlocked_balance":0}],"time_to_unlock":0,"unlocked_balance":16298117040000}  [2 ms]
+  [ok] it lists the same 9 outputs as a signer, all with spent=false (the signer marks 6 as spent)
+  [ok] so its balance (51.678876429019 XMR) overstates the real vault balance (36.130686029019 XMR)
+
+--- final vault state
+  -> signer1 get_balance {"account_index":0}
+  <- [2 ms]
+     {
+       "balance": 36130686029019,
+       "blocks_to_unlock": 48,
+       "multisig_import_needed": false,
+       "per_subaddress": [
+         {
+           "account_index": 0,
+           "address": "48z6rcUhZr2ALyLmno16FVWUhHxQ14zZJXdVsYNPChXdNQhsuvEid2gDWr5Yn7No6rE89poy4rYpVagfXmZdjU6pUTE7sgP",
+           "address_index": 0,
+           "balance": 35880686029019,
+           "blocks_to_unlock": 48,
+           "label": "Primary account",
+           "num_unspent_outputs": 2,
+           "time_to_unlock": 0,
+           "unlocked_balance": 749926640000
+         },
+         {
+           "account_index": 0,
+           "address": "83RVudMnvFjJSgYBogvbGNVX6EV8j8jQAHqqBT56dvPaijLmco97toSHTv5Y9Cp64U1JkezXq1sjUaGJfmB2AZAsN8ZcXeC",
+           "address_index": 252,
+           "balance": 250000000000,
+           "blocks_to_unlock": 9,
+           "label": "",
+           "num_unspent_outputs": 1,
+           "time_to_unlock": 0,
+           "unlocked_balance": 0
+         }
+       ],
+       "time_to_unlock": 0,
+       "unlocked_balance": 749926640000
+     }
+  outputs:
+    5553b4b157c6368638bfae2acf5fcd6dd0047741a9a923a81f49b808013b77a5     3.000000000000 XMR subaddr (0,2) height 778 spent true unlocked true
+    48f68a8b0a9520643254b8423b02f584d0c4ba5c81855ddd75804f533ae2a7b2     5.000000000000 XMR subaddr (0,1) height 778 spent true unlocked true
+    fbf0ce0860c5244fd2593d0db7ab420bc75f65ec9e61d5b6c01299b9118b9953     2.000000000000 XMR subaddr (0,2) height 778 spent true unlocked true
+    fbb21f0f710b9c05c794f42f6b263c3d1a2ffbb0efb3fa041f237aa4e8267aca     1.000000000000 XMR subaddr (0,2) height 778 spent true unlocked true
+    de5338c707c886c4b37346fc26d0cbd682823fe454559d791cba12e4360781e5     0.800000000000 XMR subaddr (0,0) height 788 spent true unlocked true
+    574e1ac5022ba53a6d15b750a1ed45c4e3f7650e5e24468b6c7a525915a4adb9     3.748190400000 XMR subaddr (0,0) height 789 spent true unlocked true
+    8d013ff23573c45542bd3d4f0d624b0111b78284f438eb4c54ff28d081bd9b96     0.749926640000 XMR subaddr (0,0) height 799 spent false unlocked true
+    3e57ebad9a85e64d0f3df08449a905ef4d595a92e707848a068b77ec1b28b096    35.130759389019 XMR subaddr (0,0) height 800 spent false unlocked false
+    b86d7b4111d99b2a7a1c4df7cde8c665be78b2db71f8c81460a4531da6000814     0.250000000000 XMR subaddr (0,252) height 811 spent false unlocked false
+
+================================================================================
+SUMMARY: 3-of-5, run id mwybnw1m
+================================================================================
+  time per phase:
+    (0) Preflight: 0.1 s
+    (a) Dev wallet, regtest coins, decoy outputs: 13.3 s
+    (b) Key ceremony: 3-of-5: 36.3 s
+    (c) Vault keys; a view-only wallet from address + private view key: 0.0 s
+    (d) Subaddresses, deposits, and how incoming outputs are reported: 10.1 s
+    (e) Info exchange, payout 1 (two recipients), inspection before signing: 4.8 s
+    (f) Payout 2 right after payout 1: the 10-block lock on change: 3.0 s
+    (g) Failure cases: stale info, replacement transactions, restart, time locks, far subaddresses: 32.4 s
+    (end) Recipients, the view-only wallet after the spends, summary: 10.0 s
+  signer wallet RPC call times (ms): count / average / max
+    close_wallet               10 /      9 /     15
+    create_address             10 /    265 /    653
+    create_wallet               7 /   3690 /   6856
+    describe_transfer           2 /     48 /     62
+    exchange_multisig_keys     16 /    306 /    909
+    export_multisig_info       18 /     72 /    138
+    get_address                11 /      3 /      4
+    get_address_index           1 /      2 /      2
+    get_balance                37 /      2 /      8
+    get_height                 64 /      2 /      5
+    get_transfer_by_txid        1 /     43 /     43
+    get_transfers               5 /     11 /     47
+    get_version                 5 /      5 /      6
+    import_multisig_info       18 /    395 /    583
+    incoming_transfers         32 /      2 /      5
+    is_multisig                25 /      2 /      5
+    make_multisig               7 /    784 /    807
+    open_wallet                 3 /   3129 /   4559
+    prepare_multisig            8 /      3 /      4
+    query_key                   5 /      1 /      2
+    refresh                    64 /     52 /    101
+    scan_tx                     5 /     92 /     93
+    sign_multisig              11 /    123 /    178
+    store                      18 /      7 /      9
+    submit_multisig             6 /     64 /     79
+    transfer                    9 /    516 /   1234
+  checks: 137 ok, 0 failed
+  total time: 110.1 s
+RESULT: PASS

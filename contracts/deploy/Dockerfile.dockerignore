@@ -1,0 +1,15 @@
+**/node_modules
+**/dist
+**/out
+**/cache
+.git
+web
+signer
+keeper
+devtools
+e2e
+research
+infra
+questions.html
+contracts/deploy/test
+contracts/deploy/out

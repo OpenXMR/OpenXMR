@@ -1,0 +1,30 @@
+# dependencies and build output
+node_modules/
+dist/
+out/
+cache/
+broadcast/
+coverage/
+lcov.info
+*.tsbuildinfo
+
+# secrets and local configuration — never commit
+.env
+.env.*
+!.env.example
+*.local
+.secrets/
+*.key
+*.keys
+
+# runtime data
+data/
+*.sqlite
+*.sqlite-*
+*.log
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

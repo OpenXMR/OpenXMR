@@ -1,0 +1,14 @@
+{
+  "name": "@xmrdex/contracts",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Solidity dependencies shared by the Foundry projects in this folder",
+  "license": "GPL-3.0-or-later",
+  "dependencies": {
+    "@openzeppelin/contracts": "5.6.1"
+  },
+  "devDependencies": {
+    "@uniswap/v2-core": "1.0.1",
+    "@uniswap/v2-periphery": "1.1.0-beta.0"
+  }
+}

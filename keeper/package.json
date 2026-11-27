@@ -1,0 +1,25 @@
+{
+  "name": "@xmrdex/keeper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stateless maintenance bot: limit orders, deposit-swap intents, TWAP oracle updates, optional liquidations",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node dist/main.js",
+    "abis": "node scripts/copy-abis.mjs"
+  },
+  "dependencies": {
+    "viem": "2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3",
+    "vitest": "4.0.14"
+  }
+}

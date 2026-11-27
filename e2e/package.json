@@ -1,0 +1,23 @@
+{
+  "name": "@xmrdex/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "End-to-end tests against the running devnet (npm run devnet:up first)",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@xmrdex/abis": "file:../packages/abis",
+    "@xmrdex/xmr-utils": "file:../packages/xmr-utils",
+    "viem": "2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

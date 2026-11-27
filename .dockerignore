@@ -1,0 +1,12 @@
+# Root build context ignore (several images build from the repository root).
+# A Dockerfile-specific "<Dockerfile>.dockerignore", where present, takes precedence.
+**/node_modules
+**/out
+**/cache
+**/dist
+**/.git
+.git
+research
+**/test-results
+**/coverage
+**/*.tsbuildinfo

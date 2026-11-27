@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Chain layer for the oxide (monero-oxide / FROSTLASS) vault tests: a regtest monerod, a faucet wallet,
+# a wallet that receives payouts, Anvil, and thirteen vault daemons (vault1: 1-of-1; vault2-4: 2-of-3;
+# vault5-9: 3-of-5; vault10 and vault11-13: whole signer processes, 1-of-1 and 2-of-3). Compose project
+# oxmr-vaulttest, host ports 28181-28186, 28401-28413 and 28546 on 127.0.0.1
+# only. It shares nothing with the devnet or with the wallet-RPC integration stack (xmrdex-sgtest).
+# Started and removed (down -v) by test/oxide/global-setup.ts.
+#
+# The API tokens below are TEST-ONLY values for this throwaway stack.
+name: oxmr-vaulttest
+
+x-monero: &monero
+  image: xmrdex/monero:0.18.5.4
+  # Built from the pinned definition in infra/monero when the image is not there yet.
+  build:
+    context: ../../../infra/monero
+  platform: linux/amd64
+
+x-wallet-rpc: &wallet-rpc
+  <<: *monero
+  command:
+    - monero-wallet-rpc
+    - --non-interactive
+    - --daemon-address=monerod:18081
+    - --daemon-ssl=disabled
+    - --trusted-daemon
+    - --allow-mismatched-daemon-version
+    - --no-dns
+    - --wallet-dir=/wallets
+    - --rpc-bind-ip=0.0.0.0
+    - --rpc-bind-port=18082
+    - --confirm-external-bind
+    - --rpc-ssl=disabled
+    - --disable-rpc-login
+    - --log-file=/dev/null
+    - --log-level=0
+  depends_on:
+    monerod:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "rpc-check", "18082", "get_version"]
+    interval: 10s
+    timeout: 6s
+    retries: 6
+    start_period: 30s
+    start_interval: 1s
+
+x-vault: &vault
+  image: oxmr/vault:dev
+  build:
+    context: ../../../vault
+  depends_on:
+    monerod:
+      condition: service_healthy
+
+x-vault-env: &vault-env
+  VAULT_DATA_DIR: /data
+  VAULT_LISTEN: 0.0.0.0:7400
+  VAULT_MONEROD_URL: http://monerod:18081
+  VAULT_NETWORK: mainnet # regtest uses mainnet addresses
+  VAULT_FEE_PRIORITY: unimportant
+
+services:
+  monerod:
+    <<: *monero
+    command:
+      - monerod
+      - --non-interactive
+      - --regtest
+      - --offline
+      - --fixed-difficulty=1
+      - --keep-fakechain
+      - --data-dir=/data
+      - --rpc-bind-ip=0.0.0.0
+      - --rpc-bind-port=18081
+      - --confirm-external-bind
+      - --rpc-ssl=disabled
+      - --no-zmq
+      - --no-igd
+      - --disable-dns-checkpoints
+      - --check-updates=disabled
+      - --log-level=0
+    ports: ["127.0.0.1:28181:18081"]
+    volumes: ["monerod-data:/data"]
+    healthcheck:
+      test: ["CMD", "rpc-check", "18081", "get_info"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 60s
+      start_interval: 1s
+
+  # Faucet wallet (mined coins) and a separate wallet that receives payouts.
+  wallet-dev:
+    <<: *wallet-rpc
+    ports: ["127.0.0.1:28185:18082"]
+    volumes: ["wallet-dev:/wallets"]
+  wallet-user:
+    <<: *wallet-rpc
+    ports: ["127.0.0.1:28186:18082"]
+    volumes: ["wallet-user:/wallets"]
+
+  vault1:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-1-0123456789abcdef }
+    ports: ["127.0.0.1:28401:7400"]
+    volumes: ["vault1-data:/data"]
+  vault2:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-2-0123456789abcdef }
+    ports: ["127.0.0.1:28402:7400"]
+    volumes: ["vault2-data:/data"]
+  vault3:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-3-0123456789abcdef }
+    ports: ["127.0.0.1:28403:7400"]
+    volumes: ["vault3-data:/data"]
+  vault4:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-4-0123456789abcdef }
+    ports: ["127.0.0.1:28404:7400"]
+    volumes: ["vault4-data:/data"]
+  vault5:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-5-0123456789abcdef }
+    ports: ["127.0.0.1:28405:7400"]
+    volumes: ["vault5-data:/data"]
+  vault6:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-6-0123456789abcdef }
+    ports: ["127.0.0.1:28406:7400"]
+    volumes: ["vault6-data:/data"]
+  vault7:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-7-0123456789abcdef }
+    ports: ["127.0.0.1:28407:7400"]
+    volumes: ["vault7-data:/data"]
+  vault8:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-8-0123456789abcdef }
+    ports: ["127.0.0.1:28408:7400"]
+    volumes: ["vault8-data:/data"]
+  vault9:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-9-0123456789abcdef }
+    ports: ["127.0.0.1:28409:7400"]
+    volumes: ["vault9-data:/data"]
+  vault10:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-10-0123456789abcdef }
+    ports: ["127.0.0.1:28410:7400"]
+    volumes: ["vault10-data:/data"]
+  vault11:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-11-0123456789abcdef }
+    ports: ["127.0.0.1:28411:7400"]
+    volumes: ["vault11-data:/data"]
+  vault12:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-12-0123456789abcdef }
+    ports: ["127.0.0.1:28412:7400"]
+    volumes: ["vault12-data:/data"]
+  vault13:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-13-0123456789abcdef }
+    ports: ["127.0.0.1:28413:7400"]
+    volumes: ["vault13-data:/data"]
+
+  # Local EVM chain for the tests that run whole signer processes (test/oxide/flow.itest.ts).
+  anvil:
+    image: ghcr.io/foundry-rs/foundry:v1.10.1@sha256:477ed6a2574fcec250633915433201994a92dc7476697cda02adf684d9b42092
+    entrypoint: ["anvil"]
+    command: ["--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337", "--block-time", "1"]
+    ports: ["127.0.0.1:28546:8545"]
+    healthcheck:
+      test: ["CMD", "cast", "chain-id", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 30s
+      start_interval: 1s
+
+volumes:
+  monerod-data:
+  wallet-dev:
+  wallet-user:
+  vault1-data:
+  vault2-data:
+  vault3-data:
+  vault4-data:
+  vault5-data:
+  vault6-data:
+  vault7-data:
+  vault8-data:
+  vault9-data:
+  vault10-data:
+  vault11-data:
+  vault12-data:
+  vault13-data:

@@ -1,0 +1,394 @@
+# OPEN XMR DEX devnet: local Monero regtest chain, vault daemons, signers and a local EVM chain.
+#
+# DEVNET ONLY. Nothing here is hardened: the RPC servers have no login, the coins are
+# regtest coins, Anvil uses its well-known test keys and the vault API tokens are fixed
+# test values. See README.md, "For production".
+#
+# Start and stop it with the repo's scripts (they pass devnet.env and the signer-count settings):
+#   npm run devnet:up                        one signer (threshold 1), the default
+#   DEVNET_SIGNERS=3 npm run devnet:up       three signers, 2-of-3 (profile "signers3")
+#   npm run devnet:down                      removes everything, volumes included
+#
+# Host ports (bound to 127.0.0.1 only): 18081 monerod RPC, 8545 Anvil, 7101 signer1 API
+# (7102, 7103 with three signers), 7200 devtools, 7300 keeper, 8080 web.
+# The dev wallet RPC and the vault daemons have no host port: they are reachable only inside the
+# compose network, as http://wallet-dev:18082 and http://vault-signer<N>:7400.
+
+name: xmrdex-devnet
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Image built from ./monero (official release, SHA-256 pinned and checked at build).
+x-monero: &monero
+  image: xmrdex/monero:0.18.5.4
+  build:
+    context: ./monero
+  platform: linux/amd64
+  logging: *logging
+
+# Vault daemon (vault/, monero-oxide): one per signer, holds that signer's key share in its volume
+# at /data. No host port: only its own signer reaches it, at http://vault-signer<N>:7400.
+x-vault: &vault
+  image: xmrdex/vault:dev
+  build:
+    context: ../vault
+  restart: unless-stopped
+  logging: *logging
+  depends_on:
+    monerod: { condition: service_healthy }
+
+x-vault-env: &vault-env
+  VAULT_MONEROD_URL: http://monerod:18081
+  VAULT_NETWORK: mainnet                # regtest uses the mainnet address format
+  VAULT_FEE_PRIORITY: unimportant
+
+x-signer: &signer
+  image: xmrdex/signer:dev
+  build:
+    context: ..
+    dockerfile: signer/Dockerfile
+  restart: unless-stopped
+  logging: *logging
+
+# Same on all signers. Public devnet values only (see signer/README.md for each variable).
+x-signer-env: &signer-env
+  VAULT_BACKEND: oxide
+  THRESHOLD: ${THRESHOLD:-1}            # 1 signer: 1; three signers: 2 (set by scripts/devnet.mjs)
+  MONERO_NETWORK: mainnet               # regtest uses the mainnet address format
+  MONERO_DAEMON_RPC_URL: http://monerod:18081
+  EVM_RPC_URL: http://anvil:8545
+  EVM_CHAIN_ID: "31337"
+  DEPLOYMENTS_FILE: /deployments/deployments/31337.json
+  EVM_CONFIRMATIONS: "2"
+  DEPOSIT_CONFIRMATIONS: "10"
+  PAYOUT_CONFIRMATIONS: ${PAYOUT_CONFIRMATIONS}   # devnet only, see devnet.env
+  MAX_FEE_PER_PAYOUT: ${MAX_FEE_PER_PAYOUT}       # see devnet.env (regtest fees are high)
+  SLOT_SECONDS: "20"
+  POLL_INTERVAL_SECONDS: "2"
+  AUDIT_INTERVAL_SECONDS: "10"
+  AUDIT_GRACE_SECONDS: "30"
+  RELAYER_ENABLED: "true"
+  AUTO_APPROVE_ADMIN: "1"               # devnet only
+  API_PORT: "7100"
+
+services:
+  # ---- Monero regtest node ---------------------------------------------------
+  # Private chain on the latest consensus rules from block 1, mainnet address
+  # format. Blocks appear only when someone calls the `generateblocks` RPC.
+  # --keep-fakechain keeps the chain across container restarts (without it
+  # monerod wipes a regtest chain at every start, while the wallets keep theirs).
+  monerod:
+    <<: *monero
+    command:
+      - monerod
+      - --non-interactive
+      - --regtest
+      - --offline
+      - --fixed-difficulty=1
+      - --keep-fakechain
+      - --data-dir=/data
+      - --rpc-bind-ip=0.0.0.0
+      - --rpc-bind-port=18081
+      - --confirm-external-bind
+      - --rpc-ssl=disabled
+      - --no-zmq
+      - --no-igd
+      - --disable-dns-checkpoints
+      - --check-updates=disabled
+      - --log-level=0
+    ports:
+      - "127.0.0.1:18081:18081"
+    volumes:
+      - monerod-data:/data
+    healthcheck:
+      test: ["CMD", "rpc-check", "18081", "get_info"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 60s
+      start_interval: 1s
+
+  # ---- Devnet faucet wallet ----------------------------------------------------
+  # monero-wallet-rpc for the devtools faucet wallet (holds mined regtest coins). Not part of the vault.
+  #
+  # --disable-rpc-login: acceptable here only because the compose network is private
+  # and no host port is published. Whoever can reach this port can spend from the
+  # open wallet. No wallet is open at start: devtools calls create_wallet / open_wallet.
+  wallet-dev:
+    <<: *monero
+    command:
+      - monero-wallet-rpc
+      - --non-interactive
+      - --daemon-address=monerod:18081
+      - --daemon-ssl=disabled
+      - --trusted-daemon
+      # Regtest only: the wallet has no regtest mode and treats the chain as mainnet,
+      # where block 1 is protocol v1. A regtest chain is on the latest rules from
+      # block 1, so without this flag every refresh fails with
+      # "Unexpected hard fork version v16 at height 1". Never use it on a real network.
+      - --allow-mismatched-daemon-version
+      - --no-dns
+      - --wallet-dir=/wallets
+      - --rpc-bind-ip=0.0.0.0
+      - --rpc-bind-port=18082
+      - --confirm-external-bind
+      - --rpc-ssl=disabled
+      - --disable-rpc-login
+      - --log-file=/dev/null
+      - --log-level=0
+    depends_on:
+      monerod:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "rpc-check", "18082", "get_version"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 30s
+      start_interval: 1s
+    volumes:
+      - wallet-dev:/wallets
+
+  # ---- Local EVM chain -------------------------------------------------------
+  # Chain id 31337, one block every 2 seconds, Anvil's well-known test accounts.
+  # State is in memory: restarting this container starts a new chain.
+  anvil:
+    image: ghcr.io/foundry-rs/foundry:v1.10.1@sha256:477ed6a2574fcec250633915433201994a92dc7476697cda02adf684d9b42092
+    entrypoint: ["anvil"]
+    command: ["--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337", "--block-time", "2"]
+    ports:
+      - "127.0.0.1:8545:8545"
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "cast", "chain-id", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 30s
+      start_interval: 1s
+
+  # ---- Application services --------------------------------------------------
+  # Started in order by scripts/devnet.mjs (npm run devnet:up); variables come from devnet.env
+  # (passed with --env-file) and, for the signer set, from devnet.mjs (DEVNET_SIGNERS).
+  # Do not start them by hand in another order.
+  # The shared volume "deployments" holds deployments/31337.json and config.json.
+
+  # Phase 1 and phase 2 of the contract deployment. One-shot: run by devnet.mjs with
+  #   docker compose run --rm deployer deploy | deploy-stable
+  # (profile "init" keeps it out of a plain "up"). The vault keys are added by devnet.mjs
+  # (-e VAULT_STATUS_URL=... once the signers exist).
+  deployer:
+    profiles: ["init"]
+    build:
+      context: ..
+      dockerfile: contracts/deploy/Dockerfile
+    image: xmrdex/deployer:dev
+    logging: *logging
+    depends_on:
+      anvil: { condition: service_healthy }
+    environment:
+      RPC_URL: http://anvil:8545
+      EXPECTED_CHAIN_ID: "31337"
+      DEPLOYER_KEY: ${DEPLOYER_KEY}
+      DEPLOYER_ADDRESS: ${DEPLOYER_ADDRESS}
+      SIGNERS: ${SIGNERS:-0x70997970C51812dc3A010C7d01b50e0d17dc79C8}
+      THRESHOLD: ${THRESHOLD:-1}
+      MONERO_NETWORK: ${MONERO_NETWORK}
+      TREASURY: ${TREASURY}
+      FEE_SWITCH: ${FEE_SWITCH}
+      DEPLOY_TEST_TOKENS: ${DEPLOY_TEST_TOKENS}
+      VOTE_WEIGHTS: ${VOTE_WEIGHTS}
+      ADMIN_DELAY: ${ADMIN_DELAY}
+      RECOVERY_DELAY: ${RECOVERY_DELAY}
+      GOV_TIMELOCK_DELAY: ${GOV_TIMELOCK_DELAY}
+      GOV_VOTING_DELAY: ${GOV_VOTING_DELAY}
+      GOV_VOTING_PERIOD: ${GOV_VOTING_PERIOD}
+      GOV_PROPOSAL_THRESHOLD: ${GOV_PROPOSAL_THRESHOLD}
+      GOV_QUORUM_PERCENT: ${GOV_QUORUM_PERCENT}
+      CHAIN_NAME: ${CHAIN_NAME}
+      PUBLIC_RPC_URL: ${PUBLIC_RPC_URL}
+      NATIVE_SYMBOL: ${NATIVE_SYMBOL}
+      SIGNER_APIS: ${SIGNER_APIS:-http://localhost:7101}
+      DEVNET_TOOLS_URL: ${DEVNET_TOOLS_URL}
+      DEVNET_TEST_KEYS: ${DEVNET_TEST_KEYS}
+      MONERO_CONFIRMATIONS: ${MONERO_CONFIRMATIONS}
+      OUT_DIR: /out
+    volumes:
+      - deployments:/out
+
+  # Devnet faucets, auto-miner, liquidity bootstrap, EVM clock (/warp). Owns wallet-dev.
+  devtools:
+    build:
+      context: ..
+      dockerfile: devtools/Dockerfile
+    image: xmrdex/devtools:dev
+    logging: *logging
+    depends_on:
+      monerod: { condition: service_healthy }
+      wallet-dev: { condition: service_healthy }
+      anvil: { condition: service_healthy }
+    environment:
+      EVM_RPC_URL: http://anvil:8545
+      MONEROD_URL: http://monerod:18081
+      WALLET_URL: http://wallet-dev:18082
+      DEPLOYMENTS_FILE: /data/deployments/31337.json
+      LP_EVM_KEY: ${LP_EVM_KEY}
+      FAUCET_EVM_KEY: ${FAUCET_EVM_KEY}
+      BOOTSTRAP_XMR_PER_POOL: ${BOOTSTRAP_XMR_PER_POOL}
+      BOOTSTRAP_PRICES: ${BOOTSTRAP_PRICES}
+      DEPOSIT_CONFIRMATIONS: ${MONERO_CONFIRMATIONS}
+      XMR_FAUCET_MAX: "500"   # scenario 4 sends a deposit above the 100 XMR instant limit
+      SIGNER_APIS: ${DEVTOOLS_SIGNER_APIS:-http://signer1:7100}
+    volumes:
+      - deployments:/data:ro
+    ports:
+      - "127.0.0.1:7200:7200"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:7200/status').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
+      start_interval: 2s
+    restart: unless-stopped
+
+  # Limit orders, deposit-swap intents, TWAP updates. ORACLE is 0 until the stablecoin phase
+  # has deployed the oracle (devnet.mjs recreates the keeper with KEEPER_ORACLE=1 afterwards).
+  keeper:
+    build:
+      context: ../keeper
+    image: xmrdex/keeper:dev
+    logging: *logging
+    depends_on:
+      anvil: { condition: service_healthy }
+    environment:
+      RPC_URL: http://anvil:8545
+      KEEPER_KEY: ${KEEPER_KEY}
+      DEPLOYMENTS_FILE: /data/deployments/31337.json
+      POLL_INTERVAL_MS: ${KEEPER_POLL_INTERVAL_MS}
+      ORDERS: "1"
+      INTENTS: "1"
+      ORACLE: ${KEEPER_ORACLE:-0}
+      LIQUIDATE: "0"
+    volumes:
+      - deployments:/data:ro
+    ports:
+      - "127.0.0.1:7300:7300"
+    restart: unless-stopped
+
+  # The static app. config.json comes from the deployer's volume (single file, read-only).
+  # connect-src must list every origin the page calls: RPC, signer APIs, devtools.
+  web:
+    build:
+      context: ../web
+      additional_contexts:
+        xmrutils: ../packages/xmr-utils
+    image: xmrdex/web:dev
+    logging: *logging
+    environment:
+      CSP_CONNECT_SRC: "http://localhost:8545 http://127.0.0.1:8545 http://localhost:7101 http://localhost:7102 http://localhost:7103 http://localhost:7200"
+    volumes:
+      - type: volume
+        source: deployments
+        target: /usr/share/nginx/html/config.json
+        read_only: true
+        volume:
+          subpath: config.json
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  # ---- Vault signers, oxide backend, Anvil accounts 1..3, host ports 7101..7103 ----------
+  # Default: ONE signer (signer1 + vault-signer1, threshold 1, no peers).
+  # Profile "signers3" (DEVNET_SIGNERS=3) adds signer2/3 and their vault daemons: a 2-of-3 vault.
+  # Start order: monerod healthy -> vault daemons healthy -> signers. The signers run the key
+  # ceremony (one local step with one signer; a distributed key generation with three, which
+  # needs all three up), then wait for deployments/31337.json.
+  # VAULT_API_TOKENs: fixed, worthless DEVNET-ONLY values from devnet.env, one per signer.
+  vault-signer1:
+    <<: *vault
+    environment:
+      <<: *vault-env
+      VAULT_API_TOKEN: ${VAULT1_API_TOKEN}
+    volumes: ["vault-signer1:/data"]
+  signer1:
+    <<: *signer
+    environment:
+      <<: *signer-env
+      SIGNER_EVM_KEY: ${SIGNER1_KEY}
+      PEERS: ${SIGNER1_PEERS:-}           # empty with one signer
+      VAULT_URL: http://vault-signer1:7400
+      VAULT_API_TOKEN: ${VAULT1_API_TOKEN}
+    depends_on:
+      monerod: { condition: service_healthy }
+      anvil: { condition: service_healthy }
+      vault-signer1: { condition: service_healthy }
+    ports: ["127.0.0.1:7101:7100"]
+    volumes: ["signer1-data:/data", "deployments:/deployments:ro"]
+
+  vault-signer2:
+    <<: *vault
+    profiles: ["signers3"]
+    environment:
+      <<: *vault-env
+      VAULT_API_TOKEN: ${VAULT2_API_TOKEN}
+    volumes: ["vault-signer2:/data"]
+  signer2:
+    <<: *signer
+    profiles: ["signers3"]
+    environment:
+      <<: *signer-env
+      SIGNER_EVM_KEY: ${SIGNER2_KEY}
+      PEERS: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8@http://signer1:7100,0x90F79bf6EB2c4f870365E785982E1f101E93b906@http://signer3:7100"
+      VAULT_URL: http://vault-signer2:7400
+      VAULT_API_TOKEN: ${VAULT2_API_TOKEN}
+    depends_on:
+      monerod: { condition: service_healthy }
+      anvil: { condition: service_healthy }
+      vault-signer2: { condition: service_healthy }
+    ports: ["127.0.0.1:7102:7100"]
+    volumes: ["signer2-data:/data", "deployments:/deployments:ro"]
+
+  vault-signer3:
+    <<: *vault
+    profiles: ["signers3"]
+    environment:
+      <<: *vault-env
+      VAULT_API_TOKEN: ${VAULT3_API_TOKEN}
+    volumes: ["vault-signer3:/data"]
+  signer3:
+    <<: *signer
+    profiles: ["signers3"]
+    environment:
+      <<: *signer-env
+      SIGNER_EVM_KEY: ${SIGNER3_KEY}
+      PEERS: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8@http://signer1:7100,0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC@http://signer2:7100"
+      VAULT_URL: http://vault-signer3:7400
+      VAULT_API_TOKEN: ${VAULT3_API_TOKEN}
+    depends_on:
+      monerod: { condition: service_healthy }
+      anvil: { condition: service_healthy }
+      vault-signer3: { condition: service_healthy }
+    ports: ["127.0.0.1:7103:7100"]
+    volumes: ["signer3-data:/data", "deployments:/deployments:ro"]
+
+volumes:
+  signer1-data:
+  signer2-data:
+  signer3-data:
+  vault-signer1:
+  vault-signer2:
+  vault-signer3:
+  deployments:
+  monerod-data:
+  wallet-dev:

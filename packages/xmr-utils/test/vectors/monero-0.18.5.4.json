@@ -1,0 +1,328 @@
+{
+  "generatedBy": "scripts/generate-vectors.mjs",
+  "moneroImage": "xmrdex/monero:0.18.5.4",
+  "note": "Random throwaway wallets; viewPriv is a private view key (public by design in this system). Spend keys are not stored.",
+  "networks": [
+    {
+      "network": "mainnet",
+      "standardAddress": "46jKXGyii5ULt3UNar8rd2QEy7wJhJZNF8Adxsap1vd7gSCsdZmURz673Agc5DY17jhNYg8y6vZ7WdbykJn91CGjBYdsDj2",
+      "spendPub": "86c48f7b665c8f76dae2df538047958af2a21db70716982ad7faf80054f432eb",
+      "viewPriv": "aab25bbb0343bfdfeafb2caa7ced1aa884f8fe75e7a1f604f33028626eccf30c",
+      "subaddresses": [
+        {
+          "major": 0,
+          "minor": 1,
+          "address": "89BGXzvSVB76nW6rACQq4U7ZxfEgWxhLDL87dcJT6wB7XKeo4cXb9Yb9fGQmy6F3qiZ4inpBjY9HzcqwvpEjsqk62UhTQYq"
+        },
+        {
+          "major": 0,
+          "minor": 2,
+          "address": "88hfX7xTsyxAYZXVjoofDraovdSuLUfxqF8tRSFgcoaKieNuhY8fTEVWFhrGL8BxH2MBSLkEhEFYr5VTocULbspjGDnAMEf"
+        },
+        {
+          "major": 0,
+          "minor": 3,
+          "address": "86bPkbJX9GcPbM6kdiUxJBSa8vGwHBnRY411eopF2MEh6CwNLqfB1Gpf7HhAJ7fkgfaMjXtAwjTkMGKgH4oaNTamLxNSui7"
+        },
+        {
+          "major": 0,
+          "minor": 10,
+          "address": "852bkX4ayAU9d7pJssFsMC9uP7C3v1aZpatdtK8x9eMj6QDKrPzFvjufwomL74BMJmK3qSXD4jBg8Y4rosSpAE9KGWZncC5"
+        },
+        {
+          "major": 0,
+          "minor": 255,
+          "address": "8Ahbt83a9k2XcHe87JVEH9dGAq4Ac1mckBzMwzGe5dqtPDgVRLCE2Pv3ujRFDuFcnAZJeKV4MMBeLGSh56zisaeKNznct7Q"
+        },
+        {
+          "major": 0,
+          "minor": 256,
+          "address": "86nmwA7jFPQG3b4QZzMkGr5eM9kdC2v8j5hw5AosyEUJS9qqWyq52TBcEeXGd2cgLsh7SwshPwCNCMbe1LjGGN95Usk1Sb3"
+        },
+        {
+          "major": 0,
+          "minor": 1000,
+          "address": "86dgaeh1dmyVjybsn88Uq3UozsrgN5SSUam7TMe7nZr1Xo5ZbSSzZbye75Vvbw2k2ybcH9DgL9GW93gCtkys8DoEGa1GqXA"
+        },
+        {
+          "major": 0,
+          "minor": 2500,
+          "address": "89ZjT4kG3XCSFZXdznPhNkhnuthmm951gLGPqGjpvmwaGwsNZLxEVLHcxnHSiadZEU8kjpQg4qV9SaLkFfJmMYcCAEUqQG5"
+        },
+        {
+          "major": 1,
+          "minor": 0,
+          "address": "85tE4mEwK1EegmrFEv9dcs3Q5jB8qZyPMAg92WB9rSSL7aSPnAPB6cDEnsUcd8e1jjHymv8BNwq3fjn5arBpnYU2DRKCAVZ"
+        },
+        {
+          "major": 1,
+          "minor": 1,
+          "address": "86iC3cQnoe27PG4yNMXHg788xaFCP9p73J7jAwhusyQ5hmYD2Ce5FAe9ovJ539GnSUdncVFA5hyMpPvpFvFqZgJR7dpjDHF"
+        },
+        {
+          "major": 1,
+          "minor": 2,
+          "address": "877X2W1wcBS3PdFSUoEWtdizcSoueVCE83AjPLzD5KvSXx4wdRBTtXeQoCTgNuTxrQRTvtqxWBmnWT1yGN1r94CvQcdXzVQ"
+        },
+        {
+          "major": 2,
+          "minor": 0,
+          "address": "89aWnYfP56d5WeJNEgYnkgGH3Md4FMKRjNXbBuZXA5icRkf9TAqSfxGWWH7Mu5XEqmjAKFhqFxX3xZS1bBeFQdQvSHirAn9"
+        },
+        {
+          "major": 2,
+          "minor": 5,
+          "address": "87NCFBfqrQSEkHnYtQBN9JCDG2Ag7vVoqVFc2X6C23uf8RExW4PyWoteUaqAgRB2prfaJBMYwMqrUJTuwZCC5ry93yKkUHP"
+        },
+        {
+          "major": 5,
+          "minor": 7,
+          "address": "85bm9AiHtqA6s23XpjtmduTFsBgkPizDL18KbtUSSbDVA6WXFTYTLniURyV3nG5wq5fziNSmovYchCTXXT227cMpQ3hB7ER"
+        },
+        {
+          "major": 5,
+          "minor": 0,
+          "address": "87LiqkwpPV29CveYyt6v1XApZ2TLhk8jYhno1y84cMZf37iMSb9EYFVeXdcnJstU75ixmky1geN4NeWmVmkbBtJb3KguMWG"
+        },
+        {
+          "major": 12,
+          "minor": 3,
+          "address": "83Wq4gAXcEkFYVh8djTSZdCnAx4BHir9NKNtkq7FoU1EeM9HtnoQCDadb8EP6psRZAWzYjgR7yKX73XZwenUjbT49b9YGtR"
+        },
+        {
+          "major": 20,
+          "minor": 0,
+          "address": "86JdVg4WeiXX7jUt235vmpJ949f7r8ZYj1QRD28Gg6uGTr6CCzmGNR4Tj5eqxDvLLSXZPWBNphWnFB9pUxUZHeNHG2mL4Ut"
+        }
+      ],
+      "integrated": [
+        {
+          "paymentId": "0000000000000000",
+          "address": "4GRzY5oDKLzLt3UNar8rd2QEy7wJhJZNF8Adxsap1vd7gSCsdZmURz673Agc5DY17jhNYg8y6vZ7WdbykJn91CGjGZDZJ59sYt714ftzho"
+        },
+        {
+          "paymentId": "0123456789abcdef",
+          "address": "4GRzY5oDKLzLt3UNar8rd2QEy7wJhJZNF8Adxsap1vd7gSCsdZmURz673Agc5DY17jhNYg8y6vZ7WdbykJn91CGjGZG4LesavS8U4mB3MG"
+        },
+        {
+          "paymentId": "ffffffffffffffff",
+          "address": "4GRzY5oDKLzLt3UNar8rd2QEy7wJhJZNF8Adxsap1vd7gSCsdZmURz673Agc5DY17jhNYg8y6vZ7WdbykJn91CGjGivEJsyNA9cVmxyBMx"
+        }
+      ]
+    },
+    {
+      "network": "testnet",
+      "standardAddress": "9vtzwy4EY3ed73S4waoGMJJF1b9kdASN73rLXL4is7PEXV5eoDr1G2tjPS1Ex6YqeWTR89G1qfjS4ZCJNsSVJiGM18GT5eW",
+      "spendPub": "626eafd2d88b2dd7da4cf49fe7a2f567149cd9b45ed7d4110af5920273eee1b6",
+      "viewPriv": "0563865374d50af1f59c607e57725e4b4f3b9ba07a0ea31ecd4a71eec2543700",
+      "subaddresses": [
+        {
+          "major": 0,
+          "minor": 1,
+          "address": "BcTgMJT2FAoJ7vwx85mgpS48FUqjP8d8Yg6VW9WuxDvs7W6Tbpr6WJ5RZbLmj6ZkKsTXmHyVv9VYUcDzUG5EsXsY6CZtAGa"
+        },
+        {
+          "major": 0,
+          "minor": 2,
+          "address": "BaZNBGaJ5qGSNLx6tWwxinYZXCBZewJNuBKZh7756qddJJe5s7Nkck3GAwVYfnxi435giLGGWT3ahAcemhp4J3jUJwLZenP"
+        },
+        {
+          "major": 0,
+          "minor": 3,
+          "address": "Bgpb2xExmNKTzsR5YgB4AmaYmoWjDSrtjArsg4TEeodrBzhNudyZWWnbKUXkCdDfJRiTJuznw6uFg8KszbpCL1zU8pEAiSz"
+        },
+        {
+          "major": 0,
+          "minor": 10,
+          "address": "Ba7dsgPd8LW2ShfakTpgori8nMAXWiCLh9k1PtYMV6epXvTif64cAEZDmHzmkC3LDLEGZhZR6iKfRcJVRArmtJkBPa2zx4C"
+        },
+        {
+          "major": 0,
+          "minor": 255,
+          "address": "BgjpDuu2jKiQWcuY7Q5akGRoc2V2vPsKm16m5CdtqzeTJNV6fw8nMyeeg8A4Wq8kgh9USq4SMbKSXAsVm3CyFbUQKtLGBV4"
+        },
+        {
+          "major": 0,
+          "minor": 256,
+          "address": "BaQZnp8NcfnXCAQvtcQsx4UzfhvNYjR7bXM5Xdc9tQGtfqwVugGPwPUNYmp6qGJwLCJst97kE3G5kZh58fKQU3adSzqXuB5"
+        },
+        {
+          "major": 0,
+          "minor": 1000,
+          "address": "BgNvxm5JKsqdCw97FvvXoo2WP1UfLCoMHddAzzwVuEPpHQbSATrLBM5ENgV8t7ynKC4DdnRiSGEqKVcg7nnmupwuAxkJZgv"
+        },
+        {
+          "major": 0,
+          "minor": 2500,
+          "address": "BZtHx151nKRFNh3eusHrVsF5agqsxQjg6AXUk1RPSLG7FQ2ud9ybPyWRahfhKwVEbmTwMbW7Gdh4L4dyHd7sbYMw3oTeMyf"
+        },
+        {
+          "major": 1,
+          "minor": 0,
+          "address": "Bdw4zXLyv1E17L5vQ3aEjnMvnL1XoB3bCbpyuB1ULo7tNNxYtXHsSQb9hSxyJ7oHiwBJTZerM7siEhPf5aLrhdcN6956Bq7"
+        },
+        {
+          "major": 1,
+          "minor": 1,
+          "address": "BftzzSF85WL85VSvmUQR4KZstHT68P3neWH1ypjNYyxKLYNf3YR2JcfXJVTPHxeMCua1kn2H8FMQdB5EjJnXhb9dR5iUGFq"
+        },
+        {
+          "major": 1,
+          "minor": 2,
+          "address": "BgPWudRPYLsWifAuyaYNCdEQAjLLZuGEoCHGZdwCmyT158ctuYptCiDd3MveuQVB5v2XFuVYAwHwn77AZvChYJYfBADEoQM"
+        },
+        {
+          "major": 2,
+          "minor": 0,
+          "address": "Bd3wqAsJHjLbcQBJB4a2ibMfkwaHvY7g7UUGj52XDnN6a63at7PAnM3G3iHFmoeSWM26SrMFocKGDXPQjFAZW9j5Ai6XBwF"
+        },
+        {
+          "major": 2,
+          "minor": 5,
+          "address": "Bh3ybkc6xcVToG55Hqpv6kSmjwVD2UmD7bQVPDvu8LV4TcdDFVPr91AVdDJPmJupT6RqemH5Y5VJo8wGpNnyVQK5MgG5Hzu"
+        },
+        {
+          "major": 5,
+          "minor": 7,
+          "address": "BfEvB45c7Ab5BSuqy8KwBGXXQ84fQHbh6enjdT9ru1tHDwmKxjpBxiS8ukzNLRAVawakYCQQSEDzfFHjv2D2mtNtEBq14ST"
+        },
+        {
+          "major": 5,
+          "minor": 0,
+          "address": "BYd9e3m1FgiLHkxWZ4opEgNRdvuks4pMnNbwoCoUa4aR6YLaA15fDqA6k3nXWWS1YcMdhKmKg6z99TNnG2pgTgamJkX91VC"
+        },
+        {
+          "major": 12,
+          "minor": 3,
+          "address": "BaYx6dq6FFHad5BXrP7cNJCRR15U1qFTtaKAwdwNG48BA2EtT28ZdyKerQravL2MgHZcocBrUpWej8vqrjcejbQ7Tz89wg3"
+        },
+        {
+          "major": 20,
+          "minor": 0,
+          "address": "BgN1RYULvEUbKjXjP5pVX8HsQfvKq9VhBMQ6zSq8Uj6XhbEBMdNtJG5e9vY34dWKg2QfX4UkNXxRvQmAV2UDxpPmBypxMXM"
+        }
+      ],
+      "integrated": [
+        {
+          "paymentId": "0000000000000000",
+          "address": "A6bfxmsj9KAd73S4waoGMJJF1b9kdASN73rLXL4is7PEXV5eoDr1G2tjPS1Ex6YqeWTR89G1qfjS4ZCJNsSVJiGM1Ahg1opVcGX17QsqMb"
+        },
+        {
+          "paymentId": "0123456789abcdef",
+          "address": "A6bfxmsj9KAd73S4waoGMJJF1b9kdASN73rLXL4is7PEXV5eoDr1G2tjPS1Ex6YqeWTR89G1qfjS4ZCJNsSVJiGM1AkB4PYCypYTzeoivn"
+        },
+        {
+          "paymentId": "ffffffffffffffff",
+          "address": "A6bfxmsj9KAd73S4waoGMJJF1b9kdASN73rLXL4is7PEXV5eoDr1G2tjPS1Ex6YqeWTR89G1qfjS4ZCJNsSVJiGM1LQM2cdzDY2VsoArEd"
+        }
+      ]
+    },
+    {
+      "network": "stagenet",
+      "standardAddress": "5AXbEHZfu957WpNAd5sAoqS7tseSRoNF56tTHqVxrFebC7onE9grMqVbHWseP8F75xHRxHGzfLQ17ExwgKwnYUARLu9WYKZ",
+      "spendPub": "e5823d32b1195426f1f4a7a2cc2930962d07e692ef47b42332630c3e365e1442",
+      "viewPriv": "8d5f1498f5a326ca83c32371e84405a205637625c3e5eb7f362f3d1bdce57b07",
+      "subaddresses": [
+        {
+          "major": 0,
+          "minor": 1,
+          "address": "74RqkbmXyKmiDMvRYP7Nq5UjrMnYCXgJnSGmpMrPDURo7Tder2VzgvcTFCV1nc3H1ji3HzK5KKhYs892HoruaSRADFXVt3p"
+        },
+        {
+          "major": 0,
+          "minor": 2,
+          "address": "77RDd21DUut2A8kpJhje1QF1smcdTXXoYCb6hwH8qdHyVGMV87c382yCZEni79R6tdRqWydXjMrSJbv4nCBMrmk1MTJRNvn"
+        },
+        {
+          "major": 0,
+          "minor": 3,
+          "address": "7AUnGz2hLVKcip39aLfLixgjcdpgf5TFSGS2Q3TAwpxF6GGmN3C7i8JFQefurFNeBXhgTbyKdLYwWiZ8NFtY6fbQCR5uM27"
+        },
+        {
+          "major": 0,
+          "minor": 10,
+          "address": "74ayZwzVXyU8hGuCP96PLrBFg9hFz1KB6Ab4FMxVUTpsTnLX1SWdvbHZhtmSXY9ysh1hJWr8eWEEo6sC1RMXwVJeRaWri33"
+        },
+        {
+          "major": 0,
+          "minor": 255,
+          "address": "75v2VzA6NsRjaDTWt4U9VXAbrdjuUgwPybMWPrymkf6sVKRWkBGhW15bXb7nYJhxLrMzMBC9axJNYPmGYWGKeBJgV3wyZhC"
+        },
+        {
+          "major": 0,
+          "minor": 256,
+          "address": "754ajZWyhakChzD71Zj5NG1e8ZjrMnpikaVhaE4wMANK57bQrdf7oV8gcG5NYJ9cXcMrKRmhJeiQ3VHcB6YTrVYgBDJYYCG"
+        },
+        {
+          "major": 0,
+          "minor": 1000,
+          "address": "79SgYyvF8X67GJDdCwkHMUK9BBvr8RmFyQQFxBpnkP3iNu4Qf9cm8kX5CgX5MRAfYAPKoCY7BYV2584tJTksoaDeQ2i695s"
+        },
+        {
+          "major": 0,
+          "minor": 2500,
+          "address": "75BBJjDz8ei8JUiLvDX1iq9wPN1BzNEpsV6pvS5dsMRefpke3pWMUgFLeoBiaJ8jmKDMazMhDAjnLUXj9XfEKQe5KhmfZFj"
+        },
+        {
+          "major": 1,
+          "minor": 0,
+          "address": "75nLM1LdhLCf7dGq7h6fvBJLrBqPUmq6iX6QZb8U48reFuvor6ecdARHTZsnGUH71d2K4gsV1XcEy6r4WMqPsP8YVH2Cxjj"
+        },
+        {
+          "major": 1,
+          "minor": 1,
+          "address": "79FpPScwJkbHmfUTbsRPz4HbFb5cXPyrSXQ1qr7fqbWWP8zAhiwTfkvXbeGPdEK1q54oeUwZJYFJhDHf2YkgG1j36uBKpgZ"
+        },
+        {
+          "major": 1,
+          "minor": 2,
+          "address": "79q2Ugr9QSrQm6EHcj7bHNSv9Qc4BJ3YsQgqhYiN4f3fB8UAi9b1tnkizWHxPtVYH4UnUwkXBEHETg7N1pR5zC41KtUW312"
+        },
+        {
+          "major": 2,
+          "minor": 0,
+          "address": "7A3SLMLTQXkYGb9rSj2b6t3xBVTFYVgUJVpVhgpm5kgsHPCUXiMF7F2j19JkS8KdDQVDmZhxfzykuRoXG2ezcvNmKvXWA27"
+        },
+        {
+          "major": 2,
+          "minor": 5,
+          "address": "73YPVkjDu1J5DN6GixoK4LZ89cNk83JxbHKmpwZvqg8zfizpQYCe7Tp9F8kmDa3WSCBp5jHDsRX43Rd8fBC9Fkt976SXBgM"
+        },
+        {
+          "major": 5,
+          "minor": 7,
+          "address": "77nm5HrUAnrNTZbrCoaNDtScsETPpMBwsUYqsn9dAS8bWk5t5XKpWESRGoF3VAzkKpBkFAdBBdkgh63P1rJhTNaLN91yEMt"
+        },
+        {
+          "major": 5,
+          "minor": 0,
+          "address": "77DpzuGtMvHC6HKi6vxrxuMMwFviQm9uzQT9J4DsHkXzKKhdUGkgqVnFVGcsGBBebFZxMya2kxSKUZZrwbt1GJkFStstYyp"
+        },
+        {
+          "major": 12,
+          "minor": 3,
+          "address": "7AiZuhbJ3Lz6Es6rAMSACbJei2szYsWKRMbVcwCoympVH2PPQHFfefrXWnb7vpjMRqVWuxHsVaWizKpVsZdj4S6N8i6sBpQ"
+        },
+        {
+          "major": 20,
+          "minor": 0,
+          "address": "7BdqN1Vz51xcKFbnkzDQg2FVcbyMVvzQe4adxv6Bsepv3QTdHM57n2fdKxsJwpUhvvG2HVrjapSypg5Y9ZXVZtN9Rr2q8ap"
+        }
+      ],
+      "integrated": [
+        {
+          "paymentId": "0000000000000000",
+          "address": "5LEGF6PAWQb7WpNAd5sAoqS7tseSRoNF56tTHqVxrFebC7onE9grMqVbHWseP8F75xHRxHGzfLQ17ExwgKwnYUARWSRPT57p26315ZJN36"
+        },
+        {
+          "paymentId": "0123456789abcdef",
+          "address": "5LEGF6PAWQb7WpNAd5sAoqS7tseSRoNF56tTHqVxrFebC7onE9grMqVbHWseP8F75xHRxHGzfLQ17ExwgKwnYUARWSTtVeqXPe4U3V2pih"
+        },
+        {
+          "paymentId": "ffffffffffffffff",
+          "address": "5LEGF6PAWQb7WpNAd5sAoqS7tseSRoNF56tTHqVxrFebC7onE9grMqVbHWseP8F75xHRxHGzfLQ17ExwgKwnYUARWc84TswJdMYVoeEi1d"
+        }
+      ]
+    }
+  ]
+}

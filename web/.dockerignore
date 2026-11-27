@@ -1,0 +1,6 @@
+node_modules
+dist
+public/config.json
+test-results
+dev
+e2e

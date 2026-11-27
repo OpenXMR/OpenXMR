@@ -1,0 +1,12 @@
+# Build context of signer/Dockerfile is the repository root: allow only what the build copies.
+*
+!packages/xmr-utils/package.json
+!packages/xmr-utils/package-lock.json
+!packages/xmr-utils/tsconfig.json
+!packages/xmr-utils/tsconfig.build.json
+!packages/xmr-utils/src
+!signer/package.json
+!signer/package-lock.json
+!signer/tsconfig.json
+!signer/tsconfig.build.json
+!signer/src

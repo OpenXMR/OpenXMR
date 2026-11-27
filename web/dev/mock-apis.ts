@@ -1,0 +1,237 @@
+/**
+ * Development only: mock signer public APIs (SPEC 5.2) and a mock devtools API (SPEC 5.4).
+ *
+ * Neither real service exists yet. Response shapes are documented in web/README.md and
+ * validated by `src/api/*.ts`. Behaviour is simplified: route readiness is a timer, deposits
+ * are injected through `/_mock/*` control calls on the devtools port, and "paying" a
+ * withdrawal is a control call that signs `markWithdrawalsPaid` with the test signers.
+ */
+import { createServer } from 'node:http'
+import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import { encodeAbiParameters, encodePacked, keccak256, parseUnits } from 'viem'
+import type { Address, Hex } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
+import { erc20Abi } from '../src/abi/erc20.ts'
+import { xmrBridgeAbi } from '../src/abi/xmrBridge.ts'
+import { SIGNER_KEYS, fakeId, mintToRoute } from './bridge-signing.ts'
+import { send } from './chain-tools.ts'
+import type { Clients } from './chain-tools.ts'
+
+interface MockDeposit {
+  outPubKey: Hex
+  txid: Hex
+  amount: string
+  confirmations: number
+  state: 'seen' | 'confirming' | 'attested' | 'minted' | 'rejected'
+  reason?: string
+}
+
+export interface MockOptions {
+  clients: Clients
+  bridge: Address
+  oxmr: Address
+  signerPorts: number[]
+  toolsPort: number
+  /** Milliseconds after registration at which each signer reports a route as ready (null = never). */
+  readyDelaysMs?: (number | null)[]
+}
+
+export interface MockHandle {
+  stop: () => void
+}
+
+function readBody(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve) => {
+    let text = ''
+    req.on('data', (chunk: Buffer) => (text += chunk.toString()))
+    req.on('end', () => {
+      try {
+        resolve(text === '' ? {} : JSON.parse(text))
+      } catch {
+        resolve({})
+      }
+    })
+  })
+}
+
+function reply(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, {
+    'content-type': 'application/json',
+    'access-control-allow-origin': '*',
+    'access-control-allow-headers': 'content-type',
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+  })
+  res.end(JSON.stringify(body))
+}
+
+export function startMockApis(o: MockOptions): MockHandle {
+  const c = o.clients
+  const delays = o.readyDelaysMs ?? [300, 900, null]
+  const firstSeen = new Map<number, number>()
+  const deposits = new Map<number, MockDeposit[]>()
+  const reserveOffset: bigint[] = o.signerPorts.map(() => 0n)
+  let moneroHeight = 3000
+  const servers: Server[] = []
+  const rescans: string[] = []
+
+  const listen = (port: number, handler: (req: IncomingMessage, res: ServerResponse, url: URL, body: () => Promise<unknown>) => Promise<void>): void => {
+    const server = createServer((req, res) => {
+      if (req.method === 'OPTIONS') return reply(res, 204, {})
+      const url = new URL(req.url ?? '/', 'http://localhost')
+      handler(req, res, url, () => readBody(req)).catch((error: unknown) => reply(res, 500, { error: String(error) }))
+    })
+    server.listen(port, '127.0.0.1')
+    servers.push(server)
+  }
+
+  const nextRoute = async (): Promise<number> => Number(await c.pub.readContract({ address: o.bridge, abi: xmrBridgeAbi, functionName: 'nextRouteIndex' }))
+  const supply = (): Promise<bigint> => c.pub.readContract({ address: o.oxmr, abi: erc20Abi, functionName: 'totalSupply' })
+  const pendingTotal = (): Promise<bigint> => c.pub.readContract({ address: o.bridge, abi: xmrBridgeAbi, functionName: 'pendingWithdrawalTotal' }) as Promise<bigint>
+
+  o.signerPorts.forEach((port, index) => {
+    const signer = privateKeyToAccount(SIGNER_KEYS[index % SIGNER_KEYS.length] as Hex).address
+    listen(port, async (req, res, url, body) => {
+      const path = url.pathname
+      if (req.method === 'GET' && path === '/v1/status') {
+        return reply(res, 200, { signer, epoch: 1, moneroHeight, evmBlock: Number(await c.pub.getBlockNumber()), synced: true, version: 'mock-0' })
+      }
+      if (req.method === 'GET' && path === '/v1/deposits') {
+        const route = Number(url.searchParams.get('route'))
+        return reply(res, 200, { route, deposits: deposits.get(route) ?? [] })
+      }
+      const withdrawal = /^\/v1\/withdrawals\/(\d+)$/.exec(path)
+      if (req.method === 'GET' && withdrawal) {
+        const id = BigInt(withdrawal[1] as string)
+        const w = (await c.pub.readContract({ address: o.bridge, abi: xmrBridgeAbi, functionName: 'withdrawals', args: [id] })) as readonly [Address, bigint, bigint, number, Hex, string]
+        const status = ['unknown', 'pending', 'paid', 'refunded'][w[3]] ?? 'unknown'
+        return reply(res, 200, { id: Number(id), status, ...(status === 'paid' ? { xmrTxid: w[4].slice(2) } : {}) })
+      }
+      const route = /^\/v1\/routes\/(\d+)$/.exec(path)
+      if (req.method === 'GET' && route) {
+        const i = Number(route[1])
+        const registered = i >= 1 && i < (await nextRoute())
+        if (registered && !firstSeen.has(i)) firstSeen.set(i, Date.now())
+        const delay = delays[index] ?? null
+        const ready = registered && delay !== null && Date.now() - (firstSeen.get(i) as number) >= delay
+        return reply(res, 200, { route: i, ready })
+      }
+      if (req.method === 'GET' && path === '/v1/reserves') {
+        const s = await supply()
+        const p = await pendingTotal()
+        return reply(res, 200, { height: moneroHeight, vaultBalance: (s + p + (reserveOffset[index] ?? 0n)).toString(), supply: s.toString(), pendingWithdrawals: p.toString(), outputs: [] })
+      }
+      if (req.method === 'POST' && path === '/v1/routes') {
+        const { recipient } = (await body()) as { recipient?: string }
+        if (typeof recipient !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(recipient)) return reply(res, 400, { error: 'bad recipient' })
+        const receipt = await send(c, c.wallet(SIGNER_KEYS[index % SIGNER_KEYS.length] as Hex), { address: o.bridge, abi: xmrBridgeAbi, functionName: 'registerRoute', args: [recipient] })
+        return reply(res, 200, { txHash: receipt.transactionHash })
+      }
+      if (req.method === 'POST' && path === '/v1/rescan') {
+        const { txid } = (await body()) as { txid?: string }
+        if (typeof txid !== 'string' || !/^[0-9a-fA-F]{64}$/.test(txid)) return reply(res, 400, { error: 'bad txid' })
+        rescans.push(txid)
+        return reply(res, 200, { accepted: true })
+      }
+      return reply(res, 404, { error: 'not found' })
+    })
+  })
+
+  // Devtools API (SPEC 5.4) plus mock controls.
+  listen(o.toolsPort, async (req, res, url, body) => {
+    const path = url.pathname
+    if (req.method === 'GET' && path === '/status') {
+      return reply(res, 200, { ok: true, moneroHeight, evmBlock: Number(await c.pub.getBlockNumber()), autoMine: true, rescans })
+    }
+    const data = (await (req.method === 'POST' ? body() : Promise.resolve({}))) as Record<string, unknown>
+    if (req.method === 'POST' && path === '/faucet/evm') {
+      const address = String(data.address)
+      if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return reply(res, 400, { ok: false, error: 'bad address' })
+      await c.test.setBalance({ address: address as Address, value: parseUnits('100', 18) })
+      return reply(res, 200, { ok: true, message: 'sent 100 ETH (test tokens need the mock minters; ETH only in this mock)' })
+    }
+    if (req.method === 'POST' && path === '/faucet/xmr') {
+      const amount = Number(data.amount)
+      if (typeof data.address !== 'string' || !(amount > 0)) return reply(res, 400, { ok: false, error: 'bad request' })
+      return reply(res, 200, { ok: true, message: `sent ${amount} regtest XMR (mock)` })
+    }
+    if (req.method === 'POST' && path === '/mine') {
+      const blocks = Math.min(Math.max(Number(data.blocks) || 1, 1), 1000)
+      moneroHeight += blocks
+      for (const list of deposits.values()) for (const d of list) if (d.state === 'confirming') d.confirmations += blocks
+      return reply(res, 200, { ok: true, height: moneroHeight })
+    }
+    if (req.method === 'POST' && path === '/bootstrap') return reply(res, 200, { ok: true, message: 'bootstrap is a no-op in the mock (the dev deployment already seeds pools)' })
+    // Mock controls used by the end-to-end test.
+    if (req.method === 'POST' && path === '/_mock/deposit') {
+      const route = Number(data.route)
+      const list = deposits.get(route) ?? []
+      const d: MockDeposit = { outPubKey: fakeId(3n), txid: fakeId(4n), amount: String(data.amount), confirmations: Number(data.confirmations ?? 1), state: (data.state as MockDeposit['state']) ?? 'confirming' }
+      if (typeof data.reason === 'string') d.reason = data.reason
+      list.push(d)
+      deposits.set(route, list)
+      return reply(res, 200, { ok: true, deposit: d })
+    }
+    if (req.method === 'POST' && path === '/_mock/mint') {
+      const route = Number(data.route)
+      const list = deposits.get(route) ?? []
+      const d = list[list.length - 1]
+      if (!d) return reply(res, 404, { error: 'no deposit' })
+      await mintToRoute(c, o.bridge, route, BigInt(d.amount), d.outPubKey, d.txid)
+      d.state = 'minted'
+      d.confirmations = 10
+      return reply(res, 200, { ok: true })
+    }
+    if (req.method === 'POST' && path === '/_mock/state') {
+      const list = deposits.get(Number(data.route)) ?? []
+      const d = list[list.length - 1]
+      if (!d) return reply(res, 404, { error: 'no deposit' })
+      d.state = data.state as MockDeposit['state']
+      if (typeof data.confirmations === 'number') d.confirmations = data.confirmations
+      return reply(res, 200, { ok: true })
+    }
+    if (req.method === 'POST' && path === '/_mock/pay') {
+      const id = BigInt(String(data.id))
+      const xmrTxid = fakeId(5n)
+      const epoch = (await c.pub.readContract({ address: o.bridge, abi: xmrBridgeAbi, functionName: 'epoch' })) as bigint
+      const requestHash = (await c.pub.readContract({ address: o.bridge, abi: xmrBridgeAbi, functionName: 'withdrawalRequestHash', args: [id] })) as Hex
+      const requestsHash = keccak256(encodePacked(['uint256', 'bytes32'], [id, requestHash]))
+      const accounts = SIGNER_KEYS.map((k) => privateKeyToAccount(k)).sort((a, b) => (BigInt(a.address) < BigInt(b.address) ? -1 : 1)).slice(0, 2)
+      const sigs = await Promise.all(
+        accounts.map((a) =>
+          a.signTypedData({
+            domain: { name: 'XmrBridge', version: '1', chainId: c.chain.id, verifyingContract: o.bridge },
+            types: { WithdrawalsPaid: [{ name: 'requestsHash', type: 'bytes32' }, { name: 'xmrTxid', type: 'bytes32' }, { name: 'epoch', type: 'uint64' }] },
+            primaryType: 'WithdrawalsPaid',
+            message: { requestsHash, xmrTxid, epoch },
+          }),
+        ),
+      )
+      await send(c, c.wallet(SIGNER_KEYS[0] as Hex), { address: o.bridge, abi: xmrBridgeAbi, functionName: 'markWithdrawalsPaid', args: [[id], xmrTxid, sigs] })
+      return reply(res, 200, { ok: true, xmrTxid })
+    }
+    if (req.method === 'POST' && path === '/_mock/propose-limits') {
+      // Signed by the test signers: raises the supply cap (a loosening change, so it becomes a pending proposal).
+      const row = (await c.pub.readContract({ address: o.bridge, abi: xmrBridgeAbi, functionName: 'limits' })) as readonly bigint[]
+      const limits = { supplyCap: (row[0] as bigint) + parseUnits('1000', 12), mintWindowCap: row[1] as bigint, mintWindow: row[2] as bigint, instantMintMax: row[3] as bigint, largeMintDelay: row[4] as bigint, minDeposit: row[5] as bigint, minWithdrawal: row[6] as bigint }
+      const [epoch, nonce, block] = await Promise.all([c.pub.readContract({ address: o.bridge, abi: xmrBridgeAbi, functionName: 'epoch' }) as Promise<bigint>, c.pub.readContract({ address: o.bridge, abi: xmrBridgeAbi, functionName: 'adminNonce' }) as Promise<bigint>, c.pub.getBlock()])
+      const deadline = block.timestamp + 3600n
+      const limitsHash = keccak256(encodeAbiParameters([{ type: 'tuple', components: [{ name: 'supplyCap', type: 'uint256' }, { name: 'mintWindowCap', type: 'uint256' }, { name: 'mintWindow', type: 'uint64' }, { name: 'instantMintMax', type: 'uint256' }, { name: 'largeMintDelay', type: 'uint64' }, { name: 'minDeposit', type: 'uint256' }, { name: 'minWithdrawal', type: 'uint256' }] }], [limits]))
+      const accounts = SIGNER_KEYS.map((k) => privateKeyToAccount(k)).sort((a, b) => (BigInt(a.address) < BigInt(b.address) ? -1 : 1)).slice(0, 2)
+      const sigs = await Promise.all(accounts.map((a) => a.signTypedData({ domain: { name: 'XmrBridge', version: '1', chainId: c.chain.id, verifyingContract: o.bridge }, types: { SetLimits: [{ name: 'limitsHash', type: 'bytes32' }, { name: 'nonce', type: 'uint256' }, { name: 'deadline', type: 'uint64' }, { name: 'epoch', type: 'uint64' }] }, primaryType: 'SetLimits', message: { limitsHash, nonce, deadline, epoch } })))
+      await send(c, c.wallet(SIGNER_KEYS[0] as Hex), { address: o.bridge, abi: xmrBridgeAbi, functionName: 'setLimits', args: [limits, deadline, sigs] })
+      return reply(res, 200, { ok: true })
+    }
+    if (req.method === 'POST' && path === '/_mock/reserve-offset') {
+      reserveOffset[Number(data.signer)] = BigInt(String(data.delta))
+      return reply(res, 200, { ok: true })
+    }
+    if (req.method === 'POST' && path === '/_mock/time') {
+      await c.test.increaseTime({ seconds: Number(data.seconds) })
+      await c.test.mine({ blocks: 1 })
+      return reply(res, 200, { ok: true })
+    }
+    return reply(res, 404, { error: 'not found' })
+  })
+
+  return { stop: () => servers.forEach((s) => s.close()) }
+}

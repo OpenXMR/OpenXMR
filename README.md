@@ -1,0 +1,154 @@
+# OPEN XMR DEX (working title)
+
+A Monero-centred exchange. Monero is held in a multisig vault; a federation of signers (2 of 3 on the devnet)
+watches deposits and withdrawals and attests them on an EVM chain, where a bridge mints and burns wrapped XMR
+(OXMR). OXMR trades in public Uniswap-v2 style pools against WBTC, WETH, USDT, USDC and DAI. Around the pools
+there are limit orders, a "send XMR, receive another asset" deposit swap, liquidity-provider voting that decides
+which pools are created, and an experimental stablecoin (OUSD) that can be borrowed against OXMR.
+
+Trust model: the signers hold the XMR. If enough of them collude or lose their keys, the vault can be emptied or
+frozen; the on-chain limits, delay queue and pause switch only reduce that risk. The pools are public contracts
+that anyone can use. The stablecoin is experimental. **Nothing here has been audited and it must not be used with
+real funds.**
+
+## Prerequisites
+
+- Docker (with Compose v2.26 or newer) and Node 24. Nothing else is needed to run the devnet.
+- About 10 GB of free disk for images and volumes.
+- Windows, macOS or Linux. On Windows run the commands from Git Bash or PowerShell.
+
+## Start the devnet
+
+```
+npm run devnet:up       # builds the images and starts everything, one progress line per step
+npm run devnet:status   # one line per service, and whether initialisation has finished
+npm run devnet:logs     # follow all logs
+npm run devnet:down     # remove everything, including volumes
+```
+
+The devnet runs the vault on the **oxide backend** (the vault daemon of `vault/`, threshold signing with
+monero-oxide) with **one signer** (threshold 1) by default, as the product does for now. Three signers as a
+2-of-3 vault on the same backend:
+
+```
+DEVNET_SIGNERS=3 npm run devnet:up      # PowerShell: $env:DEVNET_SIGNERS='3'; npm run devnet:up
+```
+
+The signer count of a running devnet cannot be changed: run `devnet:down` first (`devnet:up` refuses otherwise).
+
+`devnet:up` goes through eight steps: chain layer (Monero regtest node, the dev faucet wallet RPC, Anvil), devtools,
+vault daemons and signers (the key ceremony: one local step with one signer, a distributed key generation with
+three), contract deployment phase 1 (with the vault keys the signers publish, the signer set and the threshold),
+keeper, liquidity bootstrap through a real regtest XMR deposit, stablecoin phase (deployment of the oracle, then the
+EVM clock is moved forward on the devnet so that the TWAP oracle gets its two windows, then the stablecoin
+contracts), and the web app. It stops with the name of the failing step if something goes wrong. It can be run
+again; finished steps are reused. Services, volumes and the signer-count settings: `infra/README.md`.
+
+Measured on one Windows machine with the Docker layers cached, one signer: `devnet:down` 8 s, `devnet:up` 308 s
+(chain layer 8 s, devtools 30 s, vault daemon and signer 13 s, contract deployment including the cached image build
+106 s, signer picks up the bridge and keeper 8 s, liquidity bootstrap 75 s, stablecoin phase 55 s, web 10 s). With
+three signers 321 s (the 2-of-3 key ceremony 24 s). The first run after source changes, which rebuilt the vault,
+signer, deployer and web images, took 452 s. A first run on a machine without any images also compiles the vault
+daemon (Rust) and the contracts and takes longer (not measured).
+
+`DEVNET_TEMP_VAULT=1 npm run devnet:up` is a debugging mode: it skips the signers, deploys with a fixed test vault
+key and skips the bootstrap and stablecoin steps. Deposits cannot work in it.
+
+What you get (all bound to 127.0.0.1):
+
+| URL | What |
+|---|---|
+| http://localhost:8080 | the web app |
+| http://localhost:8545 | Anvil JSON-RPC, chain id 31337, a block every 2 s |
+| http://localhost:7101 | the signer API (7101 to 7103 with three signers) |
+| http://localhost:7200 | devtools: faucets, miner, `/warp` (devnet only) |
+| http://localhost:7300/status | keeper status |
+| http://localhost:18081 | `monerod` RPC (regtest) |
+
+Test accounts: the app's wallet dialog lists two "TEST WALLET" accounts (Anvil accounts 6 and 8). The **Devnet**
+panel of the app offers test ETH and mock tokens (WBTC, USDT, USDC, DAI) for the connected account, regtest
+XMR for an address, and mining (the devtools calls behind it are used by the e2e tests; the panel itself was only checked to load). All keys are the public Anvil test keys in `infra/devnet.env`; they are worth
+nothing and must never be used anywhere else.
+
+Initial pools: 1 XMR = 300 DAI = 300 USDC = 300 USDT = 0.1 WETH = 0.003 WBTC.
+
+### Vote weights
+
+Votes in the LP-voting contract are comparable across pools: one vote unit is one piconero of pool value at the
+devnet prices. The weight per LP token is `2e12 * 1e18 / sqrt(1e12 * price * 10^decimals)`, where `price` is the
+quote token's amount per XMR (300 for the stablecoins, 0.1 for WETH, 0.003 for WBTC) and `decimals` the quote
+token's. The values in `infra/devnet.env` (`VOTE_WEIGHTS`) agree with this formula to at least ten significant
+digits (checked with exact integer arithmetic; the listed numbers keep a few more digits of the square root).
+
+## End-to-end tests
+
+```
+npm run e2e
+```
+
+Waits until `devnet:up` has finished, builds the two local packages if needed, then runs the ten scenarios of
+SPEC 5.7 one after another and prints one result line per scenario: deposit, liquidity and swaps with the fee
+switch, withdrawal, queued large deposit, limit order executed by the keeper, pool governance, borrowing with
+liquidation and the PSM, deposit-swap intent, refund of an invalid address, and (last) a forged mint vetoed by the
+signers with pause, then unpause by proposal, delay and execution, a queued mint that must wait after the unpause,
+a single-signer pause, and a proposal that needs threshold signatures. The scenarios read the signer set and the
+threshold from the bridge, so they run unchanged in both modes. With one signer, the "stolen keys" that sign the
+forged mint are that signer's own key used outside the signer process; the running signer must still cancel the
+mint and pause. An unpause proposal with fewer than threshold signatures (none with one signer, one with 2-of-3),
+or with one signature from a key outside the set, must be refused. Measured on a fresh devnet: all ten pass, twice in a row, in about 425 to 445 s per run with one signer and
+417 to 450 s with three. The scenarios move the EVM clock forward (devtools `/warp`) and leave the
+bridge unpaused. They can be run again on the same devnet: each scenario computes the trades it needs from the
+current pool and oracle state (and deposits more XMR if a price drop needs more OXMR than its account holds), but
+each run leaves more OXMR, debt and pools behind, so reset with `devnet:down` and `devnet:up` now and then.
+
+### Browser check
+
+```
+node e2e/scripts/browser-check.mjs
+```
+
+Needs `npm install` inside `web/` (for Playwright's Chromium) and `npm install` inside `e2e/`. Opens every page in
+headless Chromium against the running devnet, fails on console errors, checks that the Stats page shows one reserve
+row per signer and that each equals the OXMR supply, creates one pending bridge limit change with threshold-many
+devnet signer keys, checks that the Stats page lists it under "Pending bridge changes", cancels it and checks that
+it is gone.
+
+## Operating the bridge on the devnet
+
+Bridge v2: loosening changes do not apply at once. Unpausing, a new signer set, new vault keys and higher limits are
+proposed with threshold signatures (1 on the default devnet, 2 with three signers), wait `adminDelay` (600 s on the
+devnet), and are then executed by anyone. A queued mint becomes executable `largeMintDelay` (600 s) after an unpause.
+Any one signer can pause at once, or cancel a proposal. Commands run inside a signer container (with one signer use
+`signer1` everywhere below); the devnet signers approve proposals automatically (`AUTO_APPROVE_ADMIN`, devnet only):
+
+```
+docker compose -p xmrdex-devnet exec signer1 node dist/cli.js admin status
+docker compose -p xmrdex-devnet exec signer1 node dist/cli.js admin pause
+docker compose -p xmrdex-devnet exec signer1 node dist/cli.js admin propose-unpause --wait 120   # prints the id
+curl -X POST localhost:7200/warp -H 'content-type: application/json' -d '{"seconds":605}'       # devnet clock
+docker compose -p xmrdex-devnet exec signer1 node dist/cli.js admin execute <id>
+```
+
+`signer/RUNBOOK.md` has the full list.
+
+## Layout
+
+```
+SPEC.md, TASKS.md     specification and task list
+research/             background research the spec rests on
+contracts/            Foundry projects (bridge, amm, periphery, gov, stable) and the TypeScript deployer
+packages/             abis (generated ABIs), xmr-utils (Monero addresses and subaddresses)
+signer/               the vault signer daemon
+keeper/               maintenance bot (limit orders, deposit swaps, TWAP oracle)
+devtools/             devnet only: faucets, miner, liquidity bootstrap, clock control
+web/                  the web app (static build)
+infra/                compose file, devnet.env, scripts (devnet.mjs), Monero image, multisig notes
+e2e/                  end-to-end tests
+```
+
+Each TypeScript package has its own `package.json` and lockfile; `npm install` is run inside the package.
+Images are built from each part's own Dockerfile by `devnet:up`.
+
+## Licence
+
+GPL-3.0-or-later. See `LICENSE`.

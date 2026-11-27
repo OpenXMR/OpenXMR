@@ -1,0 +1,46 @@
+{
+  "name": "@xmrdex/web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "OPEN XMR DEX (working title): static web app",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "preview": "vite preview",
+    "build": "vite build",
+    "dev:chain": "node dev/chain.ts",
+    "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.node.json",
+    "lint": "oxlint --type-aware --deny-warnings",
+    "test": "vitest run",
+    "test:e2e": "node dev/e2e.ts"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.108.4",
+    "@xmrdex/xmr-utils": "file:../packages/xmr-utils",
+    "qrcode-generator": "2.0.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "viem": "2.58.7",
+    "wagmi": "3.7.11",
+    "wouter": "3.13.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@uniswap/v2-core": "1.0.1",
+    "@uniswap/v2-periphery": "1.1.0-beta.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

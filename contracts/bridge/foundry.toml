@@ -1,0 +1,26 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+cache_path = "cache"
+libs = ["../lib", "../node_modules"]
+solc = "0.8.28"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+allow_paths = ["../lib", "../node_modules"]
+remappings = [
+  "forge-std/=../lib/forge-std/src/",
+  "@openzeppelin/contracts/=../node_modules/@openzeppelin/contracts/",
+]
+# The EIP-712 test-vector test reads test/vectors/eip712.json and rewrites it when UPDATE_VECTORS=true.
+fs_permissions = [{ access = "read-write", path = "./test/vectors" }]
+
+[fuzz]
+runs = 1000
+
+[invariant]
+runs = 256
+depth = 64
+# The handler catches every expected bridge revert itself, so a revert that reaches the fuzzer is a bug.
+fail_on_revert = true

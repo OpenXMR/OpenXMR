@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+name = "oxmr-vault"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Vault daemon of the OPEN XMR DEX bridge: holds one signer's key share and builds, checks and threshold-signs Monero payouts with monero-oxide (FROSTLASS)"
+license = "GPL-3.0-or-later"
+publish = false
+
+[[bin]]
+name = "oxmr-vault"
+path = "src/main.rs"
+
+# Exact versions on purpose: this guards funds. Cargo.lock pins the whole tree.
+[dependencies]
+monero-wallet = { version = "=0.2.0", features = ["multisig"] }
+monero-simple-request-rpc = "=0.1.0"
+frost = { package = "modular-frost", version = "=0.11.0", features = ["ed25519"] }
+dkg = "=0.6.1"
+dkg-pedpop = "=0.6.0"
+dkg-dealer = "=0.6.0"
+dleq = { version = "=0.4.1", features = ["std", "serialize"] }
+# dkg-pedpop 0.6.0 (the newest release) only builds with schnorr-signatures 0.5.2 and multiexp 0.4 with its
+# `batch` feature, which it does not switch on itself. That is also why modular-frost is 0.11.0, not 0.11.1.
+multiexp-batch = { package = "multiexp", version = "=0.4.2", features = ["std", "batch"] }
+schnorr-signatures = "=0.5.2"
+ciphersuite = "=0.4.2"
+dalek-ff-group = "=0.5.0"
+transcript = { package = "flexible-transcript", version = "0.3", features = ["recommended"] }
+curve25519-dalek = { version = "4", features = ["zeroize"] }
+zeroize = "1"
+subtle = "2"
+rand_core = { version = "0.6", features = ["getrandom"] }
+tokio = { version = "1", features = ["rt", "time"] }
+tiny_http = "0.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+hex = "0.4"
+sha2 = "0.10"
+
+[profile.release]
+overflow-checks = true
+panic = "abort"
+lto = "thin"
+
+[profile.dev]
+overflow-checks = true
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+arithmetic_side_effects = "deny"

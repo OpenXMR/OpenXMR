@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Chain layer for the signer's integration tests: its own regtest monerod, wallet RPCs and Anvil.
+# Compose project xmrdex-sgtest, host ports 28081-28086 and 28545 on 127.0.0.1 only. It shares
+# nothing with the devnet (project xmrdex-devnet). Service definitions follow
+# infra/docker-compose.devnet.yml. Started and removed (down -v) by test/integration/global-setup.ts.
+name: xmrdex-sgtest
+
+x-monero: &monero
+  image: xmrdex/monero:0.18.5.4
+  platform: linux/amd64
+
+x-wallet-rpc: &wallet-rpc
+  <<: *monero
+  command:
+    - monero-wallet-rpc
+    - --non-interactive
+    - --daemon-address=monerod:18081
+    - --daemon-ssl=disabled
+    - --trusted-daemon
+    - --allow-mismatched-daemon-version
+    - --no-dns
+    - --wallet-dir=/wallets
+    - --rpc-bind-ip=0.0.0.0
+    - --rpc-bind-port=18082
+    - --confirm-external-bind
+    - --rpc-ssl=disabled
+    - --disable-rpc-login
+    - --log-file=/dev/null
+    - --log-level=0
+  depends_on:
+    monerod:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "rpc-check", "18082", "get_version"]
+    interval: 10s
+    timeout: 6s
+    retries: 6
+    start_period: 30s
+    start_interval: 1s
+
+services:
+  monerod:
+    <<: *monero
+    command:
+      - monerod
+      - --non-interactive
+      - --regtest
+      - --offline
+      - --fixed-difficulty=1
+      - --keep-fakechain
+      - --data-dir=/data
+      - --rpc-bind-ip=0.0.0.0
+      - --rpc-bind-port=18081
+      - --confirm-external-bind
+      - --rpc-ssl=disabled
+      - --no-zmq
+      - --no-igd
+      - --disable-dns-checkpoints
+      - --check-updates=disabled
+      - --log-level=0
+    ports: ["127.0.0.1:28081:18081"]
+    volumes: ["monerod-data:/data"]
+    healthcheck:
+      test: ["CMD", "rpc-check", "18081", "get_info"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 60s
+      start_interval: 1s
+
+  wallet-signer1:
+    <<: *wallet-rpc
+    ports: ["127.0.0.1:28082:18082"]
+    volumes: ["wallet-signer1:/wallets"]
+  wallet-signer2:
+    <<: *wallet-rpc
+    ports: ["127.0.0.1:28083:18082"]
+    volumes: ["wallet-signer2:/wallets"]
+  wallet-signer3:
+    <<: *wallet-rpc
+    ports: ["127.0.0.1:28084:18082"]
+    volumes: ["wallet-signer3:/wallets"]
+  # Faucet wallet (mined coins) and a separate wallet that receives payouts.
+  wallet-dev:
+    <<: *wallet-rpc
+    ports: ["127.0.0.1:28085:18082"]
+    volumes: ["wallet-dev:/wallets"]
+  wallet-user:
+    <<: *wallet-rpc
+    ports: ["127.0.0.1:28086:18082"]
+    volumes: ["wallet-user:/wallets"]
+
+  anvil:
+    image: ghcr.io/foundry-rs/foundry:v1.10.1@sha256:477ed6a2574fcec250633915433201994a92dc7476697cda02adf684d9b42092
+    entrypoint: ["anvil"]
+    command: ["--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337", "--block-time", "1"]
+    ports: ["127.0.0.1:28545:8545"]
+    healthcheck:
+      test: ["CMD", "cast", "chain-id", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 30s
+      start_interval: 1s
+
+volumes:
+  monerod-data:
+  wallet-signer1:
+  wallet-signer2:
+  wallet-signer3:
+  wallet-dev:
+  wallet-user:

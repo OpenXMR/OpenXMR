@@ -1,0 +1,37 @@
+{
+  "name": "@xmrdex/signer",
+  "version": "0.1.0",
+  "description": "Vault signer daemon: attests Monero deposits to the bridge and pays withdrawals from the threshold vault",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "main": "./dist/cli.js",
+  "bin": {
+    "xmrdex-signer": "./dist/cli.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:rounds": "vitest run --config vitest.rounds.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "start": "node dist/cli.js start",
+    "abi": "node scripts/copy-abi.mjs",
+    "test:oxide": "vitest run --config vitest.oxide.config.ts"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@xmrdex/xmr-utils": "file:../packages/xmr-utils",
+    "viem": "2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
