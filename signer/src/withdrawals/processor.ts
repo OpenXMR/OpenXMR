@@ -31,7 +31,7 @@ import { sortSignatures } from '../evm/bridge.js';
 import { requestsHash, toBytes32, type BridgeMessage } from '../evm/eip712.js';
 import { PeerRefusal, type PeerServer } from '../peer/transport.js';
 import { collectSignatures } from '../relayer/relayer.js';
-import { AlreadyBound, LIVE_SET_STATES, type PayoutSet, type PlanItem, type SetPlan } from '../store/store.js';
+import { AlreadyBound, LedgerRefusal, LIVE_SET_STATES, type PayoutSet, type PlanItem, type SetPlan } from '../store/store.js';
 import { asArray, asInt, asObject, asString, decToBig, errMsg, FailClosed, sum } from '../util.js';
 import { getTx, NotBroadcast, type BySigner, type TxInfo } from '../vault/backend.js';
 import { acceptsLeader, leaderOf, secondsLeftInSlot, slotOf } from './leader.js';
@@ -82,6 +82,11 @@ export function syncSettings(cfg: Ctx['cfg']): Record<string, string> {
     slotSeconds: String(cfg.slotSeconds),
     evmConfirmations: String(cfg.evmConfirmations),
     depositConfirmations: String(cfg.depositConfirmations),
+    depositConfirmationsLarge: String(cfg.depositConfirmationsLarge),
+    depositLargeAmount: cfg.depositLargeAmount.toString(),
+    depositWindowBlocks: String(cfg.depositWindowBlocks),
+    // Who of the set has no machine decides who leads a slot and how the vault numbers its signers.
+    offlineSigners: sortAddresses(cfg.offlineSigners).join(',').toLowerCase(),
     payoutConfirmations: String(cfg.payoutConfirmations),
     maxFeePerPayout: cfg.maxFeePerPayout.toString(),
     maxBatch: String(MAX_DESTINATIONS),
@@ -135,9 +140,15 @@ export class WithdrawalProcessor {
     return running(this.ctx) ?? refuse('not-ready', 'this signer is not running or its view of the bridge is stale');
   }
 
+  /** A co-signer's answer to a proposal its conservation ledger does not cover. Logged at error level: it needs a human. */
+  private refuseLedger(leader: Address, setId: string, e: LedgerRefusal): never {
+    this.ctx.log.error('CONSERVATION LEDGER: refusing to co-sign a payout that takes out more than this signer verified coming in (README.md, "Conservation ledger")', { leader, setId, leftVault: e.amount, ...e.totals });
+    return refuse('ledger', e.message);
+  }
+
   private requireLeader(r: Running, from: Address, slot: number): void {
     const { cfg, now } = this.ctx;
-    if (!acceptsLeader(r.signers, from, slot, now(), cfg.slotSeconds, cfg.leaderSkewSeconds)) refuse('not-leader', 'the sender is not the leader of the current slot');
+    if (!acceptsLeader(r.active, from, slot, now(), cfg.slotSeconds, cfg.leaderSkewSeconds)) refuse('not-leader', 'the sender is not the leader of the current slot');
   }
 
   private verify(r: Running, descriptions: Parameters<typeof verifyTransfer>[0]['descriptions'], plan: SetPlan, outputs: Parameters<typeof verifyTransfer>[0]['outputs']): VerifyResult {
@@ -188,7 +199,7 @@ export class WithdrawalProcessor {
     if (!r) return;
     const now = ctx.now();
     const slot = slotOf(now, cfg.slotSeconds);
-    if (leaderOf(r.signers, slot).toLowerCase() !== cfg.signerAddress.toLowerCase()) return;
+    if (leaderOf(r.active, slot).toLowerCase() !== cfg.signerAddress.toLowerCase()) return;
     // One round per slot, also across a restart; and only with enough of the slot left to finish it.
     if (Number(store.getMeta(LAST_ROUND) ?? '-1') >= slot) return;
     if (secondsLeftInSlot(now, cfg.slotSeconds) < Math.min(cfg.slotSeconds / 2, 30)) return;
@@ -377,12 +388,19 @@ export class WithdrawalProcessor {
     const { cfg, store, vault, log } = ctx;
     const setId = v.setId;
     const ids = plan.withdrawals.map((w) => w.id);
-    // The record comes first: from here on these withdrawals count as possibly paid.
-    store.recordSet({
-      // Chain mode: the proposal already carries this signer's signature. Rounds mode: no signature exists yet.
-      setId, role: 'leader', leader: cfg.signerAddress, slot, state: vault.commitRound ? 'signing' : 'signed', plan, inputs: v.inputs, extra: v.extra, fee: v.fee,
-      txset: txSet, complete: false, txid: null, txidOwn: false, txKey: null, conflictTxid: null, note: null,
-    });
+    // The record comes first: from here on these withdrawals count as possibly paid. The same transaction
+    // enters the payout in the conservation ledger and refuses it when it would exceed what came in.
+    try {
+      store.recordSet({
+        // Chain mode: the proposal already carries this signer's signature. Rounds mode: no signature exists yet.
+        setId, role: 'leader', leader: cfg.signerAddress, slot, state: vault.commitRound ? 'signing' : 'signed', plan, inputs: v.inputs, extra: v.extra, fee: v.fee,
+        txset: txSet, complete: false, txid: null, txidOwn: false, txKey: null, conflictTxid: null, note: null,
+      }, v.leftVault);
+    } catch (e) {
+      if (!(e instanceof LedgerRefusal)) throw e;
+      log.error('CONSERVATION LEDGER: this signer does not propose a payout that takes out more than it verified coming in (README.md, "Conservation ledger")', { setId, ids, leftVault: v.leftVault, ...e.totals });
+      return;
+    }
     if (vault.commitRound) {
       await this.signRounds(slot, deadline, { setId, plan, txSet, fee: v.fee }, cosigners);
       return;
@@ -746,12 +764,13 @@ export class WithdrawalProcessor {
           store.recordSet({
             setId, role: 'cosigner', leader: from, slot, state: 'signing', plan, inputs: v.inputs, extra: v.extra, fee: v.fee,
             txset: txSet, complete: false, txid: null, txidOwn: false, txKey: null, conflictTxid: null, note: null,
-          });
+          }, v.leftVault);
         } else {
           store.rearmSet(setId, slot);
         }
       } catch (e) {
         if (e instanceof AlreadyBound) refuse('bound', e.message, { ids: [e.withdrawalId] });
+        if (e instanceof LedgerRefusal) this.refuseLedger(from, setId, e);
         throw e;
       }
       const undo = (why: string): void => {
@@ -800,6 +819,8 @@ export class WithdrawalProcessor {
       if (s === null || s.role !== 'cosigner' || s.leader !== from || s.txset === null || s.slot !== slot || (s.state !== 'signing' && s.state !== 'signed')) {
         return refuse('not-prepared', 'this signer did not prepare this payout set in this slot');
       }
+      // Checked before every signature: the set must be counted in this signer's conservation ledger.
+      if (!store.ledgerActive('payout', setId)) refuse('ledger', 'this payout set is not counted in this signer\'s conservation ledger');
       const first = s.state === 'signing';
       store.updateSet(setId, { state: 'signed' });
       try {
@@ -873,9 +894,10 @@ export class WithdrawalProcessor {
         store.recordSet({
           setId, role: 'cosigner', leader: from, slot, state: 'signing', plan, inputs: v.inputs, extra: v.extra, fee: v.fee,
           txset: null, complete: false, txid: null, txidOwn: false, txKey: null, conflictTxid: null, note: null,
-        });
+        }, v.leftVault);
       } catch (e) {
         if (e instanceof AlreadyBound) refuse('bound', e.message, { ids: [e.withdrawalId] });
+        if (e instanceof LedgerRefusal) this.refuseLedger(from, setId, e);
         throw e;
       }
       // Ask the other signers only now: with the binding already recorded, two co-signers that are shown two
@@ -1103,10 +1125,14 @@ export class WithdrawalProcessor {
         const plan = await this.ownPlan(r, ids, [], null);
         await this.checkPaidByKey(plan, tx.fee, txid, txKey as string);
         if (!store.bindPaidTxid(txid, this.paidMessage(r, ids, txid).message.requestsHash)) refuse('txid-reused', 'this transaction already settled a different list of withdrawals');
+        // What left the vault with it: the payouts as proven by the key, plus the fee (together the withdrawals' amounts).
+        const left = sum(plan.withdrawals.map((w) => BigInt(w.amount)));
         store.recordSet({
           setId, role: 'observer', leader: from, slot: 0, state: 'confirmed', plan, inputs: tx.keyImages.map((keyImage) => ({ pubkey: '', keyImage })),
           extra: tx.extra, fee: tx.fee, txset: null, complete: true, txid, txidOwn: false, txKey, conflictTxid: null, note: null,
-        });
+        }, store.getMeta(`ledger_rebuilt_tx:${txid}`) !== null ? 0n : left);
+        const totals = store.ledgerTotals();
+        if (totals.signedOut > totals.verifiedIn) this.ctx.log.error('CONSERVATION LEDGER: more XMR left the vault than this signer verified coming in', { txid, ...totals });
         for (const k of tx.keyImages) store.putSpend(k, tx.txid, tx.blockHeight);
         this.ctx.log.info('payout by other signers verified and noted', { setId, txid, ids });
       }

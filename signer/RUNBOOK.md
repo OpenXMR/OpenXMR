@@ -37,6 +37,7 @@ and the vault daemon's data volume on **every** signer, and start again. Nothing
 was never completed has no address anybody could have paid to.
 
 Going from one signer to several (or changing the set) is a new vault: section 9.
+Two machines with a recovery key on paper: section 1a.
 
 1. Agree on the signer set: every signer's EVM address and URL, and the threshold (a majority). Put the
    others into `PEERS`. The set and the threshold cannot be changed later without a new vault (section 9).
@@ -57,6 +58,45 @@ middle of the ceremony. The vault holds nothing at that point: on **every** sign
 
 If it halts with "the bridge holds vault keys that are not the keys of this signer's vault", the bridge was
 deployed with other keys or your wallet is not the one from the ceremony. Sign nothing; find out which.
+
+## 1a. Setup with a recovery key on paper (two machines, 2-of-3)
+
+Read `README.md`, "Two machines and an offline recovery key", and `infra/docs/two-servers.md` first.
+Machines A and B are prepared as in section 1. Key C is made on a third, temporary machine **T** that
+the owner controls for the duration (a laptop joined to the tunnel): a vault daemon whose data directory
+is a tmpfs, and a signer in `setup` mode with a throwaway `SIGNER_EVM_KEY` generated for this hour.
+
+1. **Ceremony configuration** (all three; `<T>` is the throwaway address):
+   - A: `PEERS=<B>@<url B>,<T>@<url T>`, `OFFLINE_SIGNERS=<T>`, `THRESHOLD=2`. B alike.
+   - T: `PEERS=<A>@<url A>,<B>@<url B>`, `OFFLINE_SIGNERS=<T>`, `THRESHOLD=2`, command `setup`.
+   Start all three. The ceremony ends when A and B show `phase: "waiting-for-bridge"` and T's `setup`
+   prints the vault keys. Compare the three outputs.
+2. **Write the phrase down**, on T, at a terminal (the command refuses to print into a pipe or a file):
+   ```
+   docker compose exec vault-t oxmr-vault recovery-export
+   ```
+   24 words. They are C's share of the vault key and, through the standard Ethereum derivation, C's
+   bridge key. Nothing else shows them again.
+3. **Prove the paper**: type the words back from the paper, not from the screen.
+   ```
+   docker compose exec -T vault-t oxmr-vault recovery-verify > vault-public-package.json
+   ```
+   It succeeds only if the typed phrase restores exactly the share in that daemon, and prints the vault's
+   public package. The package is not secret: keep copies on A, on B and with the paper.
+4. **C's bridge address** (type the phrase once more; only the address is printed):
+   ```
+   node dist/cli.js recover address
+   ```
+5. **Wipe T**: stop its containers and remove them (`docker compose down -v`); the share was only in the
+   tmpfs. Destroy the throwaway signer key with it.
+6. **Run configuration** on A and B: `PEERS` without T (`PEERS=<B>@<url B>` on A), `OFFLINE_SIGNERS=<C>`.
+   Restart both. The vault numbers machines first and offline keys last, so nothing changes for the
+   key shares. Deploy the bridge with signers `[A, B, C]`, threshold 2, and the vault keys.
+7. `GET /v1/status` on both: `phase: "run"`, `bridge.signerSetMatches: true`, `offlineSigners: [<C>]`.
+
+No paper backup of A's or B's share exists or is wanted: the 2-of-3 replaces it. `recovery-export`
+refuses on A and B (`not-a-recovery-key`): it only shows a share that the ceremony made for a signer
+listed in its own `OFFLINE_SIGNERS`, which is T alone.
 
 ## 2. Start, stop, restart
 
@@ -344,68 +384,67 @@ your wallet reports as complete. If it lasts `AUDIT_GRACE_SECONDS` your signer p
    `GET /v1/deposits` on every signer (a mint none of you attested means stolen keys: section 9), and the
    vault's spent outputs in `GET /v1/reserves` against the payouts you know.
 
-## 9. Signer rotation (new vault and sweep)
+## 9. A machine is lost or compromised: recovery with the paper key
 
-Monero multisig cannot add, remove or replace a signer. A new set, a new threshold or a suspected key
-compromise all mean: a new vault, and moving the funds. Plan it together; it needs M current signers.
-Proposing the rotation and the new vault keys is not automated in this build: the signer signs the
-messages (`admin sign`), and the proposals are submitted by hand.
+A vault's signer set cannot be changed. One dead or compromised machine means: a new vault with a new
+ceremony, the old vault swept into it by the surviving machine and the paper key, and the bridge moved
+to the new keys and signers. The automated drill (`npm run drill:recovery` in the repo root, or
+`npm run test:oxide` here; `test/oxide/recovery.itest.ts`) runs these steps on regtest with the commands
+below, once with A lost and once with B lost; nothing else has rehearsed them. Not drilled: a lost machine
+that is compromised and cancels proposals (the `recovery-rotation` path of step 6), an open payout set at
+the moment of the loss (step 2), and a sweep that needs more than one transaction. Below, **S** is the surviving machine.
 
-The steps below were written for the wallet-RPC backend. On the **oxide backend** the same rules hold
-(a vault with one signer becoming a 2-of-3 vault is exactly this procedure), with these differences:
-
-- step 2: the new set starts new vault daemons with empty data volumes and new signer `DATA_DIR`s; the
-  ceremony runs by itself (section 1).
-- step 3: there is no sweep command in this build. The old vault daemons can build it through their API
-  (`vault/README.md`): on one old signer `POST /v1/transfer/propose` with one destination, the new vault's
-  primary address, the whole `unlocked` balance of `/v1/outputs` as amount and `"feePayers": [0]` (the fee
-  is then taken from the swept amount and no change is left); every signing old signer checks
-  `/v1/transfer/describe` (one recipient: the new vault address; change 0) and the rounds are run by hand:
-  `/v1/transfer/commit` on each, `/v1/transfer/share` on the co-signers with all commitments,
-  `/v1/transfer/complete` on the proposer. With one old signer it is `propose`, `commit`, `complete`.
-  **This manual sweep has not been rehearsed against a second vault**; the same calls are what the
-  integration tests use to pay out a whole balance to an ordinary address.
-- the key share of the old vault stays valuable until the sweep is `DEPOSIT_CONFIRMATIONS` deep and the
-  bridge points to the new keys. Destroy the old volume only after that.
-
-1. **Pause** the bridge. Wait until nothing is in motion: on every signer `openPayoutSets` is empty,
-   `GET /v1/reserves` is `trusted` and `solvent`, no deposit is `confirming` or `attested`, the bridge has
-   no queued mints (`queuedTotal() == 0`) and no Pending withdrawals that are to be paid from the old vault.
-2. **New vault.** The new set runs the key ceremony (section 1) with a new `WALLET_NAME` and a new
-   `DATA_DIR`, with no bridge configured. Compare the new `vault` keys over a second channel.
-3. **Sweep.** Stop the old daemons (the wallet RPCs stay up). With M old signers, by hand against the wallet
-   RPCs, in this order (calls as in `infra/docs/monero-multisig-rpc.md`):
-   `refresh` on all; `export_multisig_info` on each and `import_multisig_info` of the others' blobs, then
-   `store`; on one signer `sweep_all {"address": "<new vault address>", "account_index": 0}`; on the others
-   `describe_transfer` (one recipient: the new vault address; no other) and `sign_multisig`; `submit_multisig`.
-   Repeat until the old vault is empty. Wait for `DEPOSIT_CONFIRMATIONS`.
-4. **Top up the sweep fee.** The sweep pays a network fee from the vault, so the new vault holds less than
-   the OXMR supply. Send exactly the fees to the new vault's primary address (it is not a route, so
-   nothing is minted). Without this the solvency auditors pause again after the switch.
-5. **Switch the bridge.** Two proposals, each signed by M signers of the *current* set on their own
-   machines, each waiting `adminDelay`. An executed rotation voids every other pending proposal, so the
-   vault keys go first:
+1. **Pause**: `admin pause` on S. If the other machine is compromised it may have paused already.
+2. **Stop S's signer daemon** (its vault daemon stays up). Look at `admin status`: an open payout set
+   whose share S gave keeps its inputs reserved in S's vault daemon; the sweep then stops with
+   `reserved-input`. If the proposer of that set is dead its transaction can never be completed:
+   `admin release-payout <setId> --force`. If the proposer is compromised and alive it may still publish
+   that payout (it pays a real withdrawal); release, sweep, and expect the sweep to be refused by the
+   network if the payout lands first. Then run the sweep again.
+3. **New vault**: new machines (or S with new data directories) run the ceremony of section 1a. A new
+   phrase is written down; the old one stays valid for the old vault only.
+4. **Restore C** on a machine you control: a fresh vault daemon, data on tmpfs, `VAULT_SCAN_FROM` as the
+   package says, no key yet:
    ```
-   docker compose exec signer1 node dist/cli.js admin sign set-vault-keys '{"spendPub":"0x...","viewPriv":"0x..."}' --deadline <unix time>
+   docker compose exec -T vault-c oxmr-vault recovery-restore --package /run/package.json     # phrase on stdin
+   docker compose restart vault-c
    ```
-   Every signer uses the same `--deadline` (a few hours ahead). Each command prints `digest`, `signer`
-   and `signature`. Compare the digests, order M signatures by signer address ascending, and submit
-   `proposeSetVaultKeys(spendPub, viewPriv, deadline, sigs)` (for example with `cast send`). Every operator
-   runs `admin approve <id>`; after `adminDelay`, `admin execute <id>`. Then the same with
-   `admin sign rotate-signers '{"signers":["0x...","0x...","0x..."],"threshold":2}' --deadline <unix time>`
-   and `proposeRotateSigners(newSigners, newThreshold, deadline, sigs)`. The admin nonce changes with every
-   accepted proposal: sign the second message only after the first proposal is on chain.
-   If a current signer cancels these proposals in bad faith, use
-   `admin sign recovery-rotation ...` and `proposeRecoveryRotation` instead: it waits `recoveryDelay` and
-   cannot be cancelled by one signer.
-6. **Start the new daemons** with `BRIDGE_ADDRESS`. They check that the bridge holds their vault's keys and
-   extend their wallets' subaddress tables to the registered routes. Deposit addresses change with the
-   vault keys: tell users not to use old addresses. The new daemons see every existing route for the
-   first time now, so a deposit to a new address that was mined before they started is rejected by them
-   ("deposit predates route"): start them before the new keys are announced.
-7. **Unpause** with the new set (section 7). After a rotation the daemons drop queued mints of the old
-   epoch and sign unminted deposits again by themselves. Keep the old wallet files: a late deposit to an
-   old address lands in the old vault and can only be moved by the old signers.
+   It refuses a phrase that does not fit the package, and a package that is not consistent in itself.
+5. **Sweep** (tokens in `RECOVER_VAULT_TOKEN_<n>`; `<n>` is the participant number shown by `/v1/keys`):
+   ```
+   MONERO_NETWORK=mainnet node dist/cli.js recover sweep --to <new vault primary address> \
+     --daemon <S number>@http://<S vault daemon>:7400 --daemon <C number>@http://<restored daemon>:7400 --record
+   ```
+   It checks that both daemons hold the same vault, list the same outputs and know every key image; that
+   each describes the proposal, from its own rebuild, as one payment to the new vault with no change and
+   a fee under `--max-fee`; then signs and broadcasts. The report names the transaction, what was swept,
+   the fee, and every output left behind because it can never be spent. If XMR is still locked (change of
+   a recent payout) it stops: wait ten blocks and run it again. Exit code 3 means a partial sweep (too
+   many inputs for one transaction): run it again after ten blocks. Wipe the restored daemon afterwards.
+6. **Move the bridge**, signed by S and the paper (each command reads the phrase from stdin):
+   ```
+   node dist/cli.js recover propose set-vault-keys '{"spendPub":"0x..","viewPriv":"0x.."}' --phrase-stdin
+   node dist/cli.js admin execute <id>          # after adminDelay
+   node dist/cli.js recover propose rotate-signers '{"signers":["0x..","0x..","0x.."],"threshold":2}' --phrase-stdin
+   node dist/cli.js admin execute <id>          # after adminDelay
+   ```
+   The vault keys go first: an executed rotation voids every other pending proposal. **If the lost
+   machine is compromised** it can cancel both (`cancelAdmin` needs one signer): then use
+   `recover propose recovery-rotation ...` first (it waits `recoveryDelay` and cannot be cancelled by one
+   signer), and let the NEW set propose the vault keys (`admin sign set-vault-keys` on each new machine,
+   then `recover propose set-vault-keys ... --sig <the other's signature>`).
+7. **Start the new signers** with the bridge address. Each new machine's signer address needs gas before
+   it goes into service: the machine that led a payout is the one that marks it paid on the bridge, and a
+   leader without gas leaves a paid withdrawal `Pending` (never paid twice, but stuck until it has gas;
+   the drill hit exactly this with an unfunded replacement key). On each, once the sweep has the slow lane's
+   confirmations: `admin ledger-fund <sweep txid>`. Their ledgers then hold what arrived, which is the
+   old balance minus the sweep fee.
+8. **Replace the fee**: the supply is unchanged and the vault is short by the sweep fee. Send that amount
+   to the new vault's primary address and `admin ledger-fund <txid>` on each signer. Without it the
+   solvency auditors pause again.
+9. **Unpause** with the new set (section 7). Deposit addresses changed with the vault keys; a deposit
+   sent to an old address lands in the old vault, which only S's old share and the old phrase can move.
+   Keep S's old vault volume and the old paper until you are sure nothing arrives there any more.
 
 ## 10. Lost or damaged state
 
@@ -413,6 +452,11 @@ The steps below were written for the wallet-RPC backend. On the **oxide backend*
   the chain. What is lost is the record of payout sets you signed. Before starting with an empty store,
   make sure with the other operators that no payout is open (all withdrawals you could have signed for are
   Paid, or the bridge is paused); then start. Do not attest or co-sign in between: keep the daemon stopped.
+- **Conservation ledger after a lost store**: a new store has an empty ledger and signs no payout. With
+  the daemon running and the vault's books complete (`monero.importNeeded: false`): `admin ledger-rebuild`,
+  then `admin ledger-fund <txid>` for every transfer that funded the vault through its primary address.
+  The rebuild reads this signer's own vault daemon and nodes only. It cannot know a payout the lost store
+  had signed that is not on the chain yet: rebuild only when no payout is open (see above).
 - **Wallet cache lost, keys file intact**: restore the `.keys` file, let the wallet rescan, extend routes
   (automatic) and wait for an info exchange.
 - **Keys file lost**: the vault still works while M signers remain. Plan a rotation (section 9) at once.

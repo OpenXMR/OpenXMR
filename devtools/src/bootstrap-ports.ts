@@ -1,7 +1,7 @@
 // Devnet-only tooling (GPL-3.0-or-later). Never part of the product; refuses to run outside the devnet.
 // Real (viem / fetch) implementations of the bootstrap ports.
 import { deriveSubaddress } from '@xmrdex/xmr-utils';
-import { createPublicClient, createWalletClient, getAddress, http, parseEther, createTestClient, type Address, type Hex } from 'viem';
+import { createPublicClient, createWalletClient, getAddress, http, parseEther, createTestClient, recoverMessageAddress, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { foundry } from 'viem/chains';
 import { bridgeAbi } from './abi/bridge.js';
@@ -22,6 +22,38 @@ export interface PortsOptions {
 }
 
 const ZERO = '0x0000000000000000000000000000000000000000';
+const SIGNERS_ABI = [{ type: 'function', name: 'getSigners', inputs: [], outputs: [{ type: 'address[]' }], stateMutability: 'view' }] as const;
+/** As in signer/src/api/signed.ts: the signature is an EIP-191 personal signature over this text and the payload. */
+const SIGNED_PREFIX = 'xmrdex-signed-answer v1\n';
+const SIGNED_MAX_AGE_SECONDS = 120;
+
+/**
+ * The signers (lower case) with a valid signed answer "route ready": payload version 1 for this chain,
+ * bridge and route, fresh, signed by the signer it names, who is a signer of the bridge.
+ */
+export async function verifiedReadySigners(
+  answers: readonly unknown[],
+  check: { bridge: string; chainId: number; route: number; onChain: ReadonlySet<string>; now: number },
+): Promise<string[]> {
+  const ready = new Set<string>();
+  for (const a of answers) {
+    try {
+      const x = a as { signer?: unknown; payload?: unknown; signature?: unknown };
+      if (typeof x.signer !== 'string' || typeof x.payload !== 'string' || typeof x.signature !== 'string') continue;
+      const signer = x.signer.toLowerCase();
+      if (!check.onChain.has(signer)) continue;
+      const p = JSON.parse(x.payload) as { v?: unknown; chainId?: unknown; bridge?: unknown; kind?: unknown; issuedAt?: unknown; body?: { route?: unknown; ready?: unknown } };
+      if (p.v !== 1 || p.chainId !== check.chainId || p.kind !== 'route' || typeof p.bridge !== 'string' || p.bridge.toLowerCase() !== check.bridge.toLowerCase()) continue;
+      if (typeof p.issuedAt !== 'number' || Math.abs(check.now - p.issuedAt) > SIGNED_MAX_AGE_SECONDS) continue;
+      if (p.body?.route !== check.route || p.body.ready !== true) continue;
+      const recovered = await recoverMessageAddress({ message: SIGNED_PREFIX + x.payload, signature: x.signature as Hex });
+      if (recovered.toLowerCase() === signer) ready.add(signer);
+    } catch {
+      // not a valid answer: ignored
+    }
+  }
+  return [...ready];
+}
 
 export function createBootstrapPorts(o: PortsOptions): BootstrapPorts {
   const transport = http(o.evmRpcUrl);
@@ -98,13 +130,16 @@ export function createBootstrapPorts(o: PortsOptions): BootstrapPorts {
     deriveDepositAddress: (spendPub, viewPriv, routeIndex) =>
       deriveSubaddress({ spendPub, viewPriv, major: 0, minor: routeIndex, network: 'mainnet' }),
 
-    async signerReady(api, routeIndex) {
+    async readySigners(api, routeIndex) {
       try {
-        const res = await fetch(`${api}/v1/routes/${routeIndex}`, { signal: AbortSignal.timeout(5000) });
-        if (!res.ok) return false;
-        return ((await res.json()) as { ready?: unknown }).ready === true;
+        const bridge = dep().bridge;
+        const res = await fetch(`${api}/v1/signed/routes/${routeIndex}`, { signal: AbortSignal.timeout(8000) });
+        if (!res.ok) return [];
+        const answers = ((await res.json()) as { answers?: unknown }).answers;
+        const onChain = new Set((await pub.readContract({ address: bridge, abi: SIGNERS_ABI, functionName: 'getSigners' })).map((a) => a.toLowerCase()));
+        return await verifiedReadySigners(Array.isArray(answers) ? answers : [], { bridge, chainId: foundry.id, route: routeIndex, onChain, now: Math.floor(Date.now() / 1000) });
       } catch {
-        return false;
+        return [];
       }
     },
 

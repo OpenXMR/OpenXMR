@@ -10,6 +10,7 @@ mod config;
 mod error;
 mod keyimage;
 mod keys;
+mod recovery;
 mod sign;
 mod store;
 mod tx;
@@ -17,7 +18,7 @@ mod vault;
 
 use std::{
   collections::HashMap,
-  io::{Read as _, Write as _},
+  io::{IsTerminal as _, Read as _, Write as _},
   net::{SocketAddr, TcpStream},
   process::ExitCode,
   time::Duration,
@@ -88,6 +89,28 @@ fn main() -> ExitCode {
     } else {
       ExitCode::from(1)
     };
+  }
+  // The offline commands for a recovery key on paper (see recovery.rs). They need neither the node
+  // nor the API token.
+  let args: Vec<String> = std::env::args().skip(1).collect();
+  if let Some((command, rest)) = args.split_first() {
+    if !recovery::COMMANDS.contains(&command.as_str()) {
+      eprintln!("oxmr-vault: unknown command; without a command the daemon starts");
+      return ExitCode::from(2);
+    }
+    let stdout = std::io::stdout();
+    let stdout_is_terminal = stdout.is_terminal();
+    return ExitCode::from(recovery::run(
+      command,
+      rest,
+      &env,
+      &mut recovery::Streams {
+        stdin: &mut std::io::stdin().lock(),
+        stdout: &mut stdout.lock(),
+        stderr: &mut std::io::stderr().lock(),
+        stdout_is_terminal,
+      },
+    ));
   }
   let read_file = |path: &str| std::fs::read_to_string(path).map_err(|e| e.to_string());
   let cfg = match config::load(&env, &read_file) {

@@ -1,11 +1,13 @@
 Third-party crates linked into oxmr-vault (linux x86_64 build), with the licence each declares.
 Generated from Cargo.lock with:
   sh scripts/cargo.sh tree --edges normal --target x86_64-unknown-linux-gnu --prefix none --format "{p} | {l}"
-All of them (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, Unlicense, alone or as a choice)
+All of them (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, Unlicense, CC0-1.0, alone or as a choice)
 are compatible with GPL-3.0-or-later, the licence of oxmr-vault itself.
 
 ascii v1.1.0 | Apache-2.0 OR MIT
 atomic-waker v1.1.2 | Apache-2.0 OR MIT
+bip39 v2.2.2 | CC0-1.0
+bitcoin_hashes v0.13.1 | CC0-1.0
 bitvec v1.1.1 | MIT
 blake2 v0.10.6 | MIT OR Apache-2.0
 block-buffer v0.10.4 | MIT OR Apache-2.0
@@ -41,6 +43,7 @@ getrandom v0.2.17 | MIT OR Apache-2.0
 group v0.13.0 | MIT/Apache-2.0
 hashbrown v0.16.1 | MIT OR Apache-2.0
 hex v0.4.3 | MIT OR Apache-2.0
+hex-conservative v0.1.2 | CC0-1.0
 hex-literal v1.1.0 | MIT OR Apache-2.0
 http v1.5.0 | MIT OR Apache-2.0
 http-body v1.1.0 | MIT

@@ -8,7 +8,8 @@
  * - one stored signature per (output key, epoch) and per (withdrawal id, epoch);
  * - a withdrawal id is bound to at most one payout set (`payout_bindings` primary key): this is the
  *   "never pay twice" record, written before a signature leaves the process;
- * - a Monero transaction id is attested as "paid" for one list of withdrawal ids only.
+ * - a Monero transaction id is attested as "paid" for one list of withdrawal ids only;
+ * - the conservation ledger (`ledger`) is append-only: triggers refuse every UPDATE and DELETE.
  *
  * Amounts are stored as decimal text (unsigned 64-bit and 256-bit values do not fit SQLite integers).
  */
@@ -36,11 +37,15 @@ export interface DepositRow {
   /** Recipient of the route, fixed when the deposit is attested; part of the Mint message. */
   recipient: string | null;
   duplicate: boolean;
+  /** Confirmations this signer requires for the deposit (its lane), as last computed; null before the first decision. */
+  requiredConfirmations: number | null;
+  /** The largest window sum around the deposit's block that decided the lane. */
+  windowAmount: bigint | null;
   firstSeen: number;
   updated: number;
 }
 
-export type NewDeposit = Omit<DepositRow, 'id' | 'firstSeen' | 'updated' | 'note' | 'recipient'>;
+export type NewDeposit = Omit<DepositRow, 'id' | 'firstSeen' | 'updated' | 'note' | 'recipient' | 'requiredConfirmations' | 'windowAmount'>;
 
 export interface WithdrawalRow {
   id: bigint;
@@ -105,6 +110,47 @@ export interface QueuedMintRow {
   state: QueuedMintState;
   rescanTried: boolean;
   note: string | null;
+}
+
+/**
+ * The conservation ledger: this signer's own record of XMR it verified entering the vault and of XMR it
+ * signed out of it (README.md, "Conservation ledger"). Entries are only ever added.
+ *
+ *   in   deposit        a deposit this signer attested, at the amount it saw       ref: output key
+ *        funding        a transfer to the vault's primary address the operator had this signer verify
+ *                       (the sweep that opened this vault, a top-up of fees)        ref: txid:output key
+ *        deposit-void   takes a `deposit` back: the output left this signer's chain (reorganisation)
+ *   out  payout         a payout set this signer signs: what leaves the vault, fee included   ref: set id
+ *        payout-void    takes a `payout` back: no signature of this signer left the process, or the
+ *                       operator released the set because it can never be mined
+ *        observed       a payout signed by other signers that this signer verified on its own node
+ *        rebuilt-out    everything that had left the vault when a new store was rebuilt from the chain
+ *        sweep          a recovery sweep of the whole vault (never capped: it closes the vault)
+ */
+export type LedgerKind = 'deposit' | 'deposit-void' | 'funding' | 'payout' | 'payout-void' | 'observed' | 'rebuilt-out' | 'sweep';
+export interface LedgerEntry {
+  seq: number;
+  kind: LedgerKind;
+  ref: string;
+  amount: bigint;
+  note: string | null;
+  created: number;
+}
+export interface LedgerTotals {
+  /** XMR this signer verified entering the vault. */
+  verifiedIn: bigint;
+  /** XMR this signer signed out (or verified leaving). */
+  signedOut: bigint;
+}
+const LEDGER_IN: Partial<Record<LedgerKind, bigint>> = { deposit: 1n, funding: 1n, 'deposit-void': -1n };
+const LEDGER_OUT: Partial<Record<LedgerKind, bigint>> = { payout: 1n, observed: 1n, 'rebuilt-out': 1n, sweep: 1n, 'payout-void': -1n };
+
+/** Signing this payout would take more out of the vault than this signer verified entering it. */
+export class LedgerRefusal extends Error {
+  constructor(readonly amount: bigint, readonly totals: LedgerTotals) {
+    super(`conservation ledger: signed out ${totals.signedOut} + this payout ${amount} would exceed verified in ${totals.verifiedIn}`);
+    this.name = 'LedgerRefusal';
+  }
 }
 
 export class AlreadyBound extends Error {
@@ -189,7 +235,24 @@ const MIGRATIONS: string[] = [
   CREATE TABLE routes (idx INTEGER PRIMARY KEY, recipient TEXT NOT NULL, first_seen_height INTEGER NOT NULL) STRICT;
   CREATE TABLE withdrawal_locks (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('payout','refund'))) STRICT;
   `,
+  // 3: confirmation lanes. The lane of a deposit as this signer last computed it (shown by the public API).
+  `
+  ALTER TABLE deposits ADD COLUMN required_conf INTEGER;
+  ALTER TABLE deposits ADD COLUMN window_amount TEXT;
+  `,
+  // 4: the conservation ledger. Append-only by trigger. Existing records are carried over once (backfillLedger).
+  `
+  CREATE TABLE ledger (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('deposit','deposit-void','funding','payout','payout-void','observed','rebuilt-out','sweep')),
+    ref TEXT NOT NULL, amount TEXT NOT NULL, note TEXT, created INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX ledger_ref ON ledger(ref, kind);
+  CREATE TRIGGER ledger_no_update BEFORE UPDATE ON ledger BEGIN SELECT RAISE(ABORT, 'the conservation ledger is append-only'); END;
+  CREATE TRIGGER ledger_no_delete BEFORE DELETE ON ledger BEGIN SELECT RAISE(ABORT, 'the conservation ledger is append-only'); END;
+  `,
 ];
+const LEDGER_MIGRATION = 4;
 
 type Row = Record<string, unknown>;
 const big = (v: unknown): bigint => BigInt(v as string);
@@ -211,6 +274,8 @@ function toDeposit(r: Row): DepositRow {
     note: r.note as string | null,
     recipient: r.recipient as string | null,
     duplicate: r.duplicate === 1,
+    requiredConfirmations: (r.required_conf as number | null | undefined) ?? null,
+    windowAmount: r.window_amount === null || r.window_amount === undefined ? null : big(r.window_amount),
     firstSeen: r.first_seen as number,
     updated: r.updated as number,
   };
@@ -276,6 +341,7 @@ export class Store {
     // FULL: a committed "never pay twice" record survives power loss before the signature is sent.
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
     this.migrate();
+    this.checkLedger();
   }
 
   close(): void {
@@ -288,6 +354,7 @@ export class Store {
     for (let i = version; i < MIGRATIONS.length; i++) {
       this.tx(() => {
         this.db.exec(MIGRATIONS[i] as string);
+        if (i + 1 === LEDGER_MIGRATION) this.backfillLedger();
         this.db.exec(`PRAGMA user_version = ${i + 1}`);
       });
     }
@@ -297,9 +364,12 @@ export class Store {
     return (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
   }
 
-  /** Runs `fn` in one immediate transaction; any throw rolls everything back. */
+  private txDepth = 0;
+  /** Runs `fn` in one immediate transaction; any throw rolls everything back. A call inside `fn` joins that transaction. */
   tx<T>(fn: () => T): T {
+    if (this.txDepth > 0) return fn();
     this.db.exec('BEGIN IMMEDIATE');
+    this.txDepth = 1;
     try {
       const out = fn();
       this.db.exec('COMMIT');
@@ -307,6 +377,8 @@ export class Store {
     } catch (e) {
       this.db.exec('ROLLBACK');
       throw e;
+    } finally {
+      this.txDepth = 0;
     }
   }
 
@@ -383,6 +455,108 @@ export class Store {
   }
   moveDeposit(id: number, blockHeight: number, blockHash: string): void {
     this.run(`UPDATE deposits SET block_height = ?, block_hash = ?, updated = ? WHERE id = ? AND state = 'confirming'`, blockHeight, blockHash, this.now(), id);
+  }
+  // --- conservation ledger -------------------------------------------------------------------------
+  /** A store written before the ledger existed: what it attested and what it signed becomes the opening entries. */
+  private backfillLedger(): void {
+    for (const d of this.all(`SELECT out_pubkey, amount FROM deposits WHERE duplicate = 0 AND state IN ('attested','minted') ORDER BY id`)) {
+      this.ledgerInsert('deposit', d.out_pubkey as string, big(d.amount), 'carried over from the store');
+    }
+    for (const r of this.all(`SELECT * FROM payout_sets WHERE state IN ('signing','signed','confirmed','paid','conflicted') ORDER BY created`)) {
+      const s = toSet(r);
+      const left = s.plan.withdrawals.reduce((a, w) => a + BigInt(w.amount), 0n);
+      this.ledgerInsert(s.role === 'observer' ? 'observed' : 'payout', s.setId, left, 'carried over from the store');
+    }
+  }
+  private ledgerInsert(kind: LedgerKind, ref: string, amount: bigint, note: string | null): void {
+    if (amount < 0n) throw new FailClosed('conservation ledger: negative amount');
+    this.run('INSERT INTO ledger (kind, ref, amount, note, created) VALUES (?, ?, ?, ?, ?)', kind, ref, amount.toString(), note, this.now());
+    const t = this.ledgerTotals();
+    this.setMeta('ledger_in', (t.verifiedIn + (LEDGER_IN[kind] ?? 0n) * amount).toString());
+    this.setMeta('ledger_out', (t.signedOut + (LEDGER_OUT[kind] ?? 0n) * amount).toString());
+  }
+  private ledgerCount(kind: LedgerKind, ref: string): number {
+    return this.one('SELECT COUNT(*) AS n FROM ledger WHERE ref = ? AND kind = ?', ref, kind)?.n as number;
+  }
+  /** True while `ref` has an entry of `kind` that no `-void` entry took back. */
+  ledgerActive(kind: 'deposit' | 'payout', ref: string): boolean {
+    const n = this.ledgerCount(kind, ref) - this.ledgerCount(`${kind}-void`, ref);
+    if (n !== 0 && n !== 1) throw new FailClosed(`conservation ledger: ${kind} ${ref} is counted ${n} times`);
+    return n === 1;
+  }
+  /** The running totals. They are kept next to the entries and compared with them at every start (`checkLedger`). */
+  ledgerTotals(): LedgerTotals {
+    return { verifiedIn: BigInt(this.getMeta('ledger_in') ?? '0'), signedOut: BigInt(this.getMeta('ledger_out') ?? '0') };
+  }
+  ledgerEntries(ref?: string): LedgerEntry[] {
+    const rows = ref === undefined ? this.all('SELECT * FROM ledger ORDER BY seq') : this.all('SELECT * FROM ledger WHERE ref = ? ORDER BY seq', ref);
+    return rows.map((r) => ({ seq: r.seq as number, kind: r.kind as LedgerKind, ref: r.ref as string, amount: big(r.amount), note: r.note as string | null, created: r.created as number }));
+  }
+  /** Recomputes the totals from the entries; a difference means the store was tampered with or damaged. */
+  private checkLedger(): void {
+    let verifiedIn = 0n;
+    let signedOut = 0n;
+    for (const r of this.all('SELECT kind, amount FROM ledger')) {
+      verifiedIn += (LEDGER_IN[r.kind as LedgerKind] ?? 0n) * big(r.amount);
+      signedOut += (LEDGER_OUT[r.kind as LedgerKind] ?? 0n) * big(r.amount);
+    }
+    const kept = this.ledgerTotals();
+    if (kept.verifiedIn !== verifiedIn || kept.signedOut !== signedOut || verifiedIn < 0n || signedOut < 0n) {
+      throw new FailClosed('conservation ledger: the stored totals do not match the entries');
+    }
+  }
+  /** Counts a deposit this signer attested. Returns false when it is counted already. */
+  ledgerDeposit(outPubkey: string, amount: bigint, note: string | null = null): boolean {
+    return this.tx(() => {
+      if (this.ledgerActive('deposit', outPubkey)) return false;
+      this.ledgerInsert('deposit', outPubkey, amount, note);
+      return true;
+    });
+  }
+  /** Takes a counted deposit back (its output is no longer on this signer's chain). Returns false when it is not counted. */
+  ledgerVoidDeposit(outPubkey: string, note: string): boolean {
+    return this.tx(() => {
+      if (!this.ledgerActive('deposit', outPubkey)) return false;
+      const last = this.one(`SELECT amount FROM ledger WHERE ref = ? AND kind = 'deposit' ORDER BY seq DESC LIMIT 1`, outPubkey);
+      this.ledgerInsert('deposit-void', outPubkey, big(last?.amount), note);
+      return true;
+    });
+  }
+  /** The amount a deposit is counted with, or null when it is not counted. */
+  ledgerDepositAmount(outPubkey: string): bigint | null {
+    if (!this.ledgerActive('deposit', outPubkey)) return null;
+    return big(this.one(`SELECT amount FROM ledger WHERE ref = ? AND kind = 'deposit' ORDER BY seq DESC LIMIT 1`, outPubkey)?.amount);
+  }
+  /** Counts a verified transfer to the vault's primary address. Returns false when `ref` is counted already. */
+  ledgerFunding(ref: string, amount: bigint, note: string): boolean {
+    return this.tx(() => {
+      if (this.ledgerCount('funding', ref) > 0) return false;
+      this.ledgerInsert('funding', ref, amount, note);
+      return true;
+    });
+  }
+  /** Facts that are recorded whatever the totals say: a payout by others, a rebuilt total, a recovery sweep. Once per `ref`. */
+  ledgerFact(kind: 'observed' | 'rebuilt-out' | 'sweep', ref: string, amount: bigint, note: string | null): boolean {
+    return this.tx(() => {
+      if (this.ledgerCount(kind, ref) > 0) return false;
+      this.ledgerInsert(kind, ref, amount, note);
+      return true;
+    });
+  }
+  ledgerIsEmpty(): boolean {
+    return this.one('SELECT 1 AS x FROM ledger LIMIT 1') === undefined;
+  }
+  /** Inside a transaction: counts a payout this signer is about to sign, or throws `LedgerRefusal`. */
+  private ledgerPayout(setId: string, leftVault: bigint): void {
+    if (this.ledgerActive('payout', setId)) return;
+    const totals = this.ledgerTotals();
+    if (leftVault <= 0n || totals.signedOut + leftVault > totals.verifiedIn) throw new LedgerRefusal(leftVault, totals);
+    this.ledgerInsert('payout', setId, leftVault, null);
+  }
+
+  /** Records the lane of a deposit that is not attested yet. An attested deposit keeps what it was attested with. */
+  setDepositLane(id: number, requiredConfirmations: number, windowAmount: bigint): void {
+    this.run(`UPDATE deposits SET required_conf = ?, window_amount = ? WHERE id = ? AND state = 'confirming'`, requiredConfirmations, windowAmount.toString(), id);
   }
   setDepositNote(id: number, note: string | null): void {
     this.run('UPDATE deposits SET note = ? WHERE id = ?', note, id);
@@ -501,12 +675,16 @@ export class Store {
    * Stores a payout set and binds its withdrawal ids to it, all or nothing. Throws `AlreadyBound`
    * when one of the ids is bound to another set: that withdrawal may already have been paid.
    */
-  recordSet(s: Omit<PayoutSet, 'created' | 'updated'>): void {
+  recordSet(s: Omit<PayoutSet, 'created' | 'updated'>, leftVault: bigint): void {
     this.tx(() => {
       for (const w of s.plan.withdrawals) {
         const bound = this.one('SELECT set_id FROM payout_bindings WHERE withdrawal_id = ?', w.id);
         if (bound) throw new AlreadyBound(w.id, bound.set_id as string);
       }
+      // The conservation ledger, in the same transaction as the binding: a set this signer signs is counted
+      // before any signature exists, and refused when it would take out more than was verified coming in.
+      if (s.role === 'observer') this.ledgerFact('observed', s.setId, leftVault, s.txid);
+      else this.ledgerPayout(s.setId, leftVault);
       if (s.role !== 'observer') for (const w of s.plan.withdrawals) this.lockWithdrawal(BigInt(w.id), 'payout');
       const t = this.now();
       this.run(
@@ -532,6 +710,8 @@ export class Store {
         if (bound && bound.set_id !== setId) throw new AlreadyBound(w.id, bound.set_id as string);
         if (!bound) this.run('INSERT INTO payout_bindings (withdrawal_id, set_id) VALUES (?, ?)', w.id, setId);
       }
+      // A set that was released took its ledger entry back; signing it again counts it again (and can be refused).
+      this.ledgerPayout(setId, s.plan.withdrawals.reduce((a, w) => a + BigInt(w.amount), 0n));
       this.run('UPDATE payout_sets SET state = ?, slot = ?, updated = ? WHERE set_id = ?', s.state === 'failed' ? 'signing' : s.state, slot, this.now(), setId);
     });
   }
@@ -585,6 +765,10 @@ export class Store {
         throw new FailClosed(`payout set ${setId} not found`);
       }
       this.run('DELETE FROM payout_bindings WHERE set_id = ?', setId);
+      if (this.ledgerActive('payout', setId)) {
+        const last = this.one(`SELECT amount FROM ledger WHERE ref = ? AND kind = 'payout' ORDER BY seq DESC LIMIT 1`, setId);
+        this.ledgerInsert('payout-void', setId, big(last?.amount), note);
+      }
     });
   }
   /** One Monero transaction settles one list of withdrawal ids. False when it was used for another list. */

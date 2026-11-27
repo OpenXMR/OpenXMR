@@ -27,7 +27,7 @@ export const ANVIL_KEYS = [
   '0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a',
 ] as const;
 
-/** Vault daemon `n` (1-13) of the stack: its URL on the host, its TEST-ONLY token and its container. */
+/** Vault daemon `n` (1-24) of the stack: its URL on the host, its TEST-ONLY token and its container. */
 export const vaultUrl = (n: number): string => `http://127.0.0.1:${28400 + n}`;
 export const vaultToken = (n: number): string => `test-only-vault-token-${n}-0123456789abcdef`;
 export const vaultContainer = (n: number): string => `oxmr-vaulttest-vault${n}-1`;
@@ -170,4 +170,23 @@ export async function waitFor<T>(what: string, fn: () => Promise<T | null | unde
     if (Date.now() > deadline) throw new Error(`timed out waiting for: ${what}${lastError ? ` (last error: ${String(lastError)})` : ''}`);
     await new Promise((r) => setTimeout(r, stepMs));
   }
+}
+
+/** Runs a command of the vault binary inside the container of daemon `n`; `input` goes to its standard input. */
+export function vaultExec(n: number, args: string[], input = ''): { code: number; stdout: string; stderr: string } {
+  const r = spawnSync('docker', ['exec', '-i', vaultContainer(n), 'oxmr-vault', ...args], { encoding: 'utf8', input });
+  return { code: r.status ?? -1, stdout: r.stdout, stderr: r.stderr };
+}
+/** Writes a file into the container of daemon `n` (public data only: the test's public package). */
+export function vaultWriteFile(n: number, path: string, content: string): void {
+  execFileSync('docker', ['exec', '-i', vaultContainer(n), 'sh', '-c', `cat > ${path}`], { input: content });
+}
+/** Destroys vault daemon `n` for good: its container and its data volume with the key share. */
+export function destroyVault(n: number): void {
+  execFileSync('docker', ['rm', '-f', vaultContainer(n)], { stdio: 'ignore' });
+  execFileSync('docker', ['volume', 'rm', `oxmr-vaulttest_vault${n}-data`], { stdio: 'ignore' });
+}
+/** True while the data volume of daemon `n` exists. */
+export function vaultVolumeExists(n: number): boolean {
+  return spawnSync('docker', ['volume', 'inspect', `oxmr-vaulttest_vault${n}-data`], { stdio: 'ignore' }).status === 0;
 }

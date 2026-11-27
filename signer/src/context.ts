@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** State shared by the daemon's modules, and the one place that decides whether money paths may run. */
 import type { Address } from 'viem';
-import { configuredSigners, sortAddresses, type Config } from './config.js';
+import { configuredSigners, onlineSigners, sortAddresses, type Config } from './config.js';
 import type { BridgeStatic, ChainState, Evm } from './evm/bridge.js';
 import type { Logger } from './log.js';
 import type { PeerClient } from './peer/transport.js';
@@ -92,6 +92,8 @@ export interface Running {
   keys: VaultKeys;
   /** The on-chain signer set, ascending. Equal to the configured set. */
   signers: Address[];
+  /** The signers that run a machine, ascending: slots are led by these only. Equal to `signers` without offline keys. */
+  active: Address[];
 }
 
 /**
@@ -106,7 +108,7 @@ export function running(ctx: Ctx): Running | null {
   if (ctx.chain.threshold !== ctx.cfg.threshold || onChain.length !== mine.length || onChain.some((a, i) => a.toLowerCase() !== mine[i]?.toLowerCase())) {
     return null;
   }
-  return { evm: ctx.evm, chain: ctx.chain, keys: ctx.keys, signers: mine };
+  return { evm: ctx.evm, chain: ctx.chain, keys: ctx.keys, signers: mine, active: onlineSigners(ctx.cfg) };
 }
 
 /**

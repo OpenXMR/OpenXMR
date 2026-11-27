@@ -8,8 +8,9 @@
  * produced by the daemon as opaque hex and carried by the signer's peer protocol. The daemons never talk
  * to each other.
  *
- * Signers are numbered for the threshold scheme by their position in the sorted signer set
- * (`configuredSigners`): the lowest address is participant 1. The numbering is fixed by the ceremony;
+ * Signers are numbered for the threshold scheme by their position in `vaultParticipants` (config.ts):
+ * the signers with a machine sorted by address, then the offline ones. Without offline signers that is
+ * the sorted signer set, the lowest address being participant 1. The numbering is fixed by the ceremony;
  * a different signer set is a different vault.
  */
 import { decodeAddress, toHex, viewPubFromPriv, type Network } from '@xmrdex/xmr-utils';
@@ -44,12 +45,14 @@ export interface OxideVaultOptions {
   daemonRpcUrl: string;
   network: Network;
   threshold: number;
-  /** All signer addresses of the set, sorted ascending by numeric value (`configuredSigners`). */
+  /** All signer addresses of the set in participant order (`vaultParticipants`). */
   signers: readonly string[];
   /** This signer's address. */
   self: string;
-  /** The configured peers, in configuration order (the order of `ceremonyStep`'s messages). */
+  /** The configured peers, in configuration order (the order of `ceremonyStep`'s messages). The ceremony needs all other signers here. */
   peers: readonly string[];
+  /** Signers of the set without a machine (a recovery key on paper). In the run phase they need not be peers. */
+  offline?: readonly string[];
   /** Identifies the ceremony: every signer of the set must use the same value. */
   ceremonyId: string;
   timeoutMs: number;
@@ -99,7 +102,11 @@ export class OxideVault implements VaultBackend {
     this.daemon = new DaemonRpc(new JsonRpc('monerod', options.daemonRpcUrl, options.timeoutMs, options.fetchImpl));
     options.signers.forEach((address, i) => this.index.set(lower(address), i + 1));
     if (this.index.size !== options.signers.length || !this.index.has(lower(options.self))) throw new FailClosed('oxide vault: the signer set is inconsistent');
-    if (options.peers.some((p) => !this.index.has(lower(p))) || options.peers.length !== options.signers.length - 1) throw new FailClosed('oxide vault: peers and signer set differ');
+    // Every other signer of the set is a peer, or is declared to have no machine.
+    const reachable = new Set([lower(options.self), ...options.peers.map(lower), ...(options.offline ?? []).map(lower)]);
+    if (options.peers.some((p) => !this.index.has(lower(p))) || (options.offline ?? []).some((p) => !this.index.has(lower(p))) || new Set(options.peers.map(lower)).size !== options.peers.length || options.signers.some((s) => !reachable.has(lower(s)))) {
+      throw new FailClosed('oxide vault: peers and signer set differ');
+    }
     if (options.threshold < 1 || options.threshold > options.signers.length) throw new FailClosed('oxide vault: threshold out of range');
   }
 
@@ -183,6 +190,7 @@ export class OxideVault implements VaultBackend {
    * key; stage 3 confirmation, which writes the key share once every peer reported the same digest.
    */
   async ceremonyStep(stage: number, peerMessages: string[]): Promise<string> {
+    if (this.options.peers.length !== this.total - 1) throw new FailClosed('key ceremony: every other signer of the set must be a configured peer');
     const peerIndex = this.options.peers.map((p) => this.participant(p));
     const fromPeers = (pick: (message: string, i: number) => string): Json => {
       if (peerMessages.length !== peerIndex.length) throw new FailClosed('key ceremony: a peer message is missing');
@@ -197,7 +205,10 @@ export class OxideVault implements VaultBackend {
         return 'single';
       }
       if (stage === 0) {
-        const r = await this.call('/v1/keygen/start', { threshold: this.options.threshold, total: this.total, index: this.me, ceremonyId: this.options.ceremonyId });
+        // `paper`: this signer is one without a machine. Its vault daemon then marks the share as a recovery
+        // key, the only kind it ever shows as a phrase (vault/README.md, "Recovery key on paper").
+        const paper = (this.options.offline ?? []).some((a) => lower(a) === lower(this.options.self));
+        const r = await this.call('/v1/keygen/start', { threshold: this.options.threshold, total: this.total, index: this.me, ceremonyId: this.options.ceremonyId, ...(paper ? { paper: true } : {}) });
         return asHex(r.message, 'message');
       }
       if (stage === 1) {

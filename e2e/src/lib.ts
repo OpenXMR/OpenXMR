@@ -6,6 +6,7 @@ import {
   createPublicClient,
   createWalletClient,
   http,
+  recoverMessageAddress,
   type Abi,
   type Address,
   type Hex,
@@ -204,11 +205,17 @@ export async function registerRoute(cfg: WebConfig, who: Actor, recipient: Addre
   return idx;
 }
 
-/** The bridge's current signer set and threshold, with the devnet keys of those signers (in the bridge's order). */
+/**
+ * The bridge's current signer set and threshold, with the devnet keys of the signers that run a machine (in the
+ * bridge's order). On the default devnet one signer of the set has no machine and no key anywhere: the recovery key
+ * on paper. It is in `signers` and not in `keys`.
+ */
 export interface SignerSet {
   signers: Address[];
   threshold: number;
   keys: Hex[];
+  /** Signers of the set that are none of the devnet signer keys: the offline recovery key (at most one). */
+  offline: Address[];
 }
 
 export async function signerSet(cfg: WebConfig): Promise<SignerSet> {
@@ -218,24 +225,108 @@ export async function signerSet(cfg: WebConfig): Promise<SignerSet> {
     read<number>(bridge, xmrBridgeAbi, 'threshold'),
   ]);
   const byAddress = new Map(SIGNER_KEYS.map((k) => [privateKeyToAccount(k).address.toLowerCase(), k]));
-  const keys = signers.map((a) => {
+  const keys = signers.flatMap((a) => {
     const k = byAddress.get(a.toLowerCase());
-    if (!k) throw new Error(`bridge signer ${a} is not one of the devnet signer keys`);
-    return k;
+    return k ? [k] : [];
   });
-  return { signers: [...signers], threshold: Number(threshold), keys };
+  const offline = signers.filter((a) => !byAddress.has(a.toLowerCase()));
+  if (offline.length > 1) throw new Error(`bridge signers ${offline.join(', ')} are not devnet signer keys; at most one (the recovery key) is expected`);
+  if (keys.length < Number(threshold)) throw new Error('fewer signers with a machine than the threshold');
+  return { signers: [...signers], threshold: Number(threshold), keys, offline };
 }
 
-/** Waits until at least `threshold` signers (default: the bridge's threshold) say the route is covered (the app shows the address only then). */
+// ---- signed answers (same rules as web/src/api/signer.ts) ----
+/** The signature is an EIP-191 personal_sign over this text followed by the payload text. */
+export const SIGNED_ANSWER = { prefix: 'xmrdex-signed-answer v1\n', maxAgeSeconds: 120, futureToleranceSeconds: 30 } as const;
+
+/** One signer's answer as an API hands it out: its own, or another signer's that it relays. */
+export interface SignedAnswer {
+  signer: string;
+  payload: string;
+  signature: Hex;
+}
+
+export interface VerifiedAnswer {
+  signer: Address;
+  issuedAt: number;
+  body: Record<string, unknown>;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * The answers that count, by signer address in lower case (at most one per signer, the newest valid one): payload
+ * version 1 for this chain, this bridge, the kind (and route) asked for, fresh by the local clock (`now`, unix
+ * seconds), signed by its `signer` field, which is a current signer of the bridge. Everything else is ignored.
+ */
+export async function verifyAnswers(
+  answers: readonly unknown[],
+  check: { kind: 'route' | 'reserves'; chainId: number; bridge: string; signers: readonly string[]; now: number; route?: number },
+): Promise<Map<string, VerifiedAnswer>> {
+  const onChain = new Map(check.signers.map((s) => [s.toLowerCase(), s as Address]));
+  const verified = new Map<string, VerifiedAnswer>();
+  for (const a of answers) {
+    try {
+      if (!isRecord(a) || typeof a.signer !== 'string' || typeof a.payload !== 'string' || typeof a.signature !== 'string') continue;
+      if (!/^0x[0-9a-fA-F]{130}$/.test(a.signature)) continue;
+      const key = a.signer.toLowerCase();
+      const signer = onChain.get(key);
+      if (signer === undefined) continue;
+      const p: unknown = JSON.parse(a.payload);
+      if (!isRecord(p) || p.v !== 1 || p.chainId !== check.chainId || p.kind !== check.kind) continue;
+      if (typeof p.bridge !== 'string' || p.bridge.toLowerCase() !== check.bridge.toLowerCase()) continue;
+      const issuedAt = p.issuedAt;
+      if (typeof issuedAt !== 'number' || !Number.isSafeInteger(issuedAt) || issuedAt < 0) continue;
+      if (check.now - issuedAt > SIGNED_ANSWER.maxAgeSeconds || issuedAt - check.now > SIGNED_ANSWER.futureToleranceSeconds) continue;
+      const body = p.body;
+      if (!isRecord(body)) continue;
+      if (check.kind === 'route') {
+        if (check.route === undefined || body.route !== check.route) continue;
+        if (typeof body.registered !== 'boolean' || typeof body.covered !== 'boolean' || typeof body.ready !== 'boolean') continue;
+      } else if (typeof body.vaultBalance !== 'string' || !/^\d{1,40}$/.test(body.vaultBalance)) continue;
+      const recovered = await recoverMessageAddress({ message: SIGNED_ANSWER.prefix + a.payload, signature: a.signature as Hex });
+      if (recovered.toLowerCase() !== key) continue;
+      const known = verified.get(key);
+      if (known === undefined || issuedAt > known.issuedAt) verified.set(key, { signer, issuedAt, body });
+    } catch {
+      // not a valid answer: ignored
+    }
+  }
+  return verified;
+}
+
+/**
+ * Asks every configured signer API for signed answers (`path` below `/v1/signed/`) and verifies them together
+ * against the bridge's signer set read from the chain. An API that is unreachable or answers with an error adds
+ * nothing: one reachable API that relays the other signers is enough.
+ */
+export async function signedAnswers(
+  cfg: WebConfig,
+  path: string,
+  what: { kind: 'route'; route: number } | { kind: 'reserves' },
+): Promise<Map<string, VerifiedAnswer>> {
+  const signers = await read<readonly Address[]>(contract(cfg, 'bridge'), xmrBridgeAbi, 'getSigners');
+  const responses = await Promise.all(
+    cfg.signerApis.map((u) => getJson<{ answers?: unknown }>(`${u.replace(/\/+$/, '')}/v1/signed/${path}`).then((r) => r, () => null)),
+  );
+  const answers = responses.flatMap((r) => (r !== null && Array.isArray(r.answers) ? (r.answers as unknown[]) : []));
+  return verifyAnswers(answers, { ...what, chainId: cfg.chain.id, bridge: contract(cfg, 'bridge'), signers, now: Math.floor(Date.now() / 1000) });
+}
+
+/** Each signer's verified signed view of the reserves, by signer address in lower case (`body.vaultBalance` is piconero text). */
+export const signedReserves = (cfg: WebConfig): Promise<Map<string, VerifiedAnswer>> => signedAnswers(cfg, 'reserves', { kind: 'reserves' });
+
+/**
+ * Waits until at least `threshold` distinct signers of the bridge (default: the bridge's threshold) say in a verified
+ * signed answer that the route is ready (the app shows the address only then).
+ */
 export async function waitRouteReady(cfg: WebConfig, routeIndex: number, threshold?: number): Promise<void> {
-  threshold ??= (await signerSet(cfg)).threshold;
+  threshold ??= Number(await read<number>(contract(cfg, 'bridge'), xmrBridgeAbi, 'threshold'));
   await waitFor(
     `route ${routeIndex} ready on ${threshold} signers`,
     async () => {
-      const answers = await Promise.all(
-        cfg.signerApis.map((u) => getJson<{ ready: boolean }>(`${u}/v1/routes/${routeIndex}`).then((r) => r.ready, () => false)),
-      );
-      return answers.filter(Boolean).length >= threshold;
+      const verified = await signedAnswers(cfg, `routes/${routeIndex}`, { kind: 'route', route: routeIndex });
+      return [...verified.values()].filter((a) => a.body.ready === true).length >= threshold;
     },
     5 * 60_000,
   );
@@ -252,6 +343,26 @@ export async function depositAndWaitMint(cfg: WebConfig, routeIndex: number, rec
   const expected = toPico(xmr);
   await waitFor(`OXMR mint of ${xmr} XMR`, async () => (await balanceOf(oxmr, recipient)) - before >= expected, 15 * 60_000);
   return (await balanceOf(oxmr, recipient)) - before;
+}
+
+/** The confirmation lanes as a signer API states them, and one deposit's lane (signer/README.md, "Deposit confirmations"). */
+export interface DepositLanes {
+  fast: { confirmations: number };
+  slow: { confirmations: number };
+  largeAmount: string;
+  windowBlocks: number;
+}
+export interface DepositLaneView {
+  txid: string;
+  amount: string;
+  state: string;
+  lane: 'fast' | 'slow' | null;
+  requiredConfirmations: number;
+  windowAmount: string | null;
+}
+/** The deposits of a route as the first signer API reports them, with the lane settings. */
+export async function routeDeposits(cfg: WebConfig, routeIndex: number): Promise<{ lanes: DepositLanes; deposits: DepositLaneView[] }> {
+  return getJson(`${cfg.signerApis[0]!.replace(/\/+$/, '')}/v1/deposits?route=${routeIndex}`);
 }
 
 export const WithdrawalStatus = { None: 0, Pending: 1, Paid: 2, Refunded: 3 } as const;

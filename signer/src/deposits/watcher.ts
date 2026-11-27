@@ -4,7 +4,8 @@
  * and signs one `Mint` message per accepted output, epoch and attempt.
  *
  * An output is signed only when all of this holds at the same moment: wallet and node are at the same
- * height; the output has DEPOSIT_CONFIRMATIONS; the first-sight and bridge rules pass; its block is not
+ * height; the output has the confirmations of its lane (10 or 30 by default, decided by the sum of all
+ * vault deposits in the block window around it, see rules.ts); the first-sight and bridge rules pass; its block is not
  * older than the moment this signer first saw its route registered; the wallet still reports exactly the
  * data that was recorded; the node still has the transaction in the block that was recorded (reorg
  * guard); the bridge is not paused and its signer set is the configured one.
@@ -21,7 +22,7 @@ import { toBytes32 } from '../evm/eip712.js';
 import type { DepositRow } from '../store/store.js';
 import { errMsg } from '../util.js';
 import { getTx, type Heights, type VaultOutput } from '../vault/backend.js';
-import { attestChecks, beats, confirmationsOf, firstSightChecks, PARKED, REASONS } from './rules.js';
+import { attestChecks, beats, confirmationsOf, firstSightChecks, laneOf, laneSettings, PARKED, REASONS, routeAmountsByBlock } from './rules.js';
 
 const CONFIRMED_ROUTES = 'confirmed_next_route';
 
@@ -84,16 +85,44 @@ export class DepositWatcher {
         return;
       }
       const r = running(ctx);
+      // The lane of every deposit is decided from this one, complete list: all of the vault's outputs on
+      // the signer's own chain view at one height.
+      const byBlock = routeAmountsByBlock(list.outputs);
       for (const o of list.outputs) {
         try {
-          await this.process(o, list.heights, r);
+          await this.process(o, list.heights, r, byBlock);
         } catch (e) {
           ctx.log.error('deposit processing failed for one output; it is left untouched', { outPubKey: o.pubkey, err: errMsg(e) });
         }
       }
       if (r) await this.followAttested(r);
+      this.reconcileLedger(list.outputs);
       ctx.pool = await ctx.vault.listPoolIncoming();
     });
+  }
+
+  /**
+   * Conservation ledger and reorganisations. A deposit this signer attested is counted as long as its
+   * output is on this signer's chain. When the vault no longer lists the output (a reorganisation deeper
+   * than its lane removed it) the entry is taken back, so that nothing can be signed out against XMR
+   * that is not there; when the same output is listed again with the same amount it is counted again.
+   * `outputs` is the vault's complete list at a height where vault and node agree.
+   */
+  private reconcileLedger(outputs: readonly VaultOutput[]): void {
+    const { store, log } = this.ctx;
+    // An output the vault reports as not spendable (a repeated one-time key that lost its place) is not there for this purpose.
+    const onChain = new Map(outputs.filter((o) => !o.frozen).map((o) => [`${o.pubkey}:${o.txid}`, o.amount]));
+    for (const d of [...store.depositsInState('attested'), ...store.depositsInState('minted')]) {
+      const seen = onChain.get(`${d.outPubkey}:${d.txid}`);
+      const counted = store.ledgerDepositAmount(d.outPubkey);
+      if (counted !== null && seen !== counted) {
+        store.ledgerVoidDeposit(d.outPubkey, seen === undefined ? 'the output left the chain or the vault cannot spend it' : `the output now carries ${seen}`);
+        log.error('CONSERVATION LEDGER: an attested deposit is no longer on this signer\'s chain; it no longer counts as received (README.md, "Conservation ledger")', { outPubKey: d.outPubkey, txid: d.txid, amount: d.amount, state: d.state });
+      } else if (counted === null && seen === d.amount && store.ledgerEntries(d.outPubkey).length > 0) {
+        store.ledgerDeposit(d.outPubkey, d.amount, 'the output is on the chain again');
+        log.warn('conservation ledger: an attested deposit is on the chain again and counts again', { outPubKey: d.outPubkey, txid: d.txid, amount: d.amount });
+      }
+    }
   }
 
   private async record(o: VaultOutput, duplicate: boolean): Promise<void> {
@@ -112,15 +141,16 @@ export class DepositWatcher {
     else if (o.minor !== 0) log.warn('deposit rejected', { outPubKey: o.pubkey, txid: o.txid, reason: verdict.reason });
   }
 
-  private async process(o: VaultOutput, heights: Heights, r: Running | null): Promise<void> {
+  private async process(o: VaultOutput, heights: Heights, r: Running | null, byBlock: ReadonlyMap<number, bigint>): Promise<void> {
     const { store, log, cfg, vault } = this.ctx;
     const live = store.liveDeposit(o.pubkey);
     if (!live) return this.record(o, false);
 
     if (live.txid !== o.txid || live.globalIndex !== o.globalIndex) {
       // Another output with a one-time key that is already recorded. Only one of them can ever be spent,
-      // so exactly one is credited: the largest; ties by lowest height, then lowest txid. A deposit that
-      // was attested already keeps its place.
+      // so exactly one is credited: the first on the chain, which is the one the vault can spend. A
+      // deposit that was attested already keeps its place (the ledger takes it back if the vault stops
+      // listing it as spendable).
       if (store.hasDepositRecord(o.pubkey, o.txid, o.globalIndex)) return;
       if (firstSightChecks(o).ok === 'retry') return;
       const newWins = (live.state === 'confirming' || live.state === 'rejected') && beats(o, live);
@@ -142,7 +172,16 @@ export class DepositWatcher {
       log.warn('deposit moved to another block', { outPubKey: o.pubkey, from: live.blockHeight, to: o.blockHeight });
       return;
     }
-    if (confirmationsOf(heights.daemon, o.blockHeight) < cfg.depositConfirmations) return;
+    // Decided again on every scan until the deposit is attested: a reorganisation or an output found late
+    // (rescan) changes the window, and the newest answer counts.
+    const lane = laneOf(o.blockHeight, byBlock, laneSettings(cfg));
+    if (live.requiredConfirmations !== lane.required || live.windowAmount !== lane.windowAmount) {
+      store.setDepositLane(live.id, lane.required, lane.windowAmount);
+      if (live.requiredConfirmations !== null && live.requiredConfirmations !== lane.required) {
+        log.warn('deposit changed its confirmation lane', { outPubKey: o.pubkey, from: live.requiredConfirmations, to: lane.required, windowAmount: lane.windowAmount });
+      }
+    }
+    if (confirmationsOf(heights.daemon, o.blockHeight) < lane.required) return;
     if (!r || r.chain.paused) return;
 
     const route = store.route(o.minor);
@@ -152,7 +191,7 @@ export class DepositWatcher {
       log.warn('deposit rejected', { outPubKey: o.pubkey, txid: o.txid, reason: verdict.ok !== true ? verdict.reason : REASONS.noRoute });
       return;
     }
-    if (await this.sign(r, live, route.recipient as Address)) {
+    if (await this.sign(r, live, route.recipient as Address, lane.required)) {
       store.setDepositState(live.id, 'attested', null);
       log.info('deposit attested', { outPubKey: o.pubkey, txid: o.txid, route: o.minor, amount: o.amount, epoch: r.chain.epoch });
     }
@@ -162,7 +201,7 @@ export class DepositWatcher {
    * Signs `Mint` for the deposit's current attempt number in the current epoch, after the reorg guard and a
    * check that the route still has the recorded recipient. Returns false when nothing was signed.
    */
-  private async sign(r: Running, d: DepositRow, recipient: Address): Promise<boolean> {
+  private async sign(r: Running, d: DepositRow, recipient: Address, required: number): Promise<boolean> {
     const { store, log, cfg } = this.ctx;
     const key = toBytes32(d.outPubkey);
     const attempt = await r.evm.mintAttempt(key);
@@ -183,13 +222,15 @@ export class DepositWatcher {
       log.error('the route of a deposit has another recipient on the bridge than recorded; not signing', { outPubKey: d.outPubkey, route: d.minor });
       return false;
     }
-    if (!(await this.reorgGuard(d))) return false;
+    if (!(await this.reorgGuard(d, required))) return false;
     const signature = await r.evm.sign({
       primaryType: 'Mint',
       message: { outPubKey: key, txid: toBytes32(d.txid), routeIndex: d.minor, recipient, amount: d.amount, attempt, epoch: r.chain.epoch },
     });
     store.tx(() => {
       store.putAttestation(d.outPubkey, r.chain.epoch, attempt, signature);
+      // Conservation ledger: XMR this signer itself verified entering the vault, at the amount it saw. Counted once.
+      store.ledgerDeposit(d.outPubkey, d.amount);
       store.setDepositRecipient(d.id, recipient);
       if (d.note?.startsWith(PARKED)) store.setDepositNote(d.id, null);
     });
@@ -197,12 +238,12 @@ export class DepositWatcher {
   }
 
   /** True when the node still has the transaction, unlocked, in the block recorded for the deposit. */
-  private async reorgGuard(d: DepositRow): Promise<boolean> {
-    const { vault, store, log, cfg } = this.ctx;
+  private async reorgGuard(d: DepositRow, required: number): Promise<boolean> {
+    const { vault, store, log } = this.ctx;
     const tx = await getTx(vault, d.txid);
     const ok =
       tx !== null && !tx.inPool && tx.blockHeight === d.blockHeight && tx.blockHash === d.blockHash &&
-      !tx.doubleSpendSeen && tx.unlockTime === 0n && tx.confirmations >= cfg.depositConfirmations;
+      !tx.doubleSpendSeen && tx.unlockTime === 0n && tx.confirmations >= required;
     if (ok) return true;
     log.warn('reorg guard: transaction is not where it was recorded; not signing', {
       outPubKey: d.outPubkey, txid: d.txid, recordedHeight: d.blockHeight, recordedHash: d.blockHash,
@@ -243,7 +284,8 @@ export class DepositWatcher {
       const recipient = (d.recipient ?? store.route(d.minor)?.recipient) as Address | undefined;
       if (recipient === undefined) continue;
       const before = store.attestationCount(d.outPubkey);
-      if ((await this.sign(r, d, recipient)) && store.attestationCount(d.outPubkey) > before) {
+      // An attested deposit is signed again with the confirmations it was attested with (it only has more now).
+      if ((await this.sign(r, d, recipient, d.requiredConfirmations ?? this.ctx.cfg.depositConfirmationsLarge)) && store.attestationCount(d.outPubkey) > before) {
         log.info('deposit attested again (new epoch or new attempt)', { outPubKey: d.outPubkey, epoch: r.chain.epoch });
       }
     }

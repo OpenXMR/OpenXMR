@@ -15,7 +15,7 @@
  * the backend is ready and every peer reports the same vault address. It cannot be undone and the set
  * cannot be changed later: a new set means a new vault.
  */
-import { ceremonyIdOf } from '../config.js';
+import { ceremonyIdOf, configuredSigners } from '../config.js';
 import type { Ctx } from '../context.js';
 import { PeerRefusal, type PeerServer } from '../peer/transport.js';
 import { asInt, asObject, asString, errMsg, FailClosed, sleep } from '../util.js';
@@ -83,7 +83,9 @@ export async function runCeremony(ctx: Ctx, stopped: () => boolean): Promise<Vau
     return keys;
   }
   if (opened === 'created') log.info('vault key store is empty; starting the key ceremony', { backend: cfg.vaultBackend });
-  const total = cfg.peers.length + 1;
+  // The ceremony needs every signer of the set at a URL, the temporary machine of an offline key included.
+  const total = configuredSigners(cfg).length;
+  if (cfg.peers.length + 1 !== total) throw new FailClosed('the key ceremony needs every signer of the set in PEERS (an offline signer too, at the URL of its temporary machine)');
 
   for (;;) {
     if (stopped()) throw new Error('stopped');

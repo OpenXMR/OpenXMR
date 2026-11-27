@@ -41,6 +41,7 @@ import {
   mineXmr,
   oracleValid,
   refreshOracle,
+  signedReserves,
   signerAdmin,
   signMint,
   signUnpause,
@@ -55,6 +56,7 @@ import {
   pub,
   read,
   registerRoute,
+  routeDeposits,
   requestWithdrawal,
   send,
   tokenAddress,
@@ -104,9 +106,18 @@ describe('OPEN XMR DEX end to end', () => {
     const bridge = contract(cfg, 'bridge');
     expect(await read<bigint>(bridge, xmrBridgeAbi, 'mintedByRoute', [aliceRoute])).toBe(toPico('3'));
     expect(await balanceOf(oxmr, alice.address)).toBe(toPico('3'));
+    // fast lane: the 10-block window around this deposit holds less than the large amount
+    const { lanes, deposits } = await routeDeposits(cfg, aliceRoute);
+    expect(lanes.slow.confirmations).toBeGreaterThan(lanes.fast.confirmations);
+    expect(deposits).toHaveLength(1);
+    expect(BigInt(deposits[0]!.windowAmount!)).toBeLessThan(BigInt(lanes.largeAmount));
+    expect(deposits[0]).toMatchObject({ lane: 'fast', requiredConfirmations: lanes.fast.confirmations, amount: toPico('3').toString() });
     // Monero side: the vault reports at least this much in its reserves
-    const reserves = await getJson<{ vaultBalance?: string }>(`${cfg.signerApis[0]}/v1/reserves`);
-    expect(BigInt(reserves.vaultBalance ?? 0)).toBeGreaterThanOrEqual(toPico('3'));
+    // (the first signer's own signed answer, verified against the bridge's signer set)
+    const first = await getJson<{ signer: string }>(`${cfg.signerApis[0]}/v1/status`);
+    const reserves = (await signedReserves(cfg)).get(first.signer.toLowerCase());
+    expect(reserves, `verified signed reserves of signer ${first.signer}`).toBeDefined();
+    expect(BigInt((reserves!.body.vaultBalance as string | undefined) ?? 0)).toBeGreaterThanOrEqual(toPico('3'));
   });
 
   test('2  add liquidity, swap both ways, remove liquidity; the fee switch pays the treasury', async () => {
@@ -198,6 +209,12 @@ describe('OPEN XMR DEX end to end', () => {
     await mineXmr(cfg.monero.confirmations + 2);
     await waitFor('the mint to be queued', async () => (await read<bigint>(bridge, xmrBridgeAbi, 'queuedTotal')) - queuedBefore >= amount, 15 * 60_000);
     expect(await balanceOf(oxmr, carol.address)).toBe(0n); // nothing minted yet
+    // slow lane: this deposit alone puts more than the large amount into its block window
+    const slow = await routeDeposits(cfg, route);
+    expect(BigInt(slow.lanes.largeAmount)).toBeLessThanOrEqual(amount);
+    expect(slow.deposits).toHaveLength(1);
+    expect(BigInt(slow.deposits[0]!.windowAmount!)).toBeGreaterThanOrEqual(amount);
+    expect(slow.deposits[0]).toMatchObject({ lane: 'slow', requiredConfirmations: slow.lanes.slow.confirmations });
 
     // not executable before the delay
     await expect(
@@ -693,8 +710,9 @@ describe('OPEN XMR DEX end to end', () => {
   });
 
   // ---- destructive scenario, always last: leaves the bridge UNPAUSED when it passes (bridge v2 flow) ----
-  // The signer set and threshold are read from the bridge: one signer (threshold 1) on the default devnet,
-  // three (2-of-3) with DEVNET_SIGNERS=3. "Stolen keys" are threshold-many devnet signer keys used outside the
+  // The signer set and threshold are read from the bridge. Default devnet: 2-of-3 with two machines (signer1 with a
+  // public API, signer2 without) and a recovery key that runs nowhere; DEVNET_SIGNERS=3: three machines, 2-of-3;
+  // DEVNET_SIGNERS=1: one signer, threshold 1. "Stolen keys" are threshold-many keys of the machines used outside the
   // signer processes; with one signer that is the running signer's own key.
   // Scenario 11 stands here, before the destructive scenario 10, which must stay last.
   test('11 lending market: supply DAI, lock OXMR and borrow at the 50% limit (not above), interest, price drop and liquidation, full repay, the supplier ends with more', async () => {
@@ -914,11 +932,22 @@ describe('OPEN XMR DEX end to end', () => {
     const n = set.signers.length;
     expect(set.threshold).toBeGreaterThanOrEqual(1);
     expect(set.threshold).toBeLessThanOrEqual(n);
-    expect(cfg.signerApis).toHaveLength(n); // one signer API per signer of the bridge
+    // machines: the signers that run a process (signer1..signerM). The recovery key of the default devnet has none.
+    const machines = set.keys.length;
+    expect(machines + set.offline.length).toBe(n);
+    expect(cfg.signerApis.length).toBeGreaterThanOrEqual(1);
+    expect(cfg.signerApis.length).toBeLessThanOrEqual(machines);
+    // every machine answers with its own signature through the configured APIs, also one without a public port;
+    // nobody answers for a key that runs nowhere
+    const answering = await waitFor('signed reserves of every machine', async () => {
+      const verified = await signedReserves(cfg);
+      return verified.size === machines ? verified : null;
+    }, 3 * 60_000);
+    for (const a of set.offline) expect(answering.has(a.toLowerCase())).toBe(false);
     const stolen = set.keys.slice(0, set.threshold);
-    // signer containers by number (signer1..signerN): a different one for each step where there are several
-    const other = n >= 2 ? 2 : 1;
-    const last = n;
+    // signer containers by number (signer1..signerM): a different one for each step where there are several
+    const other = machines >= 2 ? 2 : 1;
+    const last = machines;
     expect(await read<boolean>(bridge, xmrBridgeAbi, 'paused')).toBe(false);
     const limits = await read<readonly bigint[]>(bridge, xmrBridgeAbi, 'limits');
     const largeMintDelay = Number(limits[4]!);

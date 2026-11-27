@@ -146,6 +146,12 @@ export interface Evm {
   cancelQueuedMint(outPubKey: Hex): Promise<Hex>;
   pause(): Promise<Hex>;
   proposeUnpause(deadline: bigint, sigs: Hex[]): Promise<{ txHash: Hex; id: bigint }>;
+  /**
+   * Submits one of the bridge's admin proposals (`proposeSetVaultKeys`, `proposeRotateSigners`,
+   * `proposeRecoveryRotation`, `proposeUnpause`) with its arguments, deadline and signatures; returns the
+   * id of the pending action. Used by the operator's recovery command only.
+   */
+  proposeAdmin(fn: string, args: readonly unknown[]): Promise<{ txHash: Hex; id: bigint }>;
   executeAdmin(id: bigint): Promise<Hex>;
   cancelAdmin(id: bigint): Promise<Hex>;
   cancelRecovery(id: bigint, deadline: bigint, sigs: Hex[]): Promise<Hex>;
@@ -402,6 +408,15 @@ export class ViemEvm implements Evm {
     const events = parseEventLogs({ abi: xmrBridgeAbi, logs: logs as never, eventName: 'UnpauseProposed' }) as unknown as { args: { id: bigint } }[];
     const first = events[0];
     if (events.length !== 1 || first === undefined) throw new FailClosed('proposeUnpause: expected exactly one UnpauseProposed event');
+    return { txHash: hash, id: first.args.id };
+  }
+  async proposeAdmin(fn: string, args: readonly unknown[]): Promise<{ txHash: Hex; id: bigint }> {
+    const eventName = { proposeSetVaultKeys: 'SetVaultKeysProposed', proposeRotateSigners: 'RotateSignersProposed', proposeRecoveryRotation: 'RecoveryRotationProposed', proposeUnpause: 'UnpauseProposed' }[fn];
+    if (eventName === undefined) throw new FailClosed(`${fn} is not an admin proposal of the bridge`);
+    const { hash, logs } = await this.send(fn, args);
+    const events = parseEventLogs({ abi: xmrBridgeAbi, logs: logs as never, eventName: eventName as never }) as unknown as { args: { id: bigint } }[];
+    const first = events[0];
+    if (events.length !== 1 || first === undefined) throw new FailClosed(`${fn}: expected exactly one ${eventName} event`);
     return { txHash: hash, id: first.args.id };
   }
   async executeAdmin(id: bigint): Promise<Hex> {

@@ -146,15 +146,45 @@ signer must match or the client validators change). Amounts are decimal strings 
 | `GET /v1/deposits?route=N` | `{ route, deposits: [{ outPubKey, txid, amount, confirmations, state: seen|confirming|attested|minted|rejected, reason? }] }` |
 | `GET /v1/withdrawals/:id` | `{ id, status: unknown|pending|paid|refunded, xmrTxid? }` |
 | `GET /v1/reserves` | `{ height, vaultBalance, supply, pendingWithdrawals, outputs: [{ outputKey, amount, height, spent?: { keyImage, txid } }] }` |
-| `GET /v1/routes/:index` | `{ route, ready }` |
+| `GET /v1/routes/:index` | `{ route, ready }` (unsigned; the app does not base readiness on it) |
+| `GET /v1/signed/routes/:index` | `{ route, answers: [{ signer, payload, signature }] }` |
+| `GET /v1/signed/reserves` | `{ answers: [{ signer, payload, signature }] }`; HTTP 503 `{ error }` while the signer has nothing to say yet |
 | `POST /v1/routes {recipient}` | `{ txHash }` |
 | `POST /v1/rescan {txid}` | `{ accepted }` |
 | devtools `POST /faucet/evm`, `/faucet/xmr`, `/mine`, `/bootstrap` | `{ ok, message? }`; `GET /status` -> `{ ok, moneroHeight? }` |
 
+### Signed answers
+
+Not every signer has a public address: a signer API may hand out, next to its own answer, the answers of signers it
+relays. So the app counts **signed answers of distinct on-chain signers**, never reachable URLs. It asks every URL in
+`signerApis`, puts all answers together and verifies each one (`verifyAnswers` in `src/api/signer.ts`; the constants
+are in `SIGNED_ANSWER` there).
+
+- `signer`: `0x` + 40 hex. `signature`: `0x` + 130 hex, an EIP-191 `personal_sign` signature (`r || s || v`) by the
+  signer's EVM key over the UTF-8 text `"xmrdex-signed-answer v1\n" + payload`.
+- `payload` is JSON **text**; the signature is checked over exactly these characters, then the text is parsed:
+  `{"v":1,"chainId":31337,"bridge":"0x…","kind":"route","issuedAt":1700000000,"body":{"route":3,"registered":true,"covered":true,"ready":true}}`
+- For reserves `kind` is `"reserves"` and `body` is `{ height, vaultBalance, unlockedBalance, supply, pendingWithdrawals,
+  queuedMints, inFlight, attestedNotMinted, trusted, solvent: true|false|null, updatedAt (unix ms),
+  ledger: { verifiedIn, signedOut, available } }` (amounts as decimal strings, no output list).
+
+An answer counts only if all of this holds: `v` is 1; `chainId` and `bridge` are the app's (the address compared without
+regard to letter case); `kind` is the one asked for; a route answer is about the route asked for; `issuedAt` (unix
+seconds) is at most 120 s in the past and at most 30 s in the future of the local clock; the address recovered from the
+signature equals `signer` and is in the bridge's current `getSigners()`. One answer per signer is counted, the newest
+valid one. Anything else is ignored, never an error.
+
+- **A route is ready** when the number of distinct on-chain signers with a valid answer whose `body.ready` is `true` is
+  at least the bridge's `threshold`. With 2 of 3 and one key kept offline, two answers through one URL are enough.
+- **Stats, reserves**: one row per signer with a valid reserves answer, shown by its address. The vault figure is shown
+  when at least `threshold` signers report it and they all report the same; "Reported by N of M signers" has M = the
+  number of on-chain signers. A URL that cannot be reached or answers with an error keeps its own row with the reason.
+
 Behaviour worth knowing:
 - The deposit address is derived in the browser (`@xmrdex/xmr-utils`, account 0, index = route) from `vaultSpendPub` and
-  `vaultViewPriv` read from the bridge, and shown (with a locally drawn QR code) only when at least `threshold` signer
-  APIs report the route ready. Status shown to the user is cross-checked with `Minted`/`MintQueued` events; the chain wins.
+  `vaultViewPriv` read from the bridge, and shown (with a locally drawn QR code) only when at least `threshold` signers
+  say in a signed answer that the route is ready (see above). Status shown to the user is cross-checked with
+  `Minted`/`MintQueued` events; the chain wins.
 - **XMR in** creates a `DepositSwapper` intent (rate = the quote's worst case after slippage), then shows the deposit
   screen and the outcome (swapped, waiting, or claim the OXMR). **XMR out** is one guided flow: swap to OXMR, then
   `requestWithdrawal` for exactly the OXMR received. The XMR-in rules (`src/lib/intent.ts`, `src/pages/xmrSwap.tsx`):
@@ -229,4 +259,6 @@ the lending market (Morpho from its artifact, rate model 1% / 7% at 80% / 100%, 
 on the dev oracle, router and lens at 50%, owner = timelock, 20,000 DAI supplied by test account 3), TWAP oracle (10 min period, bootstrapped with Anvil time
 travel), OUSD, CDP engine and PSM. OXMR is minted by signing EIP-712 `Mint` messages (`dev/bridge-signing.ts`). The WETH
 pool is left uncreated so the governance flow has something to create. `dev/mock-apis.ts` also offers `/_mock/*` control calls
-(inject deposits, mint, pay a withdrawal, move time, skew a signer's reserves) used by the e2e test.
+(inject deposits, mint, pay a withdrawal, move time, skew a signer's reserves) used by the e2e test. The mock signer APIs
+sign their `/v1/signed/*` answers with the test signers' keys. `DEV_ONE_SIGNER_API=1 npm run dev:chain` configures only
+one signer API (7301), which relays the second signer's answers while the third never answers.

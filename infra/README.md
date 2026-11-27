@@ -11,26 +11,62 @@ From the repo root, always through the scripts (they pass `devnet.env`, the sign
 start the services in order):
 
 ```
-npm run devnet:up                      # one signer (threshold 1): the default
-DEVNET_SIGNERS=3 npm run devnet:up     # three signers, 2-of-3, on the same backend
+npm run devnet:up                      # the default: two machines and a recovery key on paper (2-of-3)
+DEVNET_SIGNERS=1 npm run devnet:up     # one signer (threshold 1)
+DEVNET_SIGNERS=3 npm run devnet:up     # three machines, 2-of-3
 npm run devnet:status                  # one line per service, and whether initialisation has finished
 npm run devnet:logs                    # follow all logs
-npm run devnet:down                    # removes everything, volumes included (both modes)
+npm run devnet:down                    # removes everything, volumes included (all modes)
 ```
 
-On Windows PowerShell set the variable first: `$env:DEVNET_SIGNERS='3'; npm run devnet:up`.
+On Windows PowerShell set the variable first: `$env:DEVNET_SIGNERS='3'; npm run devnet:up`. Use the same
+setting for every command of a running devnet (`status`, `e2e`, `down`).
 
-The signer count of a running devnet cannot be changed: a different signer set is a new vault and a new
-bridge. `devnet:up` refuses when the running devnet has another count; run `devnet:down` first.
+The signer set of a running devnet cannot be changed: a different signer set is a new vault and a new
+bridge. `devnet:up` refuses when the running devnet has another set; run `devnet:down` first.
 
 `scripts/devnet.mjs` sets the signer set for compose from `DEVNET_SIGNERS`:
 
-| | `DEVNET_SIGNERS=1` (default) | `DEVNET_SIGNERS=3` |
-|---|---|---|
-| Services | `vault-signer1`, `signer1` | also `vault-signer2..3`, `signer2..3` (compose profile `signers3`) |
-| Bridge signers / threshold | Anvil account 1 / 1 | Anvil accounts 1, 2, 3 / 2 |
-| `PEERS` | empty | the other two signers |
-| Signer APIs in `config.json` | `http://localhost:7101` | `http://localhost:7101` to `7103` |
+| | unset (default) | `DEVNET_SIGNERS=1` | `DEVNET_SIGNERS=3` |
+|---|---|---|---|
+| Custody | machine A, machine B, recovery key C on paper | one signer | three machines |
+| Services | `vault-signer1..2`, `signer1..2` (profile `machine-b`); for the key ceremony only `vault-ceremony`, `signer-ceremony` (profile `ceremony`) | `vault-signer1`, `signer1` | `vault-signer1..3`, `signer1..3` (profiles `machine-b`, `signers3`, and `docker-compose.devnet.signers3.yml` for signer2's host port) |
+| Bridge signers / threshold | Anvil accounts 1, 2 and the bridge address of the recovery phrase / 2 | Anvil account 1 / 1 | Anvil accounts 1, 2, 3 / 2 |
+| `PEERS` | the other machine | empty | the other two signers |
+| `OFFLINE_SIGNERS` | the recovery key's address | empty | empty |
+| Signer APIs in `config.json` | `http://localhost:7101` (machine A; it hands on B's signed answers) | `http://localhost:7101` | `http://localhost:7101` to `7103` |
+| Host port of signer2 | **none** | n/a | `127.0.0.1:7102` |
+
+### The default topology: two machines and a recovery key on paper
+
+This is the custody layout of `signer/README.md`, "Two machines and an offline recovery key", on one PC:
+
+- `signer1` + `vault-signer1` are machine A: public read API on host port 7101, relayer.
+- `signer2` + `vault-signer2` are machine B: **no published port**. Only signer1 reaches it, inside the
+  compose network, over the signed and sealed peer protocol. The web app, the e2e suite and the devtools
+  bootstrap count B through its signed answers, which A hands on (`GET /v1/signed/...`).
+- The third key is made in step 3 of `devnet:up` exactly as `signer/RUNBOOK.md`, section 1a, says: a
+  temporary vault daemon and signer (`vault-ceremony`, `signer-ceremony`, data on tmpfs) take part in the
+  distributed key generation; `oxmr-vault recovery-export` prints the third share as 24 words;
+  `recovery-verify` proves that the words restore that share; `recover address` gives the bridge address
+  of the phrase; then both containers are removed. Signer1 and signer2 are started again with one peer
+  each and that address as `OFFLINE_SIGNERS`. No container holds the third share afterwards.
+- **DEVNET ONLY:** the phrase, its bridge address and the vault's public package are written to
+  `infra/.secrets/devnet-TEST-ONLY-recovery-phrase.<project>.json` (git-ignored, removed by
+  `devnet:down`), so that a recovery can be tried by hand with `signer/RUNBOOK.md`, section 9. A real
+  phrase exists on paper only. The file is the one deliberate difference from the real procedure.
+- What one PC cannot show: A and B share the compose network, the regtest node and Anvil. In production
+  B has its own nodes and is reachable only through the tunnel (`docs/two-servers.md`).
+
+The automated recovery drill does not run on the devnet (it destroys a vault): it has its own regtest
+stack, `npm run drill:recovery` from the repo root (`signer/test/oxide/recovery.itest.ts`).
+
+### Two devnets on one PC
+
+`DEVNET_PROJECT=<name>` (compose project, default `xmrdex-devnet`), `DEVNET_PORT_BASE=<N>` (every host
+port becomes N + port modulo 1000: with 38000 the web app is on 38080, Anvil 38545, signer1 38101,
+devtools 38200, keeper 38300, monerod 38081) and `DEVNET_IMAGE_TAG=<tag>` (images are built as
+`xmrdex/<service>:<tag>` instead of `:dev`). Set all three for every command, `npm run e2e` included.
 
 ## Services and ports
 
@@ -41,7 +77,7 @@ bridge. `devnet:up` refuses when the running devnet has another count; run `devn
 | `anvil` | EVM chain, chain id 31337, a block every 2 s | `http://anvil:8545` | `127.0.0.1:8545` |
 | `devtools` | faucets, auto-miner (a block every 5 s), liquidity bootstrap, `/warp` (devnet only) | `http://devtools:7200` | `127.0.0.1:7200` |
 | `vault-signer<N>` | vault daemon (`vault/`, monero-oxide threshold signing), holds signer N's key share | `http://vault-signer<N>:7400` | none |
-| `signer<N>` | vault signer, `VAULT_BACKEND=oxide` | `http://signer<N>:7100` | `127.0.0.1:7101` (7102, 7103 with three signers) |
+| `signer<N>` | vault signer, `VAULT_BACKEND=oxide` | `http://signer<N>:7100` | `127.0.0.1:7101` for signer1; signer2 none by default (7102, 7103 with `DEVNET_SIGNERS=3`) |
 | `deployer` | one-shot contract deployment (profile `init`, run by `devnet.mjs`) | n/a | none |
 | `keeper` | limit orders, deposit-swap intents, TWAP updates | n/a | `127.0.0.1:7300` |
 | `web` | the static app with the generated `config.json` | n/a | `127.0.0.1:8080` |

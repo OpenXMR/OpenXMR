@@ -249,12 +249,14 @@ open `mint` for testing.
 - Invariants: the contract's balance of each token ≥ the sum of open escrows; a maker never receives less than the limit price; cancelled/filled/expired orders cannot be filled.
 
 #### DepositSwapper ("send XMR, receive another asset")
+- *(Updated after the review, D26 round: an intent now carries `validUntil` (at most 7 days) and an optional keeper; after expiry only the beneficiary can act, through `executeAsBeneficiary(route, minOut)` or `withdrawUnswapped`; for `headStart` seconds after a permissionless `notice(route)` only the beneficiary or the named keeper may execute. The exact interface is `contracts/periphery/src/interfaces/IDepositSwapper.sol`.)*
 - `createIntent(beneficiary, tokenOut, minOutPerXmr, unwrapEth) returns (uint32 routeIndex)` — registers a bridge route whose recipient is this contract and stores the intent. `minOutPerXmr` = raw `tokenOut` units per 1e12 OXMR units.
 - `execute(routeIndex)` — anyone; pending = `bridge.mintedByRoute(route) − settled[route]`; swaps it through the router to the beneficiary; reverts if the output is below the limit.
 - `withdrawUnswapped(routeIndex)` — beneficiary only; sends the pending OXMR to the beneficiary.
 - Invariant: `settled[route] <= bridge.mintedByRoute(route)`; OXMR held ≥ Σ pending.
 
 ### 4.4 `contracts/gov`
+- *(Updated after the review, SPEC D26: quorum is the larger of the percentage and an absolute floor (`quorumFloor`, changed only by a proposal); the proposal threshold is non-zero; a cancel-only guardian holds the timelock's `CANCELLER_ROLE`; `setPair` accepts only pairs of the factory; `resync(staker, pair)` is callable by anyone; a proposal's description must end with `#proposer=0x<caller>`; vote weights are computed by the deployer from pool value. Details: `contracts/gov/README.md` and `REVIEW.md`.)*
 - `LpVotes`: stake/unstake LP tokens of registered pairs; voting units = `amount × weight[pair] / 1e18`; implements `IVotes`/ERC-6372 with **timestamp clock** by extending OpenZeppelin `Votes`; auto self-delegation on first stake; `setPair(pair, weight)` only by the timelock (weight 0 = not accepted for new stakes; existing stakes can always be withdrawn). Changing a weight re-rates only new stakes; a staker can `resync(pair)` their own units.
 - `PoolGovernor`: OpenZeppelin `Governor` + `GovernorSettings` + `GovernorCountingSimple` + `GovernorVotes` + `GovernorVotesQuorumFraction` + `GovernorTimelockControl`. Voting delay/period, proposal threshold, quorum and timelock delay are constructor parameters (devnet: 1 min / 5 min / 0 / 4% / 1 min *(default)*; mainnet values decided later).
 - `TimelockController` (OpenZeppelin) is the factory's `pairCreator` and the owner of `LpVotes` settings. The governor is its only proposer; anyone can execute.
@@ -275,6 +277,8 @@ open `mint` for testing.
 - Invariants: `OUSD.totalSupply() == Σ position debt + PSM-minted + treasury-minted fees − burned` (exact accounting statement written in the test); no position can borrow below the minimum ratio; liquidation never leaves the liquidator with more collateral than `repaid × (1 + bonus)` at the oracle price; PSM DAI balance ≥ OUSD minted through it.
 
 ### 4.6 `contracts/deploy`
+*(Updated: deployment is split into phases, each its own command: `deploy` (bridge, AMM, launch pairs), `deploy-periphery`, `deploy-stable`, `deploy-governance`, `deploy-lend`. Keys of phases that did not run are `null` in the JSON below. What each phase refuses on a public chain: `contracts/deploy/README.md`.)*
+
 A TypeScript package (viem). It deploys the **compiled artifacts** from the five projects' `out/` folders —
 the exact bytecode their tests ran against, never a recompilation — in order, wires roles, creates the
 launch pairs (test liquidity is **not** seeded here: OXMR only exists against real vault deposits, so
@@ -332,7 +336,7 @@ One process per signer, next to that signer's own `monero-wallet-rpc` (which hol
 - Tests: unit tests with mocked wallet RPC for every check above (including duplicate output keys, time-locked outputs, wrong-network addresses, a peer proposing an extra recipient, a peer replaying a withdrawal); integration tests against real `monerod --regtest` + three wallet RPCs + Anvil.
 
 ### 5.3 `keeper`
-Stateless bot: executes limit orders that are executable, executes deposit-swap intents, calls `TwapOracle.update()` when due, optionally liquidates unsafe CDPs (flag). Uses its own low-value EVM key.
+Stateless bot: executes limit orders that are executable, executes deposit-swap intents, calls `TwapOracle.update()` when due, optionally liquidates unsafe CDPs (flag) and unsafe lending positions (`LEND_LIQUIDATE`, default off); gives the public notice for deposit-swap intents (`INTENTS_NOTICE`). Uses its own low-value EVM key.
 
 ### 5.4 `devtools` (devnet only)
 HTTP API + auto-miner for the local network: `POST /faucet/evm {address}` (test ETH + mock tokens), `POST /faucet/xmr {address, amount}`, `POST /mine {blocks}`, `GET /status`. Mines a regtest block every few seconds so that the demo moves. Holds a regtest wallet with mined coins.
@@ -367,7 +371,7 @@ Wording rule: "earn fees", never "earn profit"; the pools page states that liqui
 - Public-testnet configuration (Monero stagenet + an EVM testnet) is a second compose file and an env template; it needs funded keys, which only the owner can provide.
 
 ### 5.7 `e2e`
-Against the running devnet: (1) deposit XMR → OXMR minted; (2) add liquidity, swap both ways, remove liquidity, fee switch accounting; (3) withdraw OXMR → XMR arrives in a fresh wallet; (4) large deposit is queued, then executed; a signer vetoes one; (5) limit order placed, price moved, executed by the keeper; (6) LP stakes, proposes a new pool, votes, the pool is created; (7) borrow OUSD, price drop, liquidation; PSM both ways; (8) deposit-swap intent XMR → DAI; (9) invalid withdrawal address → refund; (10) pause by one signer stops mints and withdrawals, unpause needs two.
+Against the running devnet: (1) deposit XMR → OXMR minted; (2) add liquidity, swap both ways, remove liquidity, fee switch accounting; (3) withdraw OXMR → XMR arrives in a fresh wallet; (4) large deposit is queued, then executed; a signer vetoes one; (5) limit order placed, price moved, executed by the keeper; (6) LP stakes, proposes a new pool, votes, the pool is created; (7) borrow OUSD, price drop, liquidation; (11) lending market: supply DAI, lock OXMR and borrow at the 50% limit, interest, price drop and liquidation, full repay; PSM both ways; (8) deposit-swap intent XMR → DAI; (9) invalid withdrawal address → refund; (10) pause by one signer stops mints and withdrawals, unpause needs two.
 
 ---
 

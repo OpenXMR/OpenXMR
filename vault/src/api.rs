@@ -125,6 +125,7 @@ impl Vault {
       "threshold": k.threshold,
       "total": k.total,
       "index": k.index,
+      "paper": k.paper,
     }))
   }
 
@@ -144,6 +145,7 @@ impl Vault {
     self.keys = Some(keys);
     self.state = Some(state);
     self.ceremony = None;
+    self.ceremony_paper = false;
     Ok(())
   }
 
@@ -202,8 +204,16 @@ impl Vault {
           return Err(internal("ceremony state"));
         };
         let message = own.clone();
+        // Optional: this participant is a signer without a machine, whose share will be written down as
+        // a recovery phrase. Only such a share is ever shown by `recovery-export`.
+        let paper = match o.get("paper") {
+          None => false,
+          Some(Value::Bool(paper)) => *paper,
+          Some(_) => return Err(bad("paper must be true or false")),
+        };
         // Starting again replaces a ceremony that was not finished: its secrets are dropped.
         self.ceremony = Some(ceremony);
+        self.ceremony_paper = paper;
         Ok(json!({ "message": message }))
       }
       "/v1/keygen/shares" => {
@@ -280,10 +290,18 @@ impl Vault {
             "the signers did not all report this signer's ceremony digest",
           ));
         }
-        self.install_keys(*keys).await?;
+        let mut keys = *keys;
+        keys.paper = self.ceremony_paper;
+        self.install_keys(keys).await?;
         self.keys_json()
       }
       "/v1/keys" => self.keys_json(),
+      // What a restore of a share from paper needs besides the words. Public values only.
+      "/v1/keygen/public" => {
+        let scan_from = self.state()?.scan_start;
+        let package = crate::recovery::public_package(self.keys()?, self.cfg.network, scan_from)?;
+        serde_json::to_value(package).map_err(|_| internal("cannot encode the public package"))
+      }
 
       // --- scanning and books ---------------------------------------------------------------------
       "/v1/subaddresses" => {

@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { decodeFunctionData } from 'viem'
+import type { Address, Hex } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
 import { uniswapV2FactoryAbi } from '../abi/uniswapV2Factory'
-import { parseDeposits, parseReserves, pendingAsDeposit, reservesNotReady, parseRouteStatus, parseWithdrawal, routeReady } from '../api/signer'
+import { SIGNED_ANSWER, answersOf, parseDeposits, parseReserves, parseSignedReserves, parseSignedRoute, pendingAsDeposit, readySigners, reservesNotReady, parseRouteStatus, parseWithdrawal, requiredFor, routeReady, strictestLanes, verifyAnswers } from '../api/signer'
+import type { SignedAnswer } from '../api/signer'
 import { parseToolReply } from '../api/devtools'
 import { ApiShapeError } from '../api/validate'
 import { checkXmrAddress, depositAddress, depositOutcome, formatDuration, qrPath, supplyRoom } from './bridge'
@@ -249,6 +252,23 @@ describe('signer API validation: shapes are never trusted', () => {
     expect(parseReserves({ height: 5, vaultBalance: '10', supply: '9', pendingWithdrawals: '1', outputs: [{ outputKey: key, amount: '10', height: 3, spent: { keyImage: key, txid: key } }] }).outputs).toHaveLength(1)
     expect(parseToolReply({ ok: true, message: 'x' })).toEqual({ ok: true, message: 'x' })
   })
+  it('reads the confirmation lanes: the rule and what each deposit needs', () => {
+    const lanes = { fast: { confirmations: 10 }, slow: { confirmations: 30 }, largeAmount: '50000000000000', windowBlocks: 10 }
+    const d = parseDeposits({ route: 3, lanes, deposits: [
+      { outPubKey: key, txid: key, amount: '60000000000000', confirmations: 12, lane: 'slow', requiredConfirmations: 30, state: 'confirming' },
+      { outPubKey: key, txid: key, amount: '1', confirmations: 1, lane: null, requiredConfirmations: null, state: 'confirming' },
+    ] })
+    expect(d.lanes).toEqual({ fast: 10, slow: 30, largeAmount: 50_000_000_000_000n, windowBlocks: 10 })
+    expect(d.deposits.map((x) => x.requiredConfirmations)).toEqual([30, null])
+    expect(requiredFor(d.deposits[0]!, 10)).toBe(30)
+    expect(requiredFor(d.deposits[1]!, 10)).toBe(10)
+    // A signer that does not state the rule (older version) leaves it unknown; it is never guessed.
+    expect(parseDeposits({ route: 3, deposits: [] }).lanes).toBeNull()
+    expect(strictestLanes([])).toBeNull()
+    expect(strictestLanes([d.lanes!, { fast: 12, slow: 20, largeAmount: 40n, windowBlocks: 8 }])).toEqual({ fast: 12, slow: 30, largeAmount: 40n, windowBlocks: 10 })
+    expect(() => parseDeposits({ route: 3, lanes: { fast: 10 }, deposits: [] })).toThrow(ApiShapeError)
+    expect(() => parseDeposits({ route: 3, deposits: [{ outPubKey: key, txid: key, amount: '5', confirmations: 1, requiredConfirmations: '30', state: 'confirming' }] })).toThrow(ApiShapeError)
+  })
   it.each([
     ['not an object', () => parseDeposits('nope')],
     ['missing route', () => parseDeposits({ deposits: [] })],
@@ -264,13 +284,154 @@ describe('signer API validation: shapes are never trusted', () => {
   ])('rejects %s', (_name, run) => {
     expect(run).toThrow(ApiShapeError)
   })
-  it('route readiness needs the threshold of signers', () => {
-    const yes = { ok: true as const, data: { route: 1, ready: true } }
-    const no = { ok: true as const, data: { route: 1, ready: false } }
-    const bad = { ok: false as const, error: 'down' }
-    expect(routeReady([yes, no, bad], 2)).toBe(false)
-    expect(routeReady([yes, yes, bad], 2)).toBe(true)
-    expect(routeReady([], 1)).toBe(false)
+})
+
+describe('signed answers: readiness and reserves count verified signers, not reachable URLs', () => {
+  // Public test keys of Anvil accounts 0 to 3 (known to everyone, never used for anything of value).
+  type Account = ReturnType<typeof privateKeyToAccount>
+  const [outsider, a, b, c] = (
+    [
+      '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80',
+      '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d',
+      '0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a',
+      '0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6',
+    ] as const
+  ).map((k) => privateKeyToAccount(k)) as [Account, Account, Account, Account]
+  const signers: Address[] = [a.address, b.address, c.address]
+  const bridge: Address = '0x00000000000000000000000000000000000000B1'
+  const now = 1_700_000_000
+  const check = { kind: 'route' as const, route: 3, chainId: 31337, bridge, signers, now }
+  const reservesCheck = { kind: 'reserves' as const, chainId: 31337, bridge, signers, now }
+  const routeBody = { route: 3, registered: true, covered: true, ready: true }
+  const reservesBody = { height: 120, vaultBalance: '5000000000000', unlockedBalance: '5000000000000', supply: '4000000000000', pendingWithdrawals: '1000000000000', queuedMints: '0', inFlight: '0', attestedNotMinted: '0', trusted: true, solvent: true, updatedAt: 1_700_000_000_000, ledger: { verifiedIn: '5000000000000', signedOut: '0', available: '5000000000000' } }
+
+  const payloadOf = (over: Record<string, unknown> = {}): string => JSON.stringify({ v: 1, chainId: 31337, bridge, kind: 'route', issuedAt: now, body: routeBody, ...over })
+  /** A real signature by `who` over `text` (default: the prefix and the payload, as a signer makes it). */
+  const sign = async (who: Account, payload: string, text: string = SIGNED_ANSWER.prefix + payload): Promise<SignedAnswer> => ({ signer: who.address, payload, signature: await who.signMessage({ message: text }) })
+  const answer = (who: Account, over: Record<string, unknown> = {}): Promise<SignedAnswer> => sign(who, payloadOf(over))
+  const verify = (answers: SignedAnswer[]) => verifyAnswers(answers, check)
+
+  it('accepts a correctly signed route answer of an on-chain signer', async () => {
+    const verified = await verify([await answer(a)])
+    expect([...verified.keys()]).toEqual([a.address.toLowerCase()])
+    expect(verified.get(a.address.toLowerCase())).toEqual({ signer: a.address, issuedAt: now, body: routeBody })
+    // The bridge address is compared without regard to letter case; the edges of the time window still count.
+    expect((await verifyAnswers([await answer(a)], { ...check, bridge: bridge.toLowerCase() })).size).toBe(1)
+    expect((await verify([await answer(a, { issuedAt: now - SIGNED_ANSWER.maxAgeSeconds })])).size).toBe(1)
+    expect((await verify([await answer(a, { issuedAt: now + SIGNED_ANSWER.futureToleranceSeconds })])).size).toBe(1)
+  })
+  it('accepts signed reserves and reads the amounts', async () => {
+    const reserves = await sign(b, payloadOf({ kind: 'reserves', body: reservesBody }))
+    const verified = await verifyAnswers([reserves], reservesCheck)
+    expect(verified.get(b.address.toLowerCase())?.body).toMatchObject({ height: 120, vaultBalance: 5_000_000_000_000n, supply: 4_000_000_000_000n, solvent: true, ledger: { signedOut: 0n } })
+    const unknownSolvency = await sign(b, payloadOf({ kind: 'reserves', body: { ...reservesBody, solvent: null } }))
+    expect((await verifyAnswers([unknownSolvency], reservesCheck)).get(b.address.toLowerCase())?.body.solvent).toBeNull()
+    const noLedger = await sign(b, payloadOf({ kind: 'reserves', body: { ...reservesBody, ledger: undefined } }))
+    const balanceAsNumber = await sign(b, payloadOf({ kind: 'reserves', body: { ...reservesBody, vaultBalance: 5 } }))
+    expect((await verifyAnswers([noLedger, balanceAsNumber], reservesCheck)).size).toBe(0)
+  })
+
+  it('rejects a signature over the payload without the prefix, or with another prefix', async () => {
+    const payload = payloadOf()
+    expect((await verify([await sign(a, payload, payload)])).size).toBe(0)
+    expect((await verify([await sign(a, payload, `xmrdex-signed-answer v2\n${payload}`)])).size).toBe(0)
+  })
+  it('rejects a payload changed after signing', async () => {
+    const signed = await answer(a, { body: { ...routeBody, ready: false, covered: false } })
+    expect((await verify([signed])).size).toBe(1)
+    expect((await verify([{ ...signed, payload: payloadOf() }])).size).toBe(0)
+  })
+  it('rejects an answer whose signer field is not the address that signed', async () => {
+    const byA = await answer(a)
+    expect((await verify([{ ...byA, signer: b.address }])).size).toBe(0)
+  })
+  it('rejects a signer that is not in the on-chain set', async () => {
+    expect((await verify([await answer(outsider)])).size).toBe(0)
+    expect((await verifyAnswers([await answer(a)], { ...check, signers: [b.address, c.address] })).size).toBe(0)
+  })
+  it('rejects another chain id', async () => {
+    expect((await verify([await answer(a, { chainId: 1 })])).size).toBe(0)
+    expect((await verify([await answer(a, { chainId: '31337' })])).size).toBe(0)
+  })
+  it('rejects another bridge', async () => {
+    expect((await verify([await answer(a, { bridge: '0x00000000000000000000000000000000000000b2' })])).size).toBe(0)
+  })
+  it('rejects another kind', async () => {
+    expect((await verify([await answer(a, { kind: 'reserves' })])).size).toBe(0)
+    expect((await verifyAnswers([await answer(a)], reservesCheck)).size).toBe(0)
+    expect((await verify([await sign(a, payloadOf({ kind: 'reserves', body: reservesBody }))])).size).toBe(0)
+  })
+  it('rejects an answer about another route', async () => {
+    expect((await verify([await answer(a, { body: { ...routeBody, route: 4 } })])).size).toBe(0)
+  })
+  it('rejects an answer that is too old', async () => {
+    expect((await verify([await answer(a, { issuedAt: now - SIGNED_ANSWER.maxAgeSeconds - 1 })])).size).toBe(0)
+  })
+  it('rejects an answer dated too far in the future', async () => {
+    expect((await verify([await answer(a, { issuedAt: now + SIGNED_ANSWER.futureToleranceSeconds + 1 })])).size).toBe(0)
+  })
+  it('rejects another payload version', async () => {
+    expect((await verify([await answer(a, { v: 2 })])).size).toBe(0)
+  })
+  it('counts a signer once and keeps its newest valid answer', async () => {
+    const older = await answer(a, { issuedAt: now - 20, body: { ...routeBody, ready: false, covered: false } })
+    const newer = await answer(a, { issuedAt: now - 5 })
+    const newestButInvalid = { ...(await answer(a, { issuedAt: now })), payload: payloadOf({ issuedAt: now, body: { ...routeBody, ready: false } }) }
+    for (const order of [[older, newer, newestButInvalid], [newestButInvalid, newer, older]]) {
+      const verified = await verify(order)
+      expect(verified.size).toBe(1)
+      expect(verified.get(a.address.toLowerCase())).toMatchObject({ issuedAt: now - 5, body: { ready: true } })
+    }
+  })
+  it.each([
+    ['payload that is not JSON', (): Promise<SignedAnswer> => sign(a, 'route 3 is ready')],
+    ['payload that is not an object', (): Promise<SignedAnswer> => sign(a, '[1]')],
+    ['missing body', (): Promise<SignedAnswer> => answer(a, { body: undefined })],
+    ['ready that is not true or false', (): Promise<SignedAnswer> => answer(a, { body: { ...routeBody, ready: 'yes' } })],
+    ['issuedAt as text', (): Promise<SignedAnswer> => answer(a, { issuedAt: String(now) })],
+    ['a signature of the right length that is no signature', async (): Promise<SignedAnswer> => ({ ...(await answer(a)), signature: `0x${'00'.repeat(65)}` as Hex })],
+  ])('ignores a correctly signed but malformed answer: %s', async (_name, make) => {
+    const good = await answer(b)
+    const verified = await verify([await make(), good])
+    expect([...verified.keys()]).toEqual([b.address.toLowerCase()]) // ignored, and never fatal for the others
+  })
+
+  it('reads the response shapes strictly and drops entries that are not answers', async () => {
+    const good = await answer(a)
+    const parsed = parseSignedRoute({ route: 3, answers: [good, { ...good, signature: '0x12' }, { ...good, signer: 'nobody' }, { ...good, payload: 5 }, 'x', null] })
+    expect(parsed).toEqual({ route: 3, answers: [good] })
+    expect(parseSignedReserves({ answers: [] })).toEqual({ answers: [] })
+    expect(() => parseSignedRoute({ answers: [good] })).toThrow(ApiShapeError)
+    expect(() => parseSignedRoute({ route: 3, answers: 'none' })).toThrow(ApiShapeError)
+    expect(() => parseSignedReserves({})).toThrow(ApiShapeError)
+    expect(() => parseSignedReserves([good])).toThrow(ApiShapeError)
+  })
+
+  it('a route is ready with 2 of 3 signers while the third never answers', async () => {
+    // One reachable API relays the second signer; another API is down.
+    const api = { ok: true as const, data: { answers: [await answer(a), await answer(b)] } }
+    const down = { ok: false as const, error: 'down' }
+    const verified = await verify(answersOf([api, down]))
+    expect(readySigners(verified)).toBe(2)
+    expect(routeReady(verified, 2)).toBe(true)
+    expect(routeReady(verified, 3)).toBe(false)
+  })
+  it('a route is not ready with 1 of 3, nor when the second signer says not ready', async () => {
+    const one = await verify([await answer(a)])
+    expect(routeReady(one, 2)).toBe(false)
+    const notCovered = await verify([await answer(a), await answer(b, { body: { ...routeBody, covered: false, ready: false } })])
+    expect(notCovered.size).toBe(2)
+    expect(readySigners(notCovered)).toBe(1)
+    expect(routeReady(notCovered, 2)).toBe(false)
+    expect(routeReady(new Map(), 1)).toBe(false)
+    expect(routeReady(one, 0)).toBe(false) // a threshold that was not read never makes a route ready
+  })
+  it('two answers of the same signer through two URLs are one signer', async () => {
+    const first = { ok: true as const, data: { answers: [await answer(a, { issuedAt: now - 3 })] } }
+    const second = { ok: true as const, data: { answers: [await answer(a, { issuedAt: now - 1 })] } }
+    const verified = await verify(answersOf([first, second]))
+    expect(readySigners(verified)).toBe(1)
+    expect(routeReady(verified, 2)).toBe(false)
   })
 })
 

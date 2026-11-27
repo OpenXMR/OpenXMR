@@ -6,17 +6,30 @@
 //   node infra/scripts/devnet.mjs status   one line per service + whether init finished
 //   node infra/scripts/devnet.mjs logs     follow the logs
 //   node infra/scripts/devnet.mjs wait     wait until init has finished (used by "npm run e2e")
+//   node infra/scripts/devnet.mjs e2e      run the end-to-end scenarios against this devnet
 //
-// Signer count: DEVNET_SIGNERS=1 (default) starts ONE signer (threshold 1) on the oxide vault backend;
-// DEVNET_SIGNERS=3 starts three signers as a 2-of-3 vault (compose profile "signers3"). The count of a
-// running devnet cannot be changed: "up" refuses and asks for "npm run devnet:down" first.
+// Signer set. Default (DEVNET_SIGNERS unset): the owner's custody layout, a 2-of-3 vault and bridge with
+// two machines and a recovery key on paper. signer1 is machine A (public API, relayer), signer2 is
+// machine B (no published port), and the third key is made during the key ceremony by a temporary
+// vault daemon and signer whose data lives in memory; its share is written out as a recovery phrase,
+// verified, and the temporary machine is removed. After that no container holds the third key.
+//   DEVNET ONLY: the phrase is kept in infra/.secrets/devnet-TEST-ONLY-recovery-phrase.<project>.json
+//   (git-ignored), so that a recovery can be tried by hand. A real phrase exists on paper only.
+// DEVNET_SIGNERS=1 starts ONE signer (threshold 1); DEVNET_SIGNERS=3 starts three machines as a 2-of-3
+// vault. The signer set of a running devnet cannot be changed: "up" refuses and asks for
+// "npm run devnet:down" first.
+//
+// Two devnets side by side (two checkouts on one PC): DEVNET_PROJECT=<compose project name>,
+// DEVNET_PORT_BASE=<N> (every host port becomes N + port modulo 1000, e.g. 38000 -> web 38080, Anvil
+// 38545, signer1 38101, devtools 38200, keeper 38300, monerod 38081) and DEVNET_IMAGE_TAG=<tag> (the
+// images are built as xmrdex/<service>:<tag>). All three must be set for every command.
 //
 // Without a "signer1" service in the compose file the vault ceremony cannot run. "up" then stops
 // at step 3 with a clear error, unless DEVNET_TEMP_VAULT=1 is set: that deploys with a fixed
 // TEST vault key (from the xmr-utils test vectors) so the rest of the stack can be tried. In that
 // mode deposits cannot work and the liquidity and stablecoin steps are skipped.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,34 +37,86 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const INFRA = join(HERE, '..');
 const COMPOSE_FILE = join(INFRA, 'docker-compose.devnet.yml');
 const ENV_FILE = join(INFRA, 'devnet.env');
-const PROJECT = 'xmrdex-devnet';
+const PROJECT = process.env.DEVNET_PROJECT || 'xmrdex-devnet';
+if (!/^[a-z0-9][a-z0-9_-]*$/.test(PROJECT)) {
+  console.error('error: DEVNET_PROJECT must be a compose project name (lower-case letters, digits, "-", "_")');
+  process.exit(64);
+}
+const PORT_BASE = process.env.DEVNET_PORT_BASE ? Number(process.env.DEVNET_PORT_BASE) : null;
+if (PORT_BASE !== null && (!Number.isInteger(PORT_BASE) || PORT_BASE < 1000 || PORT_BASE > 64000 || PORT_BASE % 1000 !== 0)) {
+  console.error('error: DEVNET_PORT_BASE must be a multiple of 1000 between 1000 and 64000');
+  process.exit(64);
+}
+/** The host port of a service: the usual one, or DEVNET_PORT_BASE + (usual port modulo 1000). */
+const port = (usual) => (PORT_BASE === null ? usual : PORT_BASE + (usual % 1000));
+const PORTS = { MONEROD: port(18081), ANVIL: port(8545), SIGNER1: port(7101), SIGNER2: port(7102), SIGNER3: port(7103), DEVTOOLS: port(7200), KEEPER: port(7300), WEB: port(8080) };
+/** Variables the compose file reads for the host ports, and the URLs the deployer writes into config.json. */
+const PORT_ENV = {
+  ...Object.fromEntries(Object.entries(PORTS).map(([k, v]) => [`DEVNET_PORT_${k}`, String(v)])),
+  ...(PORT_BASE === null ? {} : { PUBLIC_RPC_URL: `http://localhost:${PORTS.ANVIL}`, DEVNET_TOOLS_URL: `http://localhost:${PORTS.DEVTOOLS}` }),
+};
 
 const URLS = {
-  anvil: 'http://localhost:8545',
-  devtools: 'http://localhost:7200',
-  keeper: 'http://localhost:7300',
-  web: 'http://localhost:8080',
+  anvil: `http://localhost:${PORTS.ANVIL}`,
+  devtools: `http://localhost:${PORTS.DEVTOOLS}`,
+  keeper: `http://localhost:${PORTS.KEEPER}`,
+  web: `http://localhost:${PORTS.WEB}`,
 };
 
 // The signer set per DEVNET_SIGNERS. Addresses are the public Anvil test accounts 1..3 (keys in devnet.env).
 const SIGNER_ADDRESSES = ['0x70997970C51812dc3A010C7d01b50e0d17dc79C8', '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC', '0x90F79bf6EB2c4f870365E785982E1f101E93b906'];
-const SIGNER_COUNT = Number(process.env.DEVNET_SIGNERS ?? '1');
-if (SIGNER_COUNT !== 1 && SIGNER_COUNT !== 3) {
-  console.error('error: DEVNET_SIGNERS must be 1 (default) or 3');
+const SIGNERS_SETTING = process.env.DEVNET_SIGNERS ?? '';
+if (!['', '1', '3'].includes(SIGNERS_SETTING)) {
+  console.error('error: DEVNET_SIGNERS must be unset (two machines and a recovery key on paper), 1 or 3');
   process.exit(64);
 }
+/** 'paper': two machines and an offline recovery key (default). 'one': one signer. 'three': three machines. */
+const TOPOLOGY = SIGNERS_SETTING === '1' ? 'one' : SIGNERS_SETTING === '3' ? 'three' : 'paper';
+/** Signer processes that keep running. */
+const SIGNER_COUNT = TOPOLOGY === 'one' ? 1 : TOPOLOGY === 'three' ? 3 : 2;
 const SIGNER_SERVICES = Array.from({ length: SIGNER_COUNT }, (_, i) => `signer${i + 1}`);
 const VAULT_SERVICES = SIGNER_SERVICES.map((s) => `vault-${s}`);
-URLS.signers = SIGNER_SERVICES.map((_, i) => `http://localhost:${7101 + i}`);
+/** Signer APIs with a host port: all of them, except machine B of the default topology. */
+URLS.signers = SIGNER_SERVICES.slice(0, TOPOLOGY === 'paper' ? 1 : SIGNER_COUNT).map((_, i) => `http://localhost:${PORTS[`SIGNER${i + 1}`]}`);
+// The throwaway signer of the default topology's key ceremony (CEREMONY_KEY in devnet.env; Hardhat test account 10).
+const CEREMONY_ADDRESS = '0xBcd4042DE499D14e55001CcbB24a551F3b954096';
+const peer = (i) => `${SIGNER_ADDRESSES[i]}@http://signer${i + 1}:7100`;
+/** DEVNET ONLY: where the recovery phrase of the default topology is kept so that a recovery can be tried by hand. */
+const RECOVERY_FILE = join(INFRA, '.secrets', `devnet-TEST-ONLY-recovery-phrase.${PROJECT}.json`);
 /** Variables the compose file reads for the signer set (they override devnet.env). */
 const SIGNER_ENV = {
+  ...PORT_ENV,
   SIGNERS: SIGNER_ADDRESSES.slice(0, SIGNER_COUNT).join(','),
-  THRESHOLD: SIGNER_COUNT === 1 ? '1' : '2',
+  THRESHOLD: TOPOLOGY === 'one' ? '1' : '2',
+  // Machine B has no public port: the app and the tests reach it through signer1, which hands on its signed answers.
   SIGNER_APIS: URLS.signers.join(','),
-  DEVTOOLS_SIGNER_APIS: SIGNER_SERVICES.map((s) => `http://${s}:7100`).join(','),
-  SIGNER1_PEERS: SIGNER_COUNT === 1 ? '' : `${SIGNER_ADDRESSES[1]}@http://signer2:7100,${SIGNER_ADDRESSES[2]}@http://signer3:7100`,
+  DEVTOOLS_SIGNER_APIS: (TOPOLOGY === 'paper' ? ['signer1'] : SIGNER_SERVICES).map((s) => `http://${s}:7100`).join(','),
+  SIGNER1_PEERS: TOPOLOGY === 'one' ? '' : TOPOLOGY === 'three' ? `${peer(1)},${peer(2)}` : peer(1),
+  SIGNER2_PEERS: TOPOLOGY === 'three' ? `${peer(0)},${peer(2)}` : peer(0),
+  SIGNER2_RELAYER: TOPOLOGY === 'paper' ? 'false' : 'true',
+  OFFLINE_SIGNERS: '',
 };
-const SIGNER_PROFILES = SIGNER_COUNT === 3 ? ['signers3'] : [];
+/** Default topology, run phase: the third signer is `c`, the bridge key of the recovery phrase, without a machine. */
+function useRecoveryKey(c) {
+  SIGNER_ENV.SIGNERS = [SIGNER_ADDRESSES[0], SIGNER_ADDRESSES[1], c].join(',');
+  SIGNER_ENV.OFFLINE_SIGNERS = c;
+}
+function readRecoveryFile() {
+  try {
+    const j = JSON.parse(readFileSync(RECOVERY_FILE, 'utf8'));
+    return typeof j.phrase === 'string' && /^0x[0-9a-fA-F]{40}$/.test(j.bridgeAddress) ? j : null;
+  } catch {
+    return null;
+  }
+}
+if (TOPOLOGY === 'paper') {
+  const kept = readRecoveryFile();
+  if (kept) useRecoveryKey(kept.bridgeAddress);
+}
+const SIGNER_PROFILES = TOPOLOGY === 'three' ? ['machine-b', 'signers3'] : TOPOLOGY === 'paper' ? ['machine-b'] : [];
+const ALL_PROFILES = ['init', 'machine-b', 'signers3', 'ceremony'];
+const COMPOSE_FILES = [COMPOSE_FILE, ...(TOPOLOGY === 'three' ? [join(INFRA, 'docker-compose.devnet.signers3.yml')] : [])];
+const IMAGE_ENV = process.env.DEVNET_IMAGE_TAG ? { DEVNET_IMAGE_TAG: process.env.DEVNET_IMAGE_TAG } : {};
 // Public test vector from packages/xmr-utils (mainnet format). Only for DEVNET_TEMP_VAULT=1.
 const TEMP_VAULT = {
   VAULT_SPEND_PUB: '0x86c48f7b665c8f76dae2df538047958af2a21db70716982ad7faf80054f432eb',
@@ -64,16 +129,17 @@ const fmt = (ms) => `${(ms / 1000).toFixed(0)}s`;
 
 function composeArgs(args, profiles = []) {
   const all = [...new Set([...SIGNER_PROFILES, ...profiles])];
-  return ['compose', '-p', PROJECT, '-f', COMPOSE_FILE, '--env-file', ENV_FILE, ...all.flatMap((p) => ['--profile', p]), ...args];
+  return ['compose', '-p', PROJECT, ...COMPOSE_FILES.flatMap((f) => ['-f', f]), '--env-file', ENV_FILE, ...all.flatMap((p) => ['--profile', p]), ...args];
 }
 
-/** Runs docker compose; resolves { code, out, err }. Output is shown only with show=true. */
-function compose(args, { show = false, profiles = [], env = {} } = {}) {
+/** Runs docker compose; resolves { code, out, err }. Output is shown only with show=true. `input` goes to standard input. */
+function compose(args, { show = false, profiles = [], env = {}, input = null } = {}) {
   return new Promise((resolve) => {
     const child = spawn('docker', composeArgs(args, profiles), {
-      env: { ...process.env, MSYS_NO_PATHCONV: '1', ...SIGNER_ENV, ...env },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, MSYS_NO_PATHCONV: '1', ...SIGNER_ENV, ...IMAGE_ENV, ...env },
+      stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
+    if (input !== null) child.stdin.end(input);
     let out = '';
     let err = '';
     child.stdout.on('data', (d) => {
@@ -147,6 +213,18 @@ async function readDeployments() {
   }
 }
 
+/**
+ * GET /v1/status of a signer. Through its host port when it has one; machine B of the default topology
+ * has none and is asked from inside its own container.
+ */
+async function signerStatus(i) {
+  if (URLS.signers[i]) return (await http('GET', `${URLS.signers[i]}/v1/status`)).json;
+  const r = await compose(['exec', '-T', `signer${i + 1}`, 'node', '-e', "fetch('http://127.0.0.1:7100/v1/status').then(r=>r.text()).then(t=>process.stdout.write(t))"]);
+  if (r.code !== 0) throw new Error(`signer${i + 1} did not answer`);
+  return JSON.parse(r.out);
+}
+const allSignerStatus = () => Promise.all(SIGNER_SERVICES.map((_, i) => signerStatus(i).catch(() => null)));
+
 async function chainHasCode(address) {
   const code = await rpc('eth_getCode', [address, 'latest']);
   return typeof code === 'string' && code !== '0x';
@@ -157,21 +235,21 @@ async function chainHasCode(address) {
 /** The vault keys for the deployer: from signer1 (or the fixed test key in DEVNET_TEMP_VAULT mode). */
 async function vaultEnvArgs() {
   if (TEMP_VAULT_MODE) return ['-e', `VAULT_SPEND_PUB=${TEMP_VAULT.VAULT_SPEND_PUB}`, '-e', `VAULT_VIEW_PRIV=${TEMP_VAULT.VAULT_VIEW_PRIV}`];
-  const v = (await http('GET', `${URLS.signers[0]}/v1/status`)).json?.vault;
+  const v = (await signerStatus(0))?.vault;
   if (!v) throw new Error('signer1 has no vault keys yet');
   return ['-e', 'VAULT_STATUS_URL=http://signer1:7100/v1/status', '-e', `VAULT_SPEND_PUB=${v.spendPub}`];
 }
 
 /** Signer services that have a container in the project (any state). */
 async function existingSignerServices() {
-  const r = await compose(['ps', '-a', '--format', '{{.Service}}'], { profiles: ['signers3'] });
+  const r = await compose(['ps', '-a', '--format', '{{.Service}}'], { profiles: ALL_PROFILES });
   return r.out.split('\n').map((s) => s.trim()).filter((s) => /^signer\d$/.test(s));
 }
 
 async function up() {
   const existing = await existingSignerServices();
   if (existing.length > 0 && existing.length !== SIGNER_COUNT) {
-    console.error(`error: the running devnet has ${existing.length} signer(s), DEVNET_SIGNERS asks for ${SIGNER_COUNT}.`);
+    console.error(`error: the running devnet has ${existing.length} signer(s), this setting of DEVNET_SIGNERS asks for ${SIGNER_COUNT}.`);
     console.error('       Run "npm run devnet:down" first (a different signer set is a new vault and a new bridge).');
     process.exit(1);
   }
@@ -208,21 +286,79 @@ async function up() {
     }
   });
 
-  const ceremony = SIGNER_COUNT === 1 ? 'one signer, threshold 1' : '2-of-3 key ceremony';
+  const sameVaultKeys = () =>
+    waitFor('vault keys on every signer', async () => {
+      const all = (await allSignerStatus()).map((s) => s?.vault);
+      if (!all.every((v) => v?.spendPub && v?.viewPriv)) return false;
+      if (new Set(all.map((v) => `${v.spendPub}/${v.viewPriv}`)).size !== 1) throw Object.assign(new Error('the signers report different vault keys'), { fatal: true });
+      return all[0];
+    }, { timeoutMs: 600_000 });
+
+  const ceremony = { one: 'one signer, threshold 1', three: 'three machines, 2-of-3 key ceremony', paper: 'two machines and a recovery key on paper, 2-of-3 key ceremony' }[TOPOLOGY];
   add(hasSigner ? `vault daemons and signers (${ceremony})` : 'signers (SKIPPED: temp vault key)', async () => {
     if (!hasSigner) return;
     // vault daemons first (healthy), then the signers; compose also enforces this through depends_on
     const v = await compose(['up', '-d', '--build', '--wait', ...VAULT_SERVICES]);
     if (v.code !== 0) throw new Error(tail(v.err));
+    if (TOPOLOGY === 'paper' && !readRecoveryFile()) await paperCeremony();
     const r = await compose(['up', '-d', '--build', '--wait', ...SIGNER_SERVICES]);
     if (r.code !== 0) throw new Error(tail(r.err));
-    await waitFor('vault keys on every signer status endpoint', async () => {
-      const all = await Promise.all(URLS.signers.map((u) => http('GET', `${u}/v1/status`).then((s) => (s.ok ? s.json?.vault : null), () => null)));
-      if (!all.every((v) => v?.spendPub && v?.viewPriv)) return false;
-      if (new Set(all.map((v) => `${v.spendPub}/${v.viewPriv}`)).size !== 1) throw Object.assign(new Error('the signers report different vault keys'), { fatal: true });
-      return true;
-    }, { timeoutMs: 600_000 });
+    await sameVaultKeys();
+    if (TOPOLOGY === 'paper') {
+      const all = await allSignerStatus();
+      if (!all.every((s) => s?.offlineSigners?.length === 1 && s.offlineSigners[0].toLowerCase() === SIGNER_ENV.OFFLINE_SIGNERS.toLowerCase())) {
+        throw new Error('the machines do not run with the recovery key as their offline signer');
+      }
+    }
   });
+
+  /**
+   * The setup ceremony of signer/RUNBOOK.md, section 1a, for the default topology: machines A and B and
+   * a temporary third machine make the 2-of-3 key; the third share is written out as a recovery phrase,
+   * checked by giving the phrase back, and the temporary machine is removed. Its data was in memory only.
+   */
+  async function paperCeremony() {
+    const existing = (await allSignerStatus()).some((s) => s?.vault);
+    if (existing) throw new Error(`the signers already hold a vault key but ${RECOVERY_FILE} is missing: run "npm run devnet:down" first`);
+    const ceremonyEnv = {
+      OFFLINE_SIGNERS: CEREMONY_ADDRESS,
+      SIGNER1_PEERS: `${peer(1)},${CEREMONY_ADDRESS}@http://signer-ceremony:7100`,
+      SIGNER2_PEERS: `${peer(0)},${CEREMONY_ADDRESS}@http://signer-ceremony:7100`,
+      SIGNER_CEREMONY_PEERS: `${peer(0)},${peer(1)}`,
+    };
+    const opts = { profiles: ['ceremony'], env: ceremonyEnv };
+    const tv = await compose(['up', '-d', '--build', '--wait', 'vault-ceremony'], opts);
+    if (tv.code !== 0) throw new Error(tail(tv.err));
+    const up = await compose(['up', '-d', '--build', 'signer1', 'signer2', 'signer-ceremony'], opts);
+    if (up.code !== 0) throw new Error(tail(up.err));
+    await sameVaultKeys();
+
+    // The words. Printed by the temporary vault daemon after it checked them against its own share.
+    const exported = await compose(['exec', '-T', 'vault-ceremony', 'oxmr-vault', 'recovery-export', '--allow-non-terminal'], opts);
+    const phrase = exported.out.trim();
+    if (exported.code !== 0 || phrase.split(' ').length !== 24) throw new Error(`recovery-export failed: ${tail(exported.err)}`);
+    // The proof: the words, given back, restore exactly that share. It also prints the vault's public package.
+    const verified = await compose(['exec', '-T', 'vault-ceremony', 'oxmr-vault', 'recovery-verify'], { ...opts, input: `${phrase}\n` });
+    if (verified.code !== 0) throw new Error(`recovery-verify failed: ${tail(verified.err)}`);
+    const publicPackage = JSON.parse(verified.out);
+    // The bridge address of the phrase: the third signer of the bridge.
+    const address = await compose(['exec', '-T', 'signer1', 'node', 'dist/cli.js', 'recover', 'address'], { ...opts, input: `${phrase}\n` });
+    const bridgeAddress = address.out.trim();
+    if (address.code !== 0 || !/^0x[0-9a-fA-F]{40}$/.test(bridgeAddress)) throw new Error(`recover address failed: ${tail(address.err || address.out)}`);
+
+    mkdirSync(dirname(RECOVERY_FILE), { recursive: true });
+    writeFileSync(RECOVERY_FILE, `${JSON.stringify({
+      WARNING: 'DEVNET ONLY. TEST VALUE. This is the recovery phrase of a throwaway regtest vault, kept so that a recovery can be tried by hand. A real recovery phrase is written on paper and is NEVER stored in a file.',
+      project: PROJECT, phrase, bridgeAddress, publicPackage,
+    }, null, 2)}\n`, { mode: 0o600 });
+
+    // The temporary machine is removed; its share and its store were in memory (tmpfs) only.
+    const rm = await compose(['rm', '-s', '-f', '-v', 'signer-ceremony', 'vault-ceremony'], opts);
+    if (rm.code !== 0) throw new Error(tail(rm.err));
+    // From here on the machines run with one peer each and the recovery key as the signer without a machine.
+    useRecoveryKey(bridgeAddress);
+    console.log(`    recovery key: bridge address ${bridgeAddress}; phrase (DEVNET TEST VALUE) in ${RECOVERY_FILE.slice(join(INFRA, '..').length + 1).split(/[\\/]/).join('/')}`);
+  }
 
   add('deployer phase 1 and periphery (contracts, config.json)', async () => {
     // `compose run` never rebuilds: build here so that the contracts are always the current ones (cached after the first time)
@@ -251,7 +387,7 @@ async function up() {
     if (hasSigner) {
       // The signers wait for deployments/31337.json by themselves; they must reach the run phase.
       await waitFor('all signers in the run phase', async () => {
-        const all = await Promise.all(URLS.signers.map((u) => http('GET', `${u}/v1/status`).then((r) => r.json?.phase, () => null)));
+        const all = (await allSignerStatus()).map((r) => r?.phase ?? null);
         const bad = all.findIndex((p) => p === 'halted');
         if (bad >= 0) throw Object.assign(new Error(`signer${bad + 1} halted`), { fatal: true });
         return all.every((p) => p === 'run');
@@ -325,7 +461,7 @@ async function up() {
     }
   });
 
-  add('web (http://localhost:8080)', async () => {
+  add(`web (${URLS.web})`, async () => {
     // Recreate so that the single-file mount points at the final config.json.
     const r = await compose(['up', '-d', '--build', '--force-recreate', '--wait', 'web']);
     if (r.code !== 0) throw new Error(tail(r.err));
@@ -352,12 +488,14 @@ async function up() {
 function summary(state, ms) {
   const cfg = state.deployments;
   console.log(`\nDevnet is up (${fmt(ms)}).${state.vaultMode === 'temp' ? '\n  WARNING: started with a fixed TEST vault key (DEVNET_TEMP_VAULT=1): deposits cannot work.' : ''}`);
-  console.log('  Web app        http://localhost:8080');
-  console.log('  Anvil RPC      http://localhost:8545  (chain id 31337)');
-  console.log('  Devtools       http://localhost:7200  (faucets, mining, /warp)');
-  console.log('  Keeper status  http://localhost:7300/status');
-  console.log(`  Signer APIs    ${URLS.signers.join('  ')}  (${SIGNER_COUNT === 1 ? 'one signer, threshold 1' : '2-of-3'}, oxide vault)`);
-  console.log('  monerod RPC    http://localhost:18081 (regtest)');
+  console.log(`  Web app        ${URLS.web}`);
+  console.log(`  Anvil RPC      ${URLS.anvil}  (chain id 31337)`);
+  console.log(`  Devtools       ${URLS.devtools}  (faucets, mining, /warp)`);
+  console.log(`  Keeper status  ${URLS.keeper}/status`);
+  const custody = { one: 'one signer, threshold 1', three: 'three machines, 2-of-3', paper: '2-of-3: machine A here, machine B without a public port, key C offline' }[TOPOLOGY];
+  console.log(`  Signer APIs    ${URLS.signers.join('  ')}  (${custody}, oxide vault)`);
+  if (TOPOLOGY === 'paper') console.log(`  Recovery key   bridge address ${SIGNER_ENV.OFFLINE_SIGNERS}; phrase (DEVNET TEST VALUE) in infra/.secrets/`);
+  console.log(`  monerod RPC    http://localhost:${PORTS.MONEROD} (regtest)`);
   if (cfg) console.log(`  Bridge         ${cfg.bridge}`);
   console.log('  Test accounts  the app lists two TEST WALLETs (Anvil accounts 6 and 8); the Devnet panel');
   console.log('                 gives test ETH, tokens and regtest XMR. Keys are public: infra/devnet.env');
@@ -367,12 +505,14 @@ function summary(state, ms) {
 // ---------------------------------------------------------------------------------------------
 
 async function down() {
-  const r = await compose(['down', '-v', '--remove-orphans'], { show: true, profiles: ['init', 'signers3'] });
+  const r = await compose(['down', '-v', '--remove-orphans'], { show: true, profiles: ALL_PROFILES });
+  // The vault is gone with its volumes: so is the test phrase of its recovery key.
+  if (r.code === 0) rmSync(RECOVERY_FILE, { force: true });
   process.exit(r.code);
 }
 
 async function logs() {
-  const child = spawn('docker', composeArgs(['logs', '-f', '--tail=100'], ['signers3']), { stdio: 'inherit', env: { ...process.env, MSYS_NO_PATHCONV: '1', ...SIGNER_ENV } });
+  const child = spawn('docker', composeArgs(['logs', '-f', '--tail=100'], ALL_PROFILES), { stdio: 'inherit', env: { ...process.env, MSYS_NO_PATHCONV: '1', ...SIGNER_ENV, ...IMAGE_ENV } });
   child.on('close', (c) => process.exit(c ?? 0));
 }
 
@@ -392,7 +532,7 @@ async function initState() {
 }
 
 async function status() {
-  const r = await compose(['ps', '-a', '--format', 'json'], { profiles: ['init', 'signers3'] });
+  const r = await compose(['ps', '-a', '--format', 'json'], { profiles: ALL_PROFILES });
   const rows = r.out
     .split('\n')
     .filter(Boolean)
@@ -450,9 +590,19 @@ async function e2ePrepare() {
   run(join(root, 'e2e'), 'npm install --silent --no-audit --no-fund');
 }
 
-const commands = { up, down, status, logs, wait, 'e2e-prepare': e2ePrepare };
+/** Runs the end-to-end scenarios against this devnet (its ports and compose project). */
+async function e2e() {
+  const env = {
+    ...process.env,
+    E2E_RPC_URL: URLS.anvil, E2E_WEB_URL: URLS.web, E2E_DEVTOOLS_URL: URLS.devtools, E2E_KEEPER_URL: URLS.keeper, E2E_COMPOSE_PROJECT: PROJECT,
+  };
+  const r = spawnSync('npm', ['--prefix', join(INFRA, '..', 'e2e'), 'test'], { stdio: 'inherit', shell: true, env });
+  process.exit(r.status ?? 1);
+}
+
+const commands = { up, down, status, logs, wait, e2e, 'e2e-prepare': e2ePrepare };
 if (!commands[cmd]) {
-  console.error('usage: devnet.mjs <up | down | status | logs | wait | e2e-prepare>');
+  console.error('usage: devnet.mjs <up | down | status | logs | wait | e2e | e2e-prepare>');
   process.exit(64);
 }
 commands[cmd]().catch((e) => {

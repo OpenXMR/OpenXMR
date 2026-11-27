@@ -7,8 +7,8 @@ import type { MintEvent } from '../chain/bridge'
 import { rd, useContract, useRead } from '../chain/read'
 import { contractStep, useTxFlow } from '../chain/tx'
 import { useAppConfig } from '../config/context'
-import { pendingAsDeposit, settle, signerApi, routeReady } from '../api/signer'
-import type { ApiDeposit, ApiPending, ApiResult, RouteStatus } from '../api/signer'
+import { answersOf, pendingAsDeposit, readySigners, requiredFor, settle, signerApi, strictestLanes, routeReady, verifyAnswers } from '../api/signer'
+import type { ApiDeposit, ApiPending, ApiResult, Lanes } from '../api/signer'
 import { depositAddress, depositOutcome, formatDuration, qrPath, supplyRoom } from '../lib/bridge'
 import { formatAmount, formatExact, parseUnits } from '../lib/units'
 import { ActionButton, CopyButton, Notice, Rows, TextInput, shortHash } from './common'
@@ -34,15 +34,28 @@ export function DepositRoute({ route }: { route: number }) {
   const keys = useRead(['bridge-keys', bridge], async (w) => ({
     spendPub: await rd<Hex>(w, bridge, xmrBridgeAbi, 'vaultSpendPub'),
     viewPriv: await rd<Hex>(w, bridge, xmrBridgeAbi, 'vaultViewPriv'),
-    threshold: Number(await rd<number>(w, bridge, xmrBridgeAbi, 'threshold')),
   }), { refetchMs: false })
   const limits = useRead(['bridge-limits', bridge], (w) => readLimits(w, bridge))
   const capacity = useRead(['bridge-capacity', bridge], (w) => readCapacity(w, bridge))
-  const threshold = keys.data?.threshold ?? 1
+  // Who may answer and how many are needed is the bridge's word, not the APIs'.
+  const signerSet = useRead(['bridge-signer-set', bridge], async (w) => ({
+    signers: await rd<readonly Address[]>(w, bridge, xmrBridgeAbi, 'getSigners'),
+    threshold: Number(await rd<number>(w, bridge, xmrBridgeAbi, 'threshold')),
+  }))
+  const signers = signerSet.data?.signers
+  const threshold = signerSet.data?.threshold ?? 1
 
-  const readiness = useRead<ApiResult<RouteStatus>[]>(['route-ready', route, apis.join(',')], (_w) => Promise.all(apis.map((api) => settle(signerApi.route(api, route)))), { refetchMs: 2000 })
-  const ready = readiness.data !== undefined && routeReady(readiness.data, threshold)
-  const readyCount = readiness.data?.filter((r) => r.ok && r.data.ready).length ?? 0
+  // Signed answers of every reachable API together: an API may relay signers that have no public address.
+  const readiness = useRead(
+    ['route-ready', route, apis.join(','), bridge, config.chain.id, signers?.join(',')],
+    async (_w) => {
+      const results = await Promise.all(apis.map((api) => settle(signerApi.signedRoute(api, route))))
+      return verifyAnswers(answersOf(results), { kind: 'route', route, chainId: config.chain.id, bridge, signers: signers ?? [], now: Math.floor(Date.now() / 1000) })
+    },
+    { refetchMs: 2000, enabled: signers !== undefined },
+  )
+  const ready = signerSet.data !== undefined && readiness.data !== undefined && routeReady(readiness.data, signerSet.data.threshold)
+  const readyCount = readiness.data === undefined ? 0 : readySigners(readiness.data)
 
   const address = useMemo(() => {
     if (!keys.data) return null
@@ -54,7 +67,7 @@ export function DepositRoute({ route }: { route: number }) {
   }, [keys.data, route, config.monero.network])
   const qr = useMemo(() => (ready && address && !address.startsWith('error') ? qrPath(address) : null), [ready, address])
 
-  const apiDeposits = useRead<ApiResult<{ route: number; deposits: ApiDeposit[]; pending: ApiPending[] }>[]>(['api-deposits', route, apis.join(',')], (_w) => Promise.all(apis.map((api) => settle(signerApi.deposits(api, route)))), { refetchMs: 2500, enabled: ready })
+  const apiDeposits = useRead<ApiResult<{ route: number; lanes: Lanes | null; deposits: ApiDeposit[]; pending: ApiPending[] }>[]>(['api-deposits', route, apis.join(',')], (_w) => Promise.all(apis.map((api) => settle(signerApi.deposits(api, route)))), { refetchMs: 2500, enabled: ready })
   const chainEvents = useRead<MintEvent[]>(['mint-events', bridge, route], (w) => readMintEvents(w, bridge, route), { refetchMs: 3000 })
   const minted = useRead(['minted-by-route', bridge, route], (w) => rd<bigint>(w, bridge, xmrBridgeAbi, 'mintedByRoute', [route]))
 
@@ -64,7 +77,10 @@ export function DepositRoute({ route }: { route: number }) {
       if (!result.ok) continue
       for (const d of [...result.data.deposits, ...result.data.pending.map(pendingAsDeposit)]) {
         const existing = byKey.get(d.outPubKey)
-        if (!existing || STATE_RANK[d.state] > STATE_RANK[existing.state] || (d.state === existing.state && d.confirmations > existing.confirmations)) byKey.set(d.outPubKey, d)
+        // The lane shown is the slowest any signer names for the deposit.
+        const needs = existing?.requiredConfirmations == null ? d.requiredConfirmations : d.requiredConfirmations == null ? existing.requiredConfirmations : Math.max(existing.requiredConfirmations, d.requiredConfirmations)
+        const best = !existing || STATE_RANK[d.state] > STATE_RANK[existing.state] || (d.state === existing.state && d.confirmations > existing.confirmations) ? d : existing
+        byKey.set(d.outPubKey, { ...best, requiredConfirmations: needs })
       }
     }
     return [...byKey.values()]
@@ -79,7 +95,8 @@ export function DepositRoute({ route }: { route: number }) {
     setRescanMsg(accepted > 0 ? `${accepted} of ${apis.length} signers accepted the rescan. Check back in a minute.` : `No signer accepted the rescan: ${results.map((r) => (r.ok ? 'refused' : r.error)).join('; ')}`)
   }
 
-  const required = config.monero.confirmations
+  const lanes = useMemo(() => strictestLanes((apiDeposits.data ?? []).flatMap((r) => (r.ok && r.data.lanes ? [r.data.lanes] : []))), [apiDeposits.data])
+  const fast = lanes?.fast ?? config.monero.confirmations
   const chainOnly = (chainEvents.data ?? []).filter((e) => !merged.some((d) => d.outPubKey === e.outPubKey.slice(2).toLowerCase()))
   return (
     <div className="stack" data-testid="deposit-route">
@@ -118,7 +135,13 @@ export function DepositRoute({ route }: { route: number }) {
         <Rows
           rows={[
             ['Minimum deposit', limits.data ? `${formatExact(limits.data.minDeposit, 12)} XMR` : '—', 'min-deposit'],
-            ['Confirmations needed', `${required} Monero blocks, about ${required * 2} min`],
+            [
+              'Confirmations needed',
+              lanes && lanes.slow > lanes.fast
+                ? `${lanes.fast} Monero blocks (about ${lanes.fast * 2} min). ${lanes.slow} blocks (about ${lanes.slow * 2} min) while the vault receives ${formatExact(lanes.largeAmount, 12)} XMR or more within ${lanes.windowBlocks} blocks, counting all deposits together`
+                : `${fast} Monero blocks, about ${fast * 2} min`,
+              'confirmations-needed',
+            ],
             ['Supply room left', limits.data && capacity.data ? `${formatAmount(supplyRoom(limits.data, capacity.data), 12)} XMR` : '—', 'supply-room'],
             ['Instant mint budget now', capacity.data && limits.data ? `${formatAmount(capacity.data.instantAvailable < limits.data.instantMintMax ? capacity.data.instantAvailable : limits.data.instantMintMax, 12)} XMR per deposit` : '—'],
             ['Received on this route so far', minted.data === undefined ? '—' : `${formatExact(minted.data, 12)} OXMR`, 'route-minted'],
@@ -146,6 +169,8 @@ export function DepositRoute({ route }: { route: number }) {
         <ul className="plain-list deposit-list" data-testid="deposit-list">
           {merged.map((d) => {
             const onChain = chainEvents.data?.find((e) => e.outPubKey.slice(2).toLowerCase() === d.outPubKey)
+            const required = requiredFor(d, fast)
+            const slow = required > fast
             const done = onChain?.kind === 'minted' || d.state === 'minted' || d.state === 'attested' ? required : d.state === 'confirming' ? Math.min(d.confirmations, required) : 0
             return (
               <li key={d.outPubKey} className="deposit-item" data-testid="deposit-item">
@@ -160,7 +185,7 @@ export function DepositRoute({ route }: { route: number }) {
                     </span>
                   </span>
                   <span data-testid="deposit-status" className="small">
-                    <DepositStatus d={d} required={required} onChain={onChain} />
+                    <DepositStatus d={d} required={required} slow={slow} onChain={onChain} />
                   </span>
                 </div>
                 <Segments done={done} total={required} tone={d.state === 'rejected' ? 'bad' : onChain?.kind === 'minted' ? 'ok' : 'on'} label={`${done} of ${required} confirmations`} wide />
@@ -217,14 +242,20 @@ export function DepositRoute({ route }: { route: number }) {
   )
 }
 
-function DepositStatus({ d, required, onChain }: { d: ApiDeposit; required: number; onChain: MintEvent | undefined }) {
+function DepositStatus({ d, required, slow, onChain }: { d: ApiDeposit; required: number; slow: boolean; onChain: MintEvent | undefined }) {
+  const lane = slow ? ', large-deposit lane' : ''
   if (onChain?.kind === 'minted') return <span className="ok">Minted (confirmed on chain)</span>
   if (onChain?.kind === 'queued') return <span className="warn">Queued in the delay queue</span>
   switch (d.state) {
     case 'seen':
-      return <span>Seen, waiting for confirmations (0/{required})</span>
+      return <span>Seen, waiting for confirmations (0/{required}{lane})</span>
     case 'confirming':
-      return <span>Confirming {Math.min(d.confirmations, required)}/{required}</span>
+      return (
+        <span data-lane={slow ? 'slow' : 'fast'}>
+          Confirming {Math.min(d.confirmations, required)}/{required}
+          {lane}
+        </span>
+      )
     case 'attested':
       return <span>Attested by signers, minting…</span>
     case 'minted':

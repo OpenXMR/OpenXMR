@@ -30,7 +30,7 @@ Signers watch the Monero vault and the bridge contract. Each signer checks every
 itself, on its own nodes, before it signs: OXMR is only created for XMR that really arrived and has enough
 confirmations, and XMR only leaves the vault for OXMR that was really burned, once. The vault key is split between
 the signers with threshold signing (`monero-oxide`), so no single machine holds it when there is more than one
-signer. The local test network runs one signer by default.
+signer. The local test network runs the planned layout by default: two machines and a third key on paper (2-of-3).
 
 Whoever controls enough signers controls the XMR in the vault. The pools, orders, voting and borrowing are
 contracts without an admin key that can take funds; a bug in them can still lose money. The stablecoin and the
@@ -52,14 +52,29 @@ npm run devnet:down     # remove everything, including volumes
 ```
 
 The devnet runs the vault on the **oxide backend** (the vault daemon of `vault/`, threshold signing with
-monero-oxide) with **one signer** (threshold 1) by default, as the product does for now. Three signers as a
-2-of-3 vault on the same backend:
+monero-oxide). By default it is the owner's custody layout: a **2-of-3 vault and bridge with two machines and a
+recovery key on paper**. `signer1` is machine A (public API, relayer), `signer2` is machine B (no published port;
+its answers reach the app signed, through A), and the third key is made during the key ceremony by a temporary
+third daemon, written out as a 24-word recovery phrase, verified, and wiped. The other layouts:
 
 ```
-DEVNET_SIGNERS=3 npm run devnet:up      # PowerShell: $env:DEVNET_SIGNERS='3'; npm run devnet:up
+DEVNET_SIGNERS=1 npm run devnet:up      # one signer, threshold 1
+DEVNET_SIGNERS=3 npm run devnet:up      # three machines, 2-of-3     (PowerShell: $env:DEVNET_SIGNERS='3'; npm run devnet:up)
 ```
 
-The signer count of a running devnet cannot be changed: run `devnet:down` first (`devnet:up` refuses otherwise).
+The signer set of a running devnet cannot be changed: run `devnet:down` first (`devnet:up` refuses otherwise). Use
+the same `DEVNET_SIGNERS` for every command of a running devnet. DEVNET ONLY: the recovery phrase of the default
+layout is kept in `infra/.secrets/devnet-TEST-ONLY-recovery-phrase.<project>.json` (git-ignored) so that a recovery
+can be tried by hand; a real phrase is on paper only. `DEVNET_PROJECT`, `DEVNET_PORT_BASE` and `DEVNET_IMAGE_TAG`
+run a second devnet next to the first (`infra/README.md`).
+
+```
+npm run drill:recovery                  # the recovery drill on its own regtest stack (needs Docker)
+```
+
+The drill (`signer/test/oxide/recovery.itest.ts`) sets up the same layout, destroys machine A, restores the recovery
+key from its phrase, sweeps the vault into a new one with machine B, moves the bridge to the new keys and signer set
+and pays a withdrawal from the new vault; then the same with machine B destroyed.
 
 `devnet:up` goes through nine steps: chain layer (Monero regtest node, the dev faucet wallet RPC, Anvil), devtools,
 vault daemons and signers (the key ceremony: one local step with one signer, a distributed key generation with
@@ -73,7 +88,8 @@ the name of the failing step if something goes wrong. It can be run again; finis
 volumes and the signer-count settings: `infra/README.md`. The deployment phases and what each refuses:
 `contracts/deploy/README.md`.
 
-Measured on one Windows machine with the Docker layers cached, one signer: `devnet:down` 8 s, `devnet:up` 454 s
+Measured on one Windows machine with the Docker layers cached, the default layout (two machines, 2-of-3): `devnet:up`
+516 s (key ceremony step 66 s). With one signer, before the default changed: `devnet:down` 8 s, `devnet:up` 454 s
 (chain layer 9 s, devtools 29 s, vault daemon and signer 14 s, phase 1 and periphery including the cached image build
 78 s, signer picks up the bridge and keeper 9 s, liquidity bootstrap 75 s, stablecoin phase 64 s, OUSD/DAI liquidity
 with the governance phase and the lending market 167 s, web 10 s). Three signers were not measured again after the
@@ -89,7 +105,7 @@ What you get (all bound to 127.0.0.1):
 |---|---|
 | http://localhost:8080 | the web app |
 | http://localhost:8545 | Anvil JSON-RPC, chain id 31337, a block every 2 s |
-| http://localhost:7101 | the signer API (7101 to 7103 with three signers) |
+| http://localhost:7101 | the signer API of machine A (7101 to 7103 with `DEVNET_SIGNERS=3`; machine B has no port by default) |
 | http://localhost:7200 | devtools: faucets, miner, `/warp` (devnet only) |
 | http://localhost:7300/status | keeper status |
 | http://localhost:18081 | `monerod` RPC (regtest) |
@@ -130,10 +146,13 @@ keeper; a second intent shows the head start and the expiry), refund of an inval
 with more than supplied), and (last) a forged mint vetoed by the
 signers with pause, then unpause by proposal, delay and execution, a queued mint that must wait after the unpause,
 a single-signer pause, and a proposal that needs threshold signatures. The scenarios read the signer set and the
-threshold from the bridge, so they run unchanged in both modes. With one signer, the "stolen keys" that sign the
+threshold from the bridge, so they run unchanged in all three modes; route readiness and reserves are counted as
+signed answers of distinct signers, so machine B counts although it has no port, and the recovery key never
+answers. Scenario 1 checks that its deposit took the fast confirmation lane and scenario 4 that its large deposit
+took the slow one (10 and 12 confirmations on the devnet; 10 and 30 elsewhere). With one signer, the "stolen keys" that sign the
 forged mint are that signer's own key used outside the signer process; the running signer must still cancel the
 mint and pause. An unpause proposal with fewer than threshold signatures (none with one signer, one with 2-of-3),
-or with one signature from a key outside the set, must be refused. Measured on a fresh devnet with one signer: all eleven pass, twice in a row, in about 750 to 760 s per run (three
+or with one signature from a key outside the set, must be refused. Measured on a fresh devnet: all eleven pass in 764 s on the default layout (one run), and twice in a row in about 750 to 760 s with one signer (three
 signers: not measured again). The scenarios move the EVM clock forward (devtools `/warp`) and leave the
 bridge unpaused. They can be run again on the same devnet: each scenario computes the trades it needs from the
 current pool and oracle state (and deposits more XMR if a price drop needs more OXMR than its account holds), but

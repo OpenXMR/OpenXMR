@@ -133,7 +133,7 @@ export interface VerifyInput {
 }
 
 export type VerifyResult =
-  | { ok: true; setId: string; inputs: SetInput[]; fee: bigint; extra: string; shares: bigint[] }
+  | { ok: true; setId: string; inputs: SetInput[]; fee: bigint; extra: string; shares: bigint[]; /** What leaves the vault: inputs minus change minus self-payments (the payouts and the fee). */ leftVault: bigint }
   /** `severe`: the transaction does something the plan does not say. Not explainable by lag or timing. */
   | { ok: false; code: string; reason: string; severe: boolean };
 
@@ -224,7 +224,7 @@ export function verifyTransfer(i: VerifyInput): VerifyResult {
       recipients: [...actual].map(([k, a]) => [k, a.toString()]).sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)),
     }),
   );
-  return { ok: true, setId, inputs, fee: d.fee, extra: d.extra, shares };
+  return { ok: true, setId, inputs, fee: d.fee, extra: d.extra, shares, leftVault: d.amountIn - d.changeAmount - sum(selfs) };
 }
 
 /** Hash over the ordered output list: all signers of a round must see the same outputs in the same order. */

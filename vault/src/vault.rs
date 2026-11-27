@@ -67,6 +67,8 @@ pub struct Vault {
   pub store: Store,
   pub keys: Option<Keys>,
   pub ceremony: Option<Ceremony>,
+  /// The running ceremony makes the share of a signer without a machine (`paper` of `/v1/keygen/start`).
+  pub ceremony_paper: bool,
   pub state: Option<State>,
   pub sessions: Sessions,
   rpc: Option<Rpc>,
@@ -120,6 +122,7 @@ impl Vault {
       store,
       keys,
       ceremony: None,
+      ceremony_paper: false,
       state,
       sessions: Sessions::default(),
       rpc: None,

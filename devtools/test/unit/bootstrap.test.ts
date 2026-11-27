@@ -83,7 +83,7 @@ function world(
     },
     vaultKeys: async () => ({ spendPub: VAULT_SPEND_PUB, viewPriv: VAULT_VIEW_PRIV, threshold: 2 }),
     deriveDepositAddress: (s, v, i) => deriveSubaddress({ spendPub: s, viewPriv: v, major: 0, minor: i, network: 'mainnet' }),
-    signerReady: async (api) => (opts.ready ?? { s1: true, s2: true, s3: false })[api] ?? false,
+    readySigners: async (api) => (((opts.ready ?? { s1: true, s2: true, s3: false })[api] ?? false) ? [`signer-of-${api}`] : []),
     sendXmr: async (address, pico) => {
       calls.push(`send ${address} ${pico}`);
       sent = pico;

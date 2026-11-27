@@ -55,12 +55,14 @@ for (const [path, re, name] of pages) {
 const cfg = await loadConfig();
 const set = await signerSet(cfg);
 
-// Stats: one reserve row per signer API, each equal to the OXMR supply
+// Stats: one reserve row per signer machine that reports, each equal to the OXMR supply. A machine without a public
+// port reports through another one (signed), and a recovery key on paper has no machine and no row: so at least
+// the threshold must report, and never more than the signer set.
 {
   const { text } = await bodyText('/stats');
   const supply = /OXMR total supply \(chain\) ([\d\s.,]+) OXMR/.exec(text)?.[1]?.trim();
-  const rows = [...text.matchAll(/http:\/\/localhost:710\d ([\d\s.,]+) XMR/g)].map((m) => m[1].trim());
-  report(Boolean(supply) && rows.length === cfg.signerApis.length && rows.length === set.signers.length && rows.every((r) => r === supply), 'Stats reserves = supply', '/stats', `supply ${supply}, signers ${rows.join(' | ')}`);
+  const rows = [...text.matchAll(/0x[0-9a-fA-F]{4}…[0-9a-fA-F]{4} ([\d\s.,]+) XMR/g)].map((m) => m[1].trim());
+  report(Boolean(supply) && rows.length >= cfg.signerApis.length && rows.length >= Number(set.threshold) && rows.length <= set.signers.length && rows.every((r) => r === supply), 'Stats reserves = supply', '/stats', `supply ${supply}, signers ${rows.join(' | ')}`);
 }
 
 // Pending bridge change: propose a looser supply cap with threshold signatures, see it, cancel it, see it gone.

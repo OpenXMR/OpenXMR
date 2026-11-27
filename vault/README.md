@@ -24,10 +24,13 @@ the new vault address. The software is the same.
 | The signer's unit suite with the mocked vault in this backend's shape | done; 8 tests are wallet-RPC only and skipped | `npm run test:rounds` (plus `test/unit/rounds.test.ts` and `test/unit/oxide.test.ts` in `npm test`) |
 | Scenarios of the wallet-RPC flow test not repeated here | **not done** | queued mints, reorg guard on a deposit, change splitting under load, refunds, vetoes, admin flow, the auditor's pause (`signer/README.md`, "Tests") |
 
-Rust unit tests: `sh scripts/cargo.sh test` in `vault/` (24 tests: configuration, storage, key file, PedPoP
+Rust unit tests: `sh scripts/cargo.sh test` in `vault/` (40 tests: configuration, storage, key file, PedPoP
 ceremony and its refusals, key-image shares and forged shares, repeated one-time keys, lock windows,
-amounts, fee shares, proposal encoding). Everything that needs a chain (scanning, building, signing) is
-tested through the regtest suites above, not in Rust.
+amounts, fee shares, proposal encoding, and the recovery phrase: the BIP-39 vectors, export, verify and
+restore of every share of a 2-of-3 and a 3-of-5 key, and every refusal). Everything that needs a chain
+(scanning, building, signing) is tested through the regtest suites above, not in Rust. The recovery
+drill (`test/oxide/recovery.itest.ts`, 26 tests, same command) runs the phrase commands inside the
+daemon's container and sweeps a vault with a restored share.
 
 ## How it works, in short
 
@@ -73,8 +76,8 @@ Everything is under `VAULT_DATA_DIR` and nowhere else.
 
 | File | Content | Secret |
 |---|---|---|
-| `keys.json` | the key share (`threshold_keys`), public spend key, view key, threshold, signer count, own index | **yes** |
-| `state.json` | scan position and recent block hashes, the vault's outputs, verified key-image shares, proposals a share was given for (with their inputs), transactions this daemon completed | no |
+| `keys.json` | the key share (`threshold_keys`), public spend key, view key, threshold, signer count, own index, and `paper: true` for the share of a signer without a machine | **yes** |
+| `state.json` | scan position, the block the scan started at, recent block hashes, the vault's outputs, verified key-image shares, proposals a share was given for (with their inputs), transactions this daemon completed | no |
 
 Files are replaced atomically (temporary file, fsync, rename). `keys.json` is written once and never
 overwritten.
@@ -87,6 +90,46 @@ key. Disk encryption of the host, or a hardware key store, are not part of this 
 The share is never logged and never returned by the API (the integration test greps the logs and the
 API answers for it). The API token is not logged either. The **view** key is returned by `/v1/keys`:
 it is public in this system.
+
+### Recovery key on paper
+
+One signer of a t-of-n vault can exist only as words on paper (`signer/README.md`, "Two machines and an
+offline recovery key"). Code: `src/recovery.rs`. Three offline commands of the same binary; they need
+`VAULT_DATA_DIR` (and `VAULT_NETWORK`), no node, no API token, and open no port:
+
+| Command | What it does |
+|---|---|
+| `oxmr-vault recovery-export` | Prints the share of this daemon as 24 words, once per call, on a terminal only (`--allow-non-terminal` for a pipe). Only for a share that the ceremony marked as a recovery key (`"paper": true` in `keys.json`; the signer process says so when it is itself listed in `OFFLINE_SIGNERS`): the share of a machine is refused (`not-a-recovery-key`). Before the words are shown they are decoded again and compared with the stored share and with this participant's verification share |
+| `oxmr-vault recovery-verify` | Reads 24 words from standard input and succeeds only if they are exactly the share in this daemon. Prints the vault's public package (JSON) |
+| `oxmr-vault recovery-restore --package <file> [--index <n>]` | Reads 24 words from standard input and writes `keys.json` and `state.json` into an EMPTY data directory. Refuses a directory that holds a key or a state, a package that is not consistent in itself, and words that are not the share of that participant of that package. The daemon is started (or restarted) afterwards |
+
+**What the paper holds.** One BIP-39 English mnemonic of 24 words. Its 256 bits of entropy ARE the 32-byte
+canonical little-endian encoding of the participant's secret share, a scalar of the ed25519 group
+(`ThresholdKeys::original_secret_share`). BIP-39 is used as an encoding with a checksum only (crate
+`bip39` 2.2.2, entropy to words and back); its PBKDF2 seed derivation plays no part in the vault share.
+The last word carries the 8 checksum bits: a wrong or misplaced word is noticed, not corrected. There is
+no passphrase and no encryption: whoever reads the paper has the share.
+
+**What a restore needs besides the paper: the public package.** Threshold, signer count, the
+participant's number, the group key (the vault's public spend key), the verification share of every
+participant, the network and the block the vault's scan started at. None of it is secret; every daemon
+of the vault gives it (`POST /v1/keygen/public`, or `recovery-verify`). It is not authenticated: a restore
+checks that all verification shares lie on one polynomial of degree threshold-1 whose value at 0 is the
+group key, that the threshold is not overstated, and that `share * G` is the verification share of the
+named participant. The operator compares the restored address with the vault's known address (it is in
+the bridge contract). A restored key file is byte for byte the one the ceremony wrote.
+
+**Never on disk, never in a log, never over the peer protocol.** The words exist in the process memory
+of `recovery-export` (wiped on drop) and on the terminal. Errors name word positions, never words. The
+commands log nothing; the daemon's API has no call that returns a share or a phrase. Tested: the unit
+tests search every message and output for the phrase and the share; the recovery drill searches all
+signer logs, vault daemon logs and API answers of the run for every phrase, every share and every run
+of four consecutive words.
+
+**Limits.** The temporary machine of the ceremony keeps the share in `keys.json` until it is wiped: use
+a tmpfs. Terminal scrollback, screen recording and a camera are outside this software. A package from an
+attacker with a consistent polynomial of his own is refused only because the phrase does not fit it;
+a restore with the right phrase and the right package cannot be told apart from the original.
 
 ### Nonce safety
 
@@ -166,8 +209,9 @@ JSON over HTTP, `POST` with a JSON object, `Authorization: Bearer <token>` on ev
 |---|---|
 | `/v1/status` | `empty`, `ceremony` or `ready`; threshold, signer count, own index, address |
 | `/v1/keygen/single` | one signer: generate the 1-of-1 key |
-| `/v1/keygen/start`, `/shares`, `/finish`, `/confirm` | PedPoP rounds and the confirmation that writes the key |
-| `/v1/keys` | address, public spend key, view key |
+| `/v1/keygen/start`, `/shares`, `/finish`, `/confirm` | PedPoP rounds and the confirmation that writes the key. `start` takes an optional `"paper": true`: the share is that of a signer without a machine |
+| `/v1/keys` | address, public spend key, view key, threshold, signer count, own number, `paper` |
+| `/v1/keygen/public` | the vault's public package for a restore from a recovery phrase (public values only) |
 | `/v1/subaddresses` | scan for subaddresses `1..upTo` |
 | `/v1/height`, `/v1/outputs`, `/v1/outgoing`, `/v1/rescan` | chain position, outputs with balance, spending transactions, rescan of a block range |
 | `/v1/keyimages/export`, `/import` | key-image shares with proofs |
@@ -221,20 +265,29 @@ against `schnorr-signatures` 0.5.3 / `multiexp` 0.5, which 0.11.1 requires. `Car
 `batch` feature, which `dkg-pedpop` uses without enabling). What changed between 0.11.0 and 0.11.1 was
 not reviewed.
 
-Licences: this crate is GPL-3.0-or-later. All 126 third-party crates in the build are MIT, Apache-2.0,
-BSD, ISC, Zlib, Unicode-3.0 or Unlicense (alone or as a choice), all compatible with it; the list is
-in `THIRD-PARTY-LICENSES.txt`.
+Licences: this crate is GPL-3.0-or-later. All 129 third-party crates in the build are MIT, Apache-2.0,
+BSD, ISC, Zlib, Unicode-3.0, Unlicense or CC0-1.0 (alone or as a choice), all compatible with it; the
+list is in `THIRD-PARTY-LICENSES.txt`.
 
 ## Known weaknesses and limits
 
 - **No review, no audit** of this crate or of `signer/src/vault/oxide.ts` and the changed signing flow.
 - **Key share unencrypted at rest** (see above).
-- **Own cryptographic glue.** Three things here are not library calls and deserve a cryptographer's
+- **Own cryptographic glue.** These things are not library calls and deserve a cryptographer's
   eyes first: the key-image share exchange (`keyimage.rs`: transcript choice for `dleq`, interpolation of
-  shares, torsion check), the view-key derivation (`keys.rs`), and the proposal rebuild (`tx.rs`), which
+  shares, torsion check), the view-key derivation (`keys.rs`), the proposal rebuild (`tx.rs`), which
   feeds this daemon's own copy of an output together with the proposer's ring into `monero-wallet` by
   serialising both (the library has no constructor for it; the result is compared with the daemon's
-  own output on every use).
+  own output on every use), and in `recovery.rs`: the share scalar used directly as BIP-39 entropy
+  (`export_phrase`, `share_from_entropy`: canonical, non-zero scalars only), Lagrange interpolation over
+  points to check a public package (`interpolate`, `check_package`), and the rebuild of `ThresholdKeys`
+  from share and verification shares with `ThresholdKeys::new(.., Interpolation::Lagrange, ..)`
+  (`restore_keys`).
+- **`bip39` is a new dependency without an audit known to the authors** (crate `bip39` 2.2.2 with
+  `bitcoin_hashes` 0.13.1 for the checksum's SHA-256). Checked here against the four official 24-word
+  vectors only.
+- **The `paper` mark is not a protection.** It keeps the tool from writing down a machine's share; whoever
+  can read `keys.json` has the share anyway.
 - **The transaction seed is chosen by the proposer** and known to all signers. It fixes the transaction
   key and the pseudo-output masks. With a public view key this reveals nothing new, but a proposer can
   choose it freely; the consequences of a maliciously chosen seed were not analysed beyond "two

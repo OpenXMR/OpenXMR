@@ -199,11 +199,11 @@ key.
 |---|---|
 | 1-of-1 (one signer), end to end on a regtest chain with the real bridge | **[Built, tested, not reviewed]** (`signer/test/oxide/single.itest.ts`, 16 tests; `flow.itest.ts`) |
 | 2-of-3 with all three online, and 3-of-5, on regtest | **[Built, tested, not reviewed]** (`signer/test/oxide/threshold.itest.ts`, 13 tests: key generation and its refusals, key-image share exchange with forged shares, payout by two with the third offline, restarts between signing rounds) |
-| Devnet default | One signer (1-of-1); `DEVNET_SIGNERS=3` runs 2-of-3. Eleven end-to-end scenarios pass with one signer; the 2-of-3 mode was last run with ten. |
+| Devnet default | The custody layout of 4.2: two machines, 2-of-3, the third key on paper (`DEVNET_SIGNERS=1` runs one signer, `DEVNET_SIGNERS=3` three machines). Eleven end-to-end scenarios pass on the default layout; the one-signer mode passed them before the custody merge and was not run again after it. |
 
 ### 4.2 The planned topology: two machines online, one key offline
 
-**[Decided, not built]** for the parts marked below. The operator decided (SPEC D11):
+**[Built, tested, not reviewed]** on local test chains; never deployed on real servers. The operator decided (SPEC D11):
 
 - **Threshold 2 of 3.**
 - **Machine A** faces the network: it runs a signer, a vault daemon, its own Monero node, the relayer that
@@ -220,11 +220,12 @@ What exists and what does not:
 |---|---|
 | A and B each verify every deposit and every withdrawal on their own nodes before signing | **[Built, tested, reviewed]**: each signer re-derives what it signs from its own Monero node and its own reading of the bridge; a co-signer rebuilds every payout from its own records and refuses any extra recipient, wrong amount, fee above its limit, change leaving the vault, or input that is not its own unspent vault output. |
 | Peer traffic between signers signed and end-to-end encrypted | **[Built, tested, reviewed]**: every request is signed (EIP-191 by the sender's signer key, 60-second window, nonce used once) and the body is sealed for the receiver (ECDH on secp256k1, HKDF-SHA256, XChaCha20-Poly1305). |
-| A runs with C offline (signing set A + B only, C never online after the ceremony) | **[In progress]**: 2-of-3 signing with the third signer offline is tested; the operating mode in which C has no running process, including the never-pay-twice check that today asks every other signer (`PAYOUT_REQUIRE_ALL_PEERS`, default on), is being built. |
-| Export of share C as a seed phrase, and restoring a signer from it | **[In progress]** |
-| Per-signer in/out ledger that every payout must fit (each machine keeps its own record of what came in and what went out, and refuses a payout that does not fit it) | **[In progress]**. Today each signer runs a solvency check (vault balance + payouts in flight ≥ OXMR supply + pending withdrawals) and pauses the bridge on a lasting violation. |
-| Recovery sweep (B + C, or A + C, move all XMR to a new vault) | **[In progress]**: there is no sweep command; `signer/RUNBOOK.md` section 9 describes a manual sweep through the vault daemon's API that **has not been rehearsed against a second vault**. |
-| Recovery drill on the testnet | **[Decided, not built]** |
+| A and B run with C offline (C has no process after the ceremony) | **[Built, tested, not reviewed]**: the setup uses a temporary third machine whose data is in memory only; its share leaves as a phrase and the machine is removed. `OFFLINE_SIGNERS` names C, so the never-pay-twice check asks only the machines that exist. |
+| Share C as a seed phrase, and restoring it | **[Built, tested, not reviewed]**: a standard 24-word BIP-39 phrase; the same phrase gives C's bridge key. Printed once to a terminal, checked by typing it back, never written to a log or file (a test searches every log and API answer for it). A wrong phrase is refused and writes nothing. |
+| Per-signer in/out ledger (each machine keeps its own record of what came in and what went out, and refuses a payout that does not fit it) | **[Built, tested, not reviewed]** (`signer/src/audit/ledger.ts`): filled only from what the machine verified on its own Monero node and its own reading of the bridge. In addition each signer runs the solvency check (vault balance + payouts in flight ≥ OXMR supply + pending withdrawals) and pauses the bridge on a lasting violation. |
+| Recovery sweep (B + C, or A + C, move all XMR to a new vault) | **[Built, tested, not reviewed]**: `recover sweep`, then the bridge is moved to the new vault keys and signer set with the survivor's signature and the phrase (`signer/RUNBOOK.md` section 9). |
+| Recovery drill | **[Built, tested, not reviewed]** on a local Monero test chain with the real bridge (`npm run drill:recovery`; `signer/test/oxide/recovery.itest.ts`), once with A lost and once with B lost: nothing is left in the old vault, the fee is the only difference, the new vault mints and pays. **Not drilled:** a lost machine that is compromised and fights back by cancelling proposals; a payout that was open at the moment of the loss; a sweep that needs more than one transaction. On the public testnet: **[Decided, not built]**. |
+| Machine B without a public port | **[Built, tested, not reviewed]** in the local test network (B has no host port; its answers reach the outside signed and relayed by A). The real layout (WireGuard between two servers, `infra/docs/two-servers.md`) is written down and **has never been deployed**. |
 
 ### 4.3 Never pay twice
 
@@ -269,7 +270,7 @@ threshold is the whole protection; there is no further on-chain limit while the 
 
 If A or B is lost or compromised, the plan is that the remaining machine and key C sweep the vault to a new
 vault created by a new key ceremony, the bridge is pointed to the new vault keys and the new signer set
-(proposals that wait `adminDelay`, or the recovery rotation), and the bridge is unpaused. **[In progress]**
+(proposals that wait `adminDelay`, or the recovery rotation), and the bridge is unpaused. **[Built, tested, not reviewed]**
 as stated in 4.2. Old deposit addresses stop working after the switch; a late deposit to an old address
 lands in the old vault and can only be moved by the old key holders.
 
@@ -373,7 +374,7 @@ can never be minted (for example vetoed too often) has **no return path on Moner
 
 ### 5.3 Confirmation rule
 
-**Decided (SPEC D14).** **[In progress]**
+**Decided (SPEC D14).** **[Built, tested, not reviewed]**
 
 | Vault deposits in the rolling 10-block window around the deposit | Confirmations required |
 |---|---|
@@ -388,8 +389,10 @@ small ones does not reach the faster lane.
 invalidated. As of November 2026 no consensus-level protection against such reorganisations is deployed
 (research report 01; Rucknium, "Monero's 18-block reorg").
 
-**What the code does today:** one fixed depth, `DEPOSIT_CONFIRMATIONS`, default **20**, values below 10
-refused (`signer/src/config.ts`). The devnet uses 10. The tiered rule is not built.
+**In the code:** `DEPOSIT_CONFIRMATIONS` (default 10, values below 10 refused), `DEPOSIT_CONFIRMATIONS_LARGE`
+(default 30), `DEPOSIT_LARGE_AMOUNT` (default 50 XMR) and `DEPOSIT_WINDOW_BLOCKS` (default 10)
+(`signer/src/config.ts`). Each signer counts the window on its own node. **Open:** 10 confirmations is less
+than the deepest reorganisation seen (18 blocks); the fast lane accepts that risk for sums under 50 XMR.
 
 ---
 

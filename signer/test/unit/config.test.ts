@@ -21,7 +21,7 @@ describe('configuration', () => {
     expect(c.signerAddress).toBe(TEST_ADDRESSES[0]);
     expect(c.peers.map((p) => p.address)).toEqual([TEST_ADDRESSES[1], TEST_ADDRESSES[2]]);
     expect(c).toMatchObject({
-      threshold: 2, network: 'mainnet', depositConfirmations: 20, evmConfirmations: 12, payoutConfirmations: 20, slotSeconds: 120,
+      threshold: 2, network: 'mainnet', depositConfirmations: 10, depositConfirmationsLarge: 30, evmConfirmations: 12, payoutConfirmations: 10, slotSeconds: 120,
       relayer: false, autoApproveAdmin: false, walletName: 'vault', apiPort: 7100,
       requireAllPeersClear: true, maxMintAttempts: 3, adminVetoAfter: 0.5, adminSignatureSeconds: 3600, maxFeePerPayout: 5_000_000_000n,
     });

@@ -19,6 +19,9 @@
  *   sign <kind> <json> [--deadline unix]   sign rotate-signers | recovery-rotation | set-vault-keys |
  *                                set-limits and print the signature (submitting them is done by hand)
  *   release-payout <id> [--force]   free the withdrawals of a payout set that can no longer be mined
+ *   ledger                       the conservation ledger: totals and the newest entries
+ *   ledger-fund <txid>           count a transfer to the vault's primary address, verified on this signer's node
+ *   ledger-rebuild               a new store on a vault in use: rebuild the ledger from this signer's own chain data
  *
  * `Unpause` is signed only while `paused()` is true: both `propose-unpause` and the approval of an
  * Unpause digest refuse otherwise.
@@ -26,8 +29,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getAddress, isAddress, type Address, type Hex } from 'viem';
+import { fundFromTx, rebuildLedger } from '../audit/ledger.js';
 import { adminMessage, APPROVED_DIGEST, APPROVED_ID, REQUESTED_DIGEST, signedUnpauseKey, type PeerAdminKind } from '../audit/adminWatcher.js';
-import { loadConfig, type Config, type Env } from '../config.js';
+import { loadConfig, onlinePeers, type Config, type Env } from '../config.js';
 import { sortSignatures, ViemEvm, type AdminAction, type ChainState } from '../evm/bridge.js';
 import { limitsHash, signersHash, type BridgeMessage, type Limits } from '../evm/eip712.js';
 import { PeerClient, PeerRefusal } from '../peer/transport.js';
@@ -38,7 +42,8 @@ import { createVault } from '../vault/create.js';
 
 type Out = (line: string) => void;
 
-function bridgeOf(cfg: Config): Address {
+/** The bridge address of the configuration: `BRIDGE_ADDRESS`, or the one in `DEPLOYMENTS_FILE`. */
+export function bridgeOf(cfg: Config): Address {
   if (cfg.bridgeAddress) return cfg.bridgeAddress;
   if (!cfg.deploymentsFile || !existsSync(cfg.deploymentsFile)) throw new Error('the bridge address is not known yet (BRIDGE_ADDRESS or DEPLOYMENTS_FILE)');
   const json = JSON.parse(readFileSync(cfg.deploymentsFile, 'utf8')) as { bridge?: unknown };
@@ -95,7 +100,7 @@ export async function admin(args: string[], env: Env, out: Out): Promise<number>
       const until = Date.now() + waitSeconds * 1000;
       const waiting = new Map<Address, string>();
       for (;;) {
-        for (const peer of cfg.peers) {
+        for (const peer of onlinePeers(cfg)) {
           if (sigs.length >= state.threshold) break;
           if (sigs.some((s) => s.signer === peer.address)) continue;
           try {
@@ -231,8 +236,8 @@ export async function admin(args: string[], env: Env, out: Out): Promise<number>
         if (set.state === 'conflicted' && set.conflictTxid !== null) {
           const vault = createVault(cfg);
           const tx = await getTx(vault, set.conflictTxid);
-          if (!tx || tx.inPool || tx.confirmations < cfg.depositConfirmations) {
-            throw new Error(`the conflicting transaction has ${tx?.confirmations ?? 0} confirmations; ${cfg.depositConfirmations} are needed before the set is certainly dead`);
+          if (!tx || tx.inPool || tx.confirmations < cfg.depositConfirmationsLarge) {
+            throw new Error(`the conflicting transaction has ${tx?.confirmations ?? 0} confirmations; ${cfg.depositConfirmationsLarge} are needed before the set is certainly dead`);
           }
         } else if (!force || !['signing', 'signed', 'conflicted'].includes(set.state)) {
           throw new Error(`the set is "${set.state}". Only a conflicted set is released without --force; read RUNBOOK.md, "A stuck payout", first`);
@@ -249,8 +254,26 @@ export async function admin(args: string[], env: Env, out: Out): Promise<number>
         }
         return 0;
       }
+      case 'ledger': {
+        const t = store.ledgerTotals();
+        out(stringify({ verifiedIn: t.verifiedIn, signedOut: t.signedOut, available: t.verifiedIn - t.signedOut, newest: store.ledgerEntries().slice(-20) }));
+        return 0;
+      }
+      case 'ledger-fund': {
+        const txid = (rest[0] ?? '').replace(/^0x/, '').toLowerCase();
+        const counted = await fundFromTx({ cfg, store, vault: createVault(cfg) }, txid);
+        out(stringify(counted));
+        out(counted.some((c) => c.counted) ? 'counted as verified in' : 'nothing new: these outputs are counted already');
+        return 0;
+      }
+      case 'ledger-rebuild': {
+        const result = await rebuildLedger({ cfg, store, vault: createVault(cfg), depositState: (key) => evm.depositState(key) });
+        out(stringify(result));
+        out('rebuilt. Transfers to the primary address are not part of it: run "admin ledger-fund <txid>" for each (RUNBOOK.md, "Lost or damaged state")');
+        return 0;
+      }
       default:
-        out('usage: admin <status | list | pause | propose-unpause [--wait s] | execute <id> | cancel <id> | cancel-recovery <id> [--wait s] | approve <id|0xdigest> | sign <kind> <json> [--deadline unix] | release-payout <setId> [--force]>');
+        out('usage: admin <status | list | pause | propose-unpause [--wait s] | execute <id> | cancel <id> | cancel-recovery <id> [--wait s] | approve <id|0xdigest> | sign <kind> <json> [--deadline unix] | release-payout <setId> [--force] | ledger | ledger-fund <txid> | ledger-rebuild>');
         return 1;
     }
   } finally {

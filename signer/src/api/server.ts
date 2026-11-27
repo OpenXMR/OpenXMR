@@ -9,11 +9,13 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { getAddress, isAddress } from 'viem';
 import { running, type Ctx } from '../context.js';
+import { configuredSigners, type Config } from '../config.js';
 import { confirmationsOf, PARKED } from '../deposits/rules.js';
 import type { DepositWatcher } from '../deposits/watcher.js';
 import { PEER_PREFIX, type PeerServer } from '../peer/transport.js';
 import type { Relayer } from '../relayer/relayer.js';
 import { errMsg } from '../util.js';
+import { SignedAnswers } from './signed.js';
 import { leaderOf, slotOf } from '../withdrawals/leader.js';
 
 export const VERSION = '0.1.0';
@@ -46,7 +48,23 @@ export interface ApiDeps {
   watcher: DepositWatcher;
   /** Liveness of the background tasks. */
   healthy: () => boolean;
+  /** Signed answers of this signer and its peers; created here when the caller has none. */
+  signed?: SignedAnswers;
 }
+
+/** The confirmation rule as the public API states it (README.md, "Deposit confirmations"). */
+export const depositLanes = (cfg: Config): { fast: { confirmations: number }; slow: { confirmations: number }; largeAmount: string; windowBlocks: number } => ({
+  fast: { confirmations: cfg.depositConfirmations },
+  slow: { confirmations: cfg.depositConfirmationsLarge },
+  largeAmount: cfg.depositLargeAmount.toString(),
+  windowBlocks: cfg.depositWindowBlocks,
+});
+
+/** The conservation ledger's totals as the public API states them. */
+export const ledgerView = (store: Ctx['store']): { verifiedIn: string; signedOut: string; available: string } => {
+  const t = store.ledgerTotals();
+  return { verifiedIn: t.verifiedIn.toString(), signedOut: t.signedOut.toString(), available: (t.verifiedIn - t.signedOut).toString() };
+};
 
 type Reply = { status: number; body: unknown };
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -70,6 +88,7 @@ export function createApi(deps: ApiDeps): { server: Server; handle: (method: str
   const routeLimit = new RateLimiter(cfg.routeRateLimitPerHour, 3_600_000, ctx.now);
   const rescanLimit = new RateLimiter(cfg.rescanRateLimitPerHour, 3_600_000, ctx.now);
   const rescanGlobal = new RateLimiter(cfg.rescanRateLimitPerHour * 4, 3_600_000, ctx.now);
+  const signed = deps.signed ?? new SignedAnswers(ctx, () => ledgerView(store));
 
   const status = (): unknown => {
     const r = running(ctx);
@@ -85,16 +104,21 @@ export function createApi(deps: ApiDeps): { server: Server; handle: (method: str
       evmBlock: chain ? Number(chain.block) : 0,
       synced: r !== null && ctx.heights?.synced === true,
       threshold: cfg.threshold,
-      signers: [cfg.signerAddress, ...cfg.peers.map((p) => p.address)],
+      signers: configuredSigners(cfg),
+      // Signers of the set without a machine (a recovery key on paper): they never answer.
+      offlineSigners: cfg.offlineSigners,
       vault: ctx.keys ? { address: ctx.keys.address, spendPub: hex0x(ctx.keys.spendPub), viewPriv: hex0x(ctx.keys.viewPriv), network: cfg.network } : null,
       bridge: ctx.evm && chain ? { address: ctx.evm.bridge, chainId: ctx.evm.chainId, paused: chain.paused, signerSetMatches: r !== null } : null,
       monero: { walletHeight: ctx.heights?.wallet ?? null, daemonHeight: ctx.heights?.daemon ?? null, importNeeded: ctx.importNeeded },
-      leader: r ? { slot: slotOf(ctx.now(), cfg.slotSeconds), address: leaderOf(r.signers, slotOf(ctx.now(), cfg.slotSeconds)) } : null,
+      leader: r ? { slot: slotOf(ctx.now(), cfg.slotSeconds), address: leaderOf(r.active, slotOf(ctx.now(), cfg.slotSeconds)) } : null,
       relayer: cfg.relayer,
       depositConfirmations: cfg.depositConfirmations,
+      depositLanes: depositLanes(cfg),
       payoutSets: Object.fromEntries(['signing', 'signed', 'confirmed', 'conflicted'].map((s) => [s, sets.filter((x) => x.state === s).length])),
       signingFailures: Object.fromEntries([...ctx.failures].map(([peer, f]) => [peer, f])),
       solvencyAlarm: ctx.solvencyAlarm,
+      // This signer's own books: XMR it verified entering the vault and XMR it signed out. It signs no payout beyond `available`.
+      ledger: ledgerView(store),
       // Deposits this signer holds as valid but no longer signs in this epoch (vetoed MAX_MINT_ATTEMPTS times).
       parkedDeposits: store.depositsWithNote(PARKED).map((d) => ({ outPubKey: d.outPubkey, txid: d.txid, route: d.minor, amount: d.amount.toString(), note: d.note })),
       // Pending admin actions of the bridge. `recoveryAlert` is set while a recovery rotation is pending that
@@ -113,7 +137,9 @@ export function createApi(deps: ApiDeps): { server: Server; handle: (method: str
     const height = ctx.heights?.daemon ?? 0;
     return {
       route,
+      // The fast lane's figure; each deposit carries its own `requiredConfirmations` and `lane`.
       requiredConfirmations: cfg.depositConfirmations,
+      lanes: depositLanes(cfg),
       // The newest 200 of a route; a route with more is not something a wallet page needs in full.
       deposits: store.depositsByRoute(route).slice(-200).map((d) => {
         const att = d.state === 'attested' || d.state === 'minted' ? store.latestAttestation(d.outPubkey) : null;
@@ -123,6 +149,10 @@ export function createApi(deps: ApiDeps): { server: Server; handle: (method: str
           amount: d.amount.toString(),
           blockHeight: d.blockHeight,
           confirmations: confirmationsOf(height, d.blockHeight),
+          // Null until this signer has decided the lane (its first scan after the deposit was recorded).
+          lane: d.requiredConfirmations === null ? null : d.requiredConfirmations > cfg.depositConfirmations ? 'slow' : 'fast',
+          requiredConfirmations: d.requiredConfirmations,
+          windowAmount: d.windowAmount === null ? null : d.windowAmount.toString(),
           state: d.state,
           ...(d.reason !== null ? { reason: d.reason } : {}),
           ...(d.note !== null ? { note: d.note } : {}),
@@ -163,11 +193,18 @@ export function createApi(deps: ApiDeps): { server: Server; handle: (method: str
     if (method === 'GET') {
       if (path === '/health') return deps.healthy() ? ok({ ok: true, phase: ctx.phase }) : { status: 503, body: { ok: false, phase: ctx.phase, reason: ctx.haltReason ?? 'a background task is not running' } };
       if (path === '/v1/status') return ok(status());
-      if (path === '/v1/reserves') return ctx.reserves ? ok(ctx.reserves) : fail(503, 'reserves are not available yet');
+      if (path === '/v1/reserves') return ctx.reserves ? ok({ ...ctx.reserves, ledger: ledgerView(store) }) : fail(503, 'reserves are not available yet');
       if (path === '/v1/deposits') {
         const route = u.searchParams.get('route') ?? '';
         if (!/^\d{1,10}$/.test(route) || Number(route) > 0xffff_ffff) return fail(400, 'route must be a subaddress index');
         return ok(deposits(Number(route)));
+      }
+      // Signed by each signer itself, this one's peers included: readers count signers, not reachable URLs.
+      const signedRoute = /^\/v1\/signed\/routes\/(\d{1,10})$/.exec(path);
+      if (signedRoute) return ok({ route: Number(signedRoute[1]), answers: await signed.all('route', Number(signedRoute[1])) });
+      if (path === '/v1/signed/reserves') {
+        const answers = await signed.all('reserves', 0);
+        return answers.length > 0 ? ok({ answers }) : fail(503, 'reserves are not available yet');
       }
       const routeMatch = /^\/v1\/routes\/(\d{1,10})$/.exec(path);
       if (routeMatch) return ok(routeStatus(Number(routeMatch[1])));

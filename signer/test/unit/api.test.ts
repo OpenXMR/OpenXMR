@@ -59,7 +59,7 @@ async function populate(): Promise<void> {
   store.recordSet({
     setId: 'set-1', role: 'leader', leader: bed.ctx.cfg.signerAddress, slot: 1, state: 'signed', plan: { withdrawals: [{ id: '1', address: xmrAddress(1), amount: XMR.toString() }], selfPayments: [] },
     inputs: [{ pubkey: hex32(0x1001), keyImage: hex32(0x3001) }], extra: '01', fee: 12345n, txset: TX_SET, complete: true, txid: hex32(0x60), txidOwn: true, txKey: TX_KEY, conflictTxid: null, note: null,
-  });
+  }, XMR);
   store.putCeremony(0, 'MultisigxV2R1-ceremony-message');
   store.setMeta('admin_approved:0xabc', 'now');
   await new SolvencyAuditor(bed.ctx).audit();

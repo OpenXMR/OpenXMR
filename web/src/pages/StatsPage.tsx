@@ -9,7 +9,7 @@ import type { PendingAdmin } from '../chain/bridge'
 import { events, rd, useContract, useRead } from '../chain/read'
 import { readPool, reserveOf } from '../chain/reads'
 import type { UiToken } from '../chain/tokens'
-import { reservesNotReady, settle, signerApi } from '../api/signer'
+import { answersOf, reservesNotReady, settle, signerApi, verifyAnswers } from '../api/signer'
 import { FEE_BPS, volume } from '../chain/volume'
 import { useAppConfig, useTokens } from '../config/context'
 import { contractAddress } from '../config/schema'
@@ -66,13 +66,27 @@ function useBridgeData() {
 function useReserves() {
   const config = useAppConfig()
   const chain = useBridgeData()
-  const reserves = useRead(['stats-reserves', config.signerApis.join(',')], (_w) => Promise.all(config.signerApis.map(async (api) => ({ api, result: await settle(signerApi.reserves(api)) }))), { enabled: config.signerApis.length > 0, refetchMs: 6000 })
-  const list = reserves.data ?? []
-  const values = list.flatMap((r) => (r.result.ok ? [r.result.data.vaultBalance] : []))
+  const bridge = useContract('bridge') as Address
+  const signers = chain.data?.signers
+  // Signed answers of every reachable API together, checked against the bridge's signer set: an API may relay
+  // signers that have no public address. `failed` keeps the APIs that gave no usable response.
+  const reserves = useRead(
+    ['stats-reserves', config.signerApis.join(','), bridge, config.chain.id, signers?.join(',')],
+    async (_w) => {
+      const results = await Promise.all(config.signerApis.map(async (api) => ({ api, result: await settle(signerApi.signedReserves(api)) })))
+      const verified = await verifyAnswers(answersOf(results.map((r) => r.result)), { kind: 'reserves', chainId: config.chain.id, bridge, signers: signers ?? [], now: Math.floor(Date.now() / 1000) })
+      return { list: [...verified.values()], failed: results.flatMap((r) => (r.result.ok ? [] : [{ api: r.api, error: r.result.error }])) }
+    },
+    { enabled: config.signerApis.length > 0 && signers !== undefined, refetchMs: 6000 },
+  )
+  const list = reserves.data?.list ?? []
+  const values = list.map((s) => s.body.vaultBalance)
   const disagree = values.length > 1 && values.some((v) => v !== values[0])
-  const mismatch = list.some((r) => r.result.ok && chain.data !== undefined && r.result.data.supply !== chain.data.supply)
-  const agreed = values.length > 0 && !disagree ? (values[0] as bigint) : null
-  return { list, loaded: reserves.data !== undefined, disagree, mismatch, agreed, reporting: values.length }
+  const mismatch = list.some((s) => chain.data !== undefined && s.body.supply !== chain.data.supply)
+  // The figure stands only when as many signers as the bridge needs report it, and they report the same.
+  const enough = chain.data !== undefined && chain.data.threshold >= 1 && values.length >= chain.data.threshold
+  const agreed = enough && !disagree ? (values[0] as bigint) : null
+  return { list, failed: reserves.data?.failed ?? [], loaded: reserves.data !== undefined, disagree, mismatch, agreed, reporting: values.length, expected: signers?.length ?? 0 }
 }
 
 function ReserveBand() {
@@ -88,7 +102,7 @@ function ReserveBand() {
         value={r.disagree ? 'Signers disagree' : !r.loaded ? undefined : r.agreed === null ? null : formatAmount(r.agreed, 12, { maxFractionDigits: 4 })}
         unit={r.agreed === null ? undefined : 'XMR'}
         tone={r.disagree ? 'negative' : 'accent'}
-        sub={r.loaded ? `Reported by ${r.reporting} of ${r.list.length} signers` : undefined}
+        sub={r.loaded ? `Reported by ${r.reporting} of ${r.expected} signers` : undefined}
       />
       <Figure label="OXMR supply" value={d ? formatAmount(d.supply, 12, { maxFractionDigits: 4 }) : undefined} unit="OXMR" sub={d ? `Plus ${formatAmount(d.pending, 12, { maxFractionDigits: 4 })} XMR owed to withdrawals` : undefined} />
       <Figure label="Reserves cover" value={!r.loaded || !d ? undefined : cover} tone={short ? 'negative' : cover ? 'positive' : undefined} sub="Vault ÷ (supply + pending withdrawals)" />
@@ -134,7 +148,7 @@ function ReservesCard() {
         <table className="table table-stack" data-testid="reserves-table">
           <thead>
             <tr>
-              <th>Signer API</th>
+              <th>Signer</th>
               <th className="num">Vault balance</th>
               <th className="num">Supply they see</th>
               <th className="num">Pending withdrawals</th>
@@ -143,28 +157,30 @@ function ReservesCard() {
           </thead>
           <tbody>
             {r.list.map((s) => (
-              <tr key={s.api} className={(s.result.ok && !r.disagree) || (!s.result.ok && reservesNotReady(s.result.error)) ? '' : 'row-bad'}>
-                <td className="mono">{s.api}</td>
-                {s.result.ok ? (
-                  <>
-                    <td className="num" data-label="Vault balance" data-testid="reserve-balance">
-                      {formatExact(s.result.data.vaultBalance, 12)} XMR
-                    </td>
-                    <td className="num" data-label="Supply they see">
-                      {formatExact(s.result.data.supply, 12)}
-                    </td>
-                    <td className="num" data-label="Pending withdrawals">
-                      {formatExact(s.result.data.pendingWithdrawals, 12)}
-                    </td>
-                    <td className="num" data-label="Monero height">
-                      {s.result.data.height}
-                    </td>
-                  </>
-                ) : (
-                  <td colSpan={4} className={reservesNotReady(s.result.error) ? 'muted' : 'danger'}>
-                    {reservesNotReady(s.result.error) ? 'Not available yet: this signer has not finished its first audit' : `Unreachable or invalid: ${s.result.error}`}
-                  </td>
-                )}
+              <tr key={s.signer} className={r.disagree ? 'row-bad' : ''}>
+                <td className="mono" title={s.signer}>
+                  {shortAddress(s.signer)}
+                </td>
+                <td className="num" data-label="Vault balance" data-testid="reserve-balance">
+                  {formatExact(s.body.vaultBalance, 12)} XMR
+                </td>
+                <td className="num" data-label="Supply they see">
+                  {formatExact(s.body.supply, 12)}
+                </td>
+                <td className="num" data-label="Pending withdrawals">
+                  {formatExact(s.body.pendingWithdrawals, 12)}
+                </td>
+                <td className="num" data-label="Monero height">
+                  {s.body.height}
+                </td>
+              </tr>
+            ))}
+            {r.failed.map((f) => (
+              <tr key={f.api} className={reservesNotReady(f.error) ? '' : 'row-bad'}>
+                <td className="mono">{f.api}</td>
+                <td colSpan={4} className={reservesNotReady(f.error) ? 'muted' : 'danger'}>
+                  {reservesNotReady(f.error) ? 'Not available yet: this signer has not finished its first audit' : `Unreachable or invalid: ${f.error}`}
+                </td>
               </tr>
             ))}
           </tbody>

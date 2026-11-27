@@ -1,0 +1,5 @@
+# Added by infra/scripts/devnet.mjs with DEVNET_SIGNERS=3 only: three machines, each with its own
+# host port. In the default topology signer2 is machine B and publishes no port (see the main file).
+services:
+  signer2:
+    ports: ["127.0.0.1:${DEVNET_PORT_SIGNER2:-7102}:7100"]

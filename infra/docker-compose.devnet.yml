@@ -4,13 +4,19 @@
 # regtest coins, Anvil uses its well-known test keys and the vault API tokens are fixed
 # test values. See README.md, "For production".
 #
-# Start and stop it with the repo's scripts (they pass devnet.env and the signer-count settings):
-#   npm run devnet:up                        one signer (threshold 1), the default
-#   DEVNET_SIGNERS=3 npm run devnet:up       three signers, 2-of-3 (profile "signers3")
+# Start and stop it with the repo's scripts (they pass devnet.env and the signer-set settings):
+#   npm run devnet:up                        the default: two machines and a recovery key on paper
+#                                            (2-of-3: signer1 = machine A, signer2 = machine B, key C offline)
+#   DEVNET_SIGNERS=1 npm run devnet:up       one signer (threshold 1)
+#   DEVNET_SIGNERS=3 npm run devnet:up       three machines, 2-of-3 (also docker-compose.devnet.signers3.yml)
 #   npm run devnet:down                      removes everything, volumes included
 #
 # Host ports (bound to 127.0.0.1 only): 18081 monerod RPC, 8545 Anvil, 7101 signer1 API
-# (7102, 7103 with three signers), 7200 devtools, 7300 keeper, 8080 web.
+# (7102, 7103 only with DEVNET_SIGNERS=3), 7200 devtools, 7300 keeper, 8080 web. With DEVNET_PORT_BASE=N
+# every port is N + (port modulo 1000), and DEVNET_PROJECT / DEVNET_IMAGE_TAG give the stack its own
+# project name and image tags, so that two checkouts can run side by side.
+# In the default topology signer2 (machine B) publishes NO port: it is reached only by signer1 inside
+# the compose network, and its answers to users are signed and handed on by signer1.
 # The dev wallet RPC and the vault daemons have no host port: they are reachable only inside the
 # compose network, as http://wallet-dev:18082 and http://vault-signer<N>:7400.
 
@@ -33,7 +39,7 @@ x-monero: &monero
 # Vault daemon (vault/, monero-oxide): one per signer, holds that signer's key share in its volume
 # at /data. No host port: only its own signer reaches it, at http://vault-signer<N>:7400.
 x-vault: &vault
-  image: xmrdex/vault:dev
+  image: xmrdex/vault:${DEVNET_IMAGE_TAG:-dev}
   build:
     context: ../vault
   restart: unless-stopped
@@ -47,7 +53,7 @@ x-vault-env: &vault-env
   VAULT_FEE_PRIORITY: unimportant
 
 x-signer: &signer
-  image: xmrdex/signer:dev
+  image: xmrdex/signer:${DEVNET_IMAGE_TAG:-dev}
   build:
     context: ..
     dockerfile: signer/Dockerfile
@@ -57,14 +63,22 @@ x-signer: &signer
 # Same on all signers. Public devnet values only (see signer/README.md for each variable).
 x-signer-env: &signer-env
   VAULT_BACKEND: oxide
-  THRESHOLD: ${THRESHOLD:-1}            # 1 signer: 1; three signers: 2 (set by scripts/devnet.mjs)
+  THRESHOLD: ${THRESHOLD:-1}            # one signer: 1; otherwise 2 (set by scripts/devnet.mjs)
+  # Signers of the set without a machine (the recovery key on paper); empty with DEVNET_SIGNERS=1 or 3.
+  # During the key ceremony this is the throwaway address of the temporary third machine.
+  OFFLINE_SIGNERS: ${OFFLINE_SIGNERS:-}
   MONERO_NETWORK: mainnet               # regtest uses the mainnet address format
   MONERO_DAEMON_RPC_URL: http://monerod:18081
   EVM_RPC_URL: http://anvil:8545
   EVM_CHAIN_ID: "31337"
   DEPLOYMENTS_FILE: /deployments/deployments/31337.json
   EVM_CONFIRMATIONS: "2"
+  # Deposit lanes, short on the devnet: 10 confirmations, or 12 when the 10-block window around the
+  # deposit holds 50 XMR or more (mainnet and stagenet defaults: 10 and 30).
   DEPOSIT_CONFIRMATIONS: "10"
+  DEPOSIT_CONFIRMATIONS_LARGE: "12"
+  DEPOSIT_LARGE_AMOUNT: "50000000000000"
+  DEPOSIT_WINDOW_BLOCKS: "10"
   PAYOUT_CONFIRMATIONS: ${PAYOUT_CONFIRMATIONS}   # devnet only, see devnet.env
   MAX_FEE_PER_PAYOUT: ${MAX_FEE_PER_PAYOUT}       # see devnet.env (regtest fees are high)
   SLOT_SECONDS: "20"
@@ -101,7 +115,7 @@ services:
       - --check-updates=disabled
       - --log-level=0
     ports:
-      - "127.0.0.1:18081:18081"
+      - "127.0.0.1:${DEVNET_PORT_MONEROD:-18081}:18081"
     volumes:
       - monerod-data:/data
     healthcheck:
@@ -161,7 +175,7 @@ services:
     entrypoint: ["anvil"]
     command: ["--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337", "--block-time", "2"]
     ports:
-      - "127.0.0.1:8545:8545"
+      - "127.0.0.1:${DEVNET_PORT_ANVIL:-8545}:8545"
     logging: *logging
     healthcheck:
       test: ["CMD", "cast", "chain-id", "--rpc-url", "http://127.0.0.1:8545"]
@@ -186,7 +200,7 @@ services:
     build:
       context: ..
       dockerfile: contracts/deploy/Dockerfile
-    image: xmrdex/deployer:dev
+    image: xmrdex/deployer:${DEVNET_IMAGE_TAG:-dev}
     logging: *logging
     depends_on:
       anvil: { condition: service_healthy }
@@ -231,7 +245,7 @@ services:
     build:
       context: ..
       dockerfile: devtools/Dockerfile
-    image: xmrdex/devtools:dev
+    image: xmrdex/devtools:${DEVNET_IMAGE_TAG:-dev}
     logging: *logging
     depends_on:
       monerod: { condition: service_healthy }
@@ -252,7 +266,7 @@ services:
     volumes:
       - deployments:/data:ro
     ports:
-      - "127.0.0.1:7200:7200"
+      - "127.0.0.1:${DEVNET_PORT_DEVTOOLS:-7200}:7200"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:7200/status').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 10s
@@ -267,7 +281,7 @@ services:
   keeper:
     build:
       context: ../keeper
-    image: xmrdex/keeper:dev
+    image: xmrdex/keeper:${DEVNET_IMAGE_TAG:-dev}
     logging: *logging
     depends_on:
       anvil: { condition: service_healthy }
@@ -283,7 +297,7 @@ services:
     volumes:
       - deployments:/data:ro
     ports:
-      - "127.0.0.1:7300:7300"
+      - "127.0.0.1:${DEVNET_PORT_KEEPER:-7300}:7300"
     restart: unless-stopped
 
   # The static app. config.json comes from the deployer's volume (single file, read-only).
@@ -293,10 +307,10 @@ services:
       context: ../web
       additional_contexts:
         xmrutils: ../packages/xmr-utils
-    image: xmrdex/web:dev
+    image: xmrdex/web:${DEVNET_IMAGE_TAG:-dev}
     logging: *logging
     environment:
-      CSP_CONNECT_SRC: "http://localhost:8545 http://127.0.0.1:8545 http://localhost:7101 http://localhost:7102 http://localhost:7103 http://localhost:7200"
+      CSP_CONNECT_SRC: "http://localhost:${DEVNET_PORT_ANVIL:-8545} http://127.0.0.1:${DEVNET_PORT_ANVIL:-8545} http://localhost:${DEVNET_PORT_SIGNER1:-7101} http://localhost:${DEVNET_PORT_SIGNER2:-7102} http://localhost:${DEVNET_PORT_SIGNER3:-7103} http://localhost:${DEVNET_PORT_DEVTOOLS:-7200}"
     volumes:
       - type: volume
         source: deployments
@@ -305,7 +319,7 @@ services:
         volume:
           subpath: config.json
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${DEVNET_PORT_WEB:-8080}:8080"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
       interval: 10s
@@ -314,12 +328,17 @@ services:
       start_period: 10s
     restart: unless-stopped
 
-  # ---- Vault signers, oxide backend, Anvil accounts 1..3, host ports 7101..7103 ----------
-  # Default: ONE signer (signer1 + vault-signer1, threshold 1, no peers).
-  # Profile "signers3" (DEVNET_SIGNERS=3) adds signer2/3 and their vault daemons: a 2-of-3 vault.
+  # ---- Vault signers, oxide backend, Anvil accounts 1..3 -------------------------------------
+  # Default topology (profile "machine-b"): signer1 = machine A (host port 7101, relayer) and
+  # signer2 = machine B (no host port). The third key of the 2-of-3 vault is made during the key
+  # ceremony by a temporary vault daemon and signer (profile "ceremony", data on tmpfs), written out
+  # as a recovery phrase and wiped; afterwards it runs nowhere (see signer/RUNBOOK.md, 1a).
+  # DEVNET_SIGNERS=1: signer1 alone, threshold 1, no peers.
+  # DEVNET_SIGNERS=3 (profiles "machine-b" and "signers3", plus docker-compose.devnet.signers3.yml
+  # for the host port of signer2): three machines, 2-of-3.
   # Start order: monerod healthy -> vault daemons healthy -> signers. The signers run the key
-  # ceremony (one local step with one signer; a distributed key generation with three, which
-  # needs all three up), then wait for deployments/31337.json.
+  # ceremony (one local step with one signer; a distributed key generation otherwise, which
+  # needs every signer up), then wait for deployments/31337.json.
   # VAULT_API_TOKENs: fixed, worthless DEVNET-ONLY values from devnet.env, one per signer.
   vault-signer1:
     <<: *vault
@@ -339,30 +358,32 @@ services:
       monerod: { condition: service_healthy }
       anvil: { condition: service_healthy }
       vault-signer1: { condition: service_healthy }
-    ports: ["127.0.0.1:7101:7100"]
+    ports: ["127.0.0.1:${DEVNET_PORT_SIGNER1:-7101}:7100"]
     volumes: ["signer1-data:/data", "deployments:/deployments:ro"]
 
   vault-signer2:
     <<: *vault
-    profiles: ["signers3"]
+    profiles: ["machine-b", "signers3"]
     environment:
       <<: *vault-env
       VAULT_API_TOKEN: ${VAULT2_API_TOKEN}
     volumes: ["vault-signer2:/data"]
+  # No "ports:" here on purpose: machine B has no public port. DEVNET_SIGNERS=3 adds one through
+  # docker-compose.devnet.signers3.yml.
   signer2:
     <<: *signer
-    profiles: ["signers3"]
+    profiles: ["machine-b", "signers3"]
     environment:
       <<: *signer-env
       SIGNER_EVM_KEY: ${SIGNER2_KEY}
-      PEERS: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8@http://signer1:7100,0x90F79bf6EB2c4f870365E785982E1f101E93b906@http://signer3:7100"
+      PEERS: ${SIGNER2_PEERS:-}
+      RELAYER_ENABLED: ${SIGNER2_RELAYER:-true}   # false in the default topology: only machine A relays
       VAULT_URL: http://vault-signer2:7400
       VAULT_API_TOKEN: ${VAULT2_API_TOKEN}
     depends_on:
       monerod: { condition: service_healthy }
       anvil: { condition: service_healthy }
       vault-signer2: { condition: service_healthy }
-    ports: ["127.0.0.1:7102:7100"]
     volumes: ["signer2-data:/data", "deployments:/deployments:ro"]
 
   vault-signer3:
@@ -385,8 +406,38 @@ services:
       monerod: { condition: service_healthy }
       anvil: { condition: service_healthy }
       vault-signer3: { condition: service_healthy }
-    ports: ["127.0.0.1:7103:7100"]
+    ports: ["127.0.0.1:${DEVNET_PORT_SIGNER3:-7103}:7100"]
     volumes: ["signer3-data:/data", "deployments:/deployments:ro"]
+
+  # ---- The temporary third machine of the default topology's key ceremony ---------------------
+  # Started by devnet.mjs for the ceremony only and removed right after the recovery phrase was
+  # written out and verified. Both keep their data in memory (tmpfs): nothing of the third key share
+  # reaches a disk here. The signer key is a throwaway that only authenticates this machine during
+  # the ceremony (CEREMONY_KEY in devnet.env, a public test key).
+  vault-ceremony:
+    <<: *vault
+    profiles: ["ceremony"]
+    restart: "no"
+    environment:
+      <<: *vault-env
+      VAULT_API_TOKEN: ${VAULT_CEREMONY_API_TOKEN}
+    tmpfs: ["/data:uid=10002,gid=10002,mode=0700"]
+  signer-ceremony:
+    <<: *signer
+    profiles: ["ceremony"]
+    restart: "no"
+    command: ["setup"]
+    environment:
+      <<: *signer-env
+      SIGNER_EVM_KEY: ${CEREMONY_KEY}
+      PEERS: ${SIGNER_CEREMONY_PEERS:-}
+      RELAYER_ENABLED: "false"
+      VAULT_URL: http://vault-ceremony:7400
+      VAULT_API_TOKEN: ${VAULT_CEREMONY_API_TOKEN}
+    depends_on:
+      monerod: { condition: service_healthy }
+      vault-ceremony: { condition: service_healthy }
+    tmpfs: ["/data:uid=1000,gid=1000,mode=0700"]
 
 volumes:
   signer1-data:

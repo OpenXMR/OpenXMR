@@ -220,7 +220,7 @@ describe('S-7: settings that must agree are exchanged in the info-exchange round
     expect((await refusal(call(r, 'sync/export', { ...base, settings: {} }, LEADER))).code).toBe('settings');
     expect(r.bed.vault.calls).not.toContain('export');
     expect(await call(r, 'sync/export', { ...base, settings: mine }, LEADER)).toEqual({ info: 'ab', objections: [] });
-    expect(Object.keys(mine).sort()).toEqual(['depositConfirmations', 'evmConfirmations', 'maxBatch', 'maxFeePerPayout', 'minSplitAmount', 'minUnlockedOutputs', 'payoutConfirmations', 'slotSeconds', 'threshold']);
+    expect(Object.keys(mine).sort()).toEqual(['depositConfirmations', 'depositConfirmationsLarge', 'depositLargeAmount', 'depositWindowBlocks', 'evmConfirmations', 'maxBatch', 'maxFeePerPayout', 'minSplitAmount', 'minUnlockedOutputs', 'offlineSigners', 'payoutConfirmations', 'slotSeconds', 'threshold']);
   });
 
   it('the leader sends its settings and counts a refusal for that reason against the peer', async () => {

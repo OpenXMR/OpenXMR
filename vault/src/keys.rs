@@ -55,6 +55,8 @@ pub struct Keys {
   pub threshold: u16,
   pub total: u16,
   pub index: u16,
+  /// The share of a signer without a machine (a recovery key on paper); see `recovery.rs`.
+  pub paper: bool,
 }
 
 impl Keys {
@@ -85,7 +87,8 @@ pub fn participant(index: u16) -> Result<Participant> {
   Participant::new(index).ok_or_else(|| bad("participant index 0"))
 }
 
-fn build(threshold_keys: ThresholdKeys<Ed25519>, network: Network) -> Result<Keys> {
+/// The daemon's key object for a key share: derives the view key and the address from the group key.
+pub fn build(threshold_keys: ThresholdKeys<Ed25519>, network: Network) -> Result<Keys> {
   let params = threshold_keys.params();
   let group = threshold_keys.group_key();
   let spend_pub: [u8; 32] = group.to_bytes();
@@ -103,6 +106,7 @@ fn build(threshold_keys: ThresholdKeys<Ed25519>, network: Network) -> Result<Key
     threshold: params.t(),
     total: params.n(),
     index: u16::from(params.i()),
+    paper: false,
   })
 }
 
@@ -121,7 +125,8 @@ pub fn from_file(file: &KeyFile, network: Network) -> Result<Keys> {
     Zeroizing::new(hex::decode(&file.threshold_keys).map_err(|_| internal("keys.json holds a malformed key share"))?);
   let threshold_keys = ThresholdKeys::<Ed25519>::read(&mut Cursor::new(bytes.as_slice()))
     .map_err(|_| internal("keys.json holds a malformed key share"))?;
-  let keys = build(threshold_keys, network)?;
+  let mut keys = build(threshold_keys, network)?;
+  keys.paper = file.paper;
   if hex::encode(keys.spend_pub) != file.spend_pub
     || hex::encode(keys.view_priv) != file.view_priv
     || keys.threshold != file.threshold
@@ -145,6 +150,7 @@ pub fn to_file(keys: &Keys, network: Network) -> KeyFile {
     spend_pub: hex::encode(keys.spend_pub),
     view_priv: hex::encode(keys.view_priv),
     threshold_keys: hex::encode(keys.threshold_keys.serialize().as_slice()),
+    paper: keys.paper,
   }
 }
 

@@ -5,15 +5,17 @@
  *   setup        only the key ceremony; prints vault address, public spend key and private view key
  *   run          only the run phase; fails when setup was never completed
  *   admin ...    operator commands (src/cli/admin.ts)
+ *   recover ...  recovery with the offline key: its bridge address, admin messages, the sweep (src/cli/recover.ts)
  *   healthcheck  exit code 0 when the local daemon reports healthy (used by the container)
  */
 import { App, type Mode } from '../app.js';
 import { ConfigError, loadConfig, type Env } from '../config.js';
 import { errMsg } from '../util.js';
 import { admin } from './admin.js';
+import { recover } from './recover.js';
 import { waitForPeers } from './setup.js';
 
-const USAGE = 'usage: xmrdex-signer <start | setup | run | admin <command> | healthcheck>';
+const USAGE = 'usage: xmrdex-signer <start | setup | run | admin <command> | recover <command> | healthcheck>';
 
 export async function main(args: string[], env: Env): Promise<number> {
   const command = args[0] ?? 'start';
@@ -25,6 +27,7 @@ export async function main(args: string[], env: Env): Promise<number> {
       return res.status === 200 ? 0 : 1;
     }
     if (command === 'admin') return await admin(args.slice(1), env, print);
+    if (command === 'recover') return await recover(args.slice(1), env, print);
     if (command !== 'start' && command !== 'setup' && command !== 'run') {
       print(USAGE);
       return command === '--help' || command === 'help' ? 0 : 1;

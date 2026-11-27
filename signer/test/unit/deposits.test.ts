@@ -127,23 +127,44 @@ describe('deposit watcher: outputs that are recorded with a reason and never sig
     expect(bed.logs.some((l) => l.level === 'error' && String(l.msg).includes('second output'))).toBe(true);
   });
 
-  it('duplicate output key before attestation: exactly one is credited, the largest; the other is rejected', async () => {
-    const small = seed(1, 3);
+  it('duplicate output key before attestation: the first on the chain is credited, the one the vault can spend; a later, LARGER one is rejected', async () => {
+    const first = seed(1, 3);
     await watcher.scan();
-    const large = output(1, { txid: hex32(0xdead), globalIndex: 999, amount: 50n * XMR, blockHeight: 98 });
-    bed.vault.outputs = [large];
+    // The vault daemon lists both and marks the later one as not spendable, whatever its amount.
+    const large = output(1, { txid: hex32(0xdead), globalIndex: 999, amount: 50n * XMR, blockHeight: 98, frozen: true });
+    bed.vault.outputs.push(large);
     bed.vault.confirm(large);
     await scanTwice();
-    expect(bed.ctx.store.depositsByRoute(1).find((r) => r.txid === small.txid)).toMatchObject({ state: 'rejected', duplicate: true, reason: 'duplicate output key' });
-    expect(row(large)).toMatchObject({ state: 'confirming', txid: large.txid, amount: 50n * XMR });
+    expect(bed.ctx.store.depositsByRoute(1).find((r) => r.txid === large.txid)).toMatchObject({ state: 'rejected', duplicate: true, reason: 'duplicate output key', amount: 50n * XMR });
+    expect(row(first)).toMatchObject({ state: 'confirming', txid: first.txid, amount: 2n * XMR });
     expect(signedMints()).toHaveLength(0);
-    // The winner is credited once it has its own confirmations, and only it.
-    bed.vault.heights = { wallet: 110, daemon: 110, synced: true };
-    bed.vault.confirm(large);
+    bed.vault.heights = { wallet: 128, daemon: 128, synced: true };
+    for (const o of bed.vault.outputs) bed.vault.confirm(o);
     await scanTwice();
-    expect(row(large)).toMatchObject({ state: 'attested' });
-    expect(signedMints().map((m) => (m.message as { amount: bigint; txid: string }).amount)).toEqual([50n * XMR]);
+    expect(row(first)).toMatchObject({ state: 'attested' });
+    // Exactly the spendable amount is credited: 2 XMR, never the 50 XMR the vault cannot pay out.
+    expect(signedMints().map((m) => (m.message as { amount: bigint }).amount)).toEqual([2n * XMR]);
     expect(bed.ctx.store.depositsByRoute(1).filter((r) => r.state !== 'rejected')).toHaveLength(1);
+  });
+
+  it('duplicate output key: an EARLIER output found later (rescan, reorganisation) takes the place of one that is not attested yet, also when it is smaller', async () => {
+    const later = seed(1, 3, { amount: 50n * XMR });
+    await watcher.scan();
+    expect(row(later)).toMatchObject({ state: 'confirming' });
+    const earlier = output(1, { txid: hex32(0xdead), globalIndex: 5, amount: 1n * XMR, blockHeight: 80 });
+    bed.vault.outputs = [earlier, { ...later, frozen: true }];
+    bed.vault.confirm(earlier);
+    await scanTwice();
+    expect(row(earlier)).toMatchObject({ state: 'attested', txid: earlier.txid, amount: 1n * XMR });
+    expect(bed.ctx.store.depositsByRoute(1).find((r) => r.txid === later.txid)).toMatchObject({ state: 'rejected', duplicate: true });
+    expect(signedMints().map((m) => (m.message as { amount: bigint }).amount)).toEqual([1n * XMR]);
+  });
+
+  it('an output the vault reports as not spendable is never credited, also when it is the only one this signer sees with that key', async () => {
+    const o = seed(1, 40, { frozen: true, amount: 9n * XMR });
+    await scanTwice();
+    expect(row(o)).toMatchObject({ state: 'rejected', reason: REASONS.unspendable });
+    expect(signedMints()).toHaveLength(0);
   });
 
   it('duplicate output key before attestation: a smaller second output loses; both in one listing give one credit', async () => {
@@ -156,14 +177,12 @@ describe('deposit watcher: outputs that are recorded with a reason and never sig
     expect(signedMints()).toHaveLength(1);
   });
 
-  it('duplicate output key: largest amount wins; ties go to the lowest height, then to the lowest transaction id', () => {
-    const a = { amount: 5n, blockHeight: 10, txid: 'bb' };
-    expect(beats({ ...a, amount: 6n, blockHeight: 99, txid: 'ff' }, a)).toBe(true);
-    expect(beats({ ...a, amount: 4n, blockHeight: 1, txid: '00' }, a)).toBe(false);
-    expect(beats({ ...a, blockHeight: 9, txid: 'ff' }, a)).toBe(true);
-    expect(beats({ ...a, blockHeight: 11, txid: '00' }, a)).toBe(false);
-    expect(beats({ ...a, txid: 'ba' }, a)).toBe(true);
-    expect(beats({ ...a, txid: 'bc' }, a)).toBe(false);
+  it('duplicate output key: the first on the chain wins (lowest height, then lowest global index), as in the vault daemon; the amount plays no part', () => {
+    const a = { blockHeight: 10, globalIndex: 50, amount: 5n };
+    expect(beats({ blockHeight: 9, globalIndex: 99 }, a)).toBe(true);
+    expect(beats({ blockHeight: 11, globalIndex: 1 }, a)).toBe(false);
+    expect(beats({ blockHeight: 10, globalIndex: 49 }, a)).toBe(true);
+    expect(beats({ blockHeight: 10, globalIndex: 51 }, a)).toBe(false);
     expect(beats(a, a)).toBe(false);
   });
 

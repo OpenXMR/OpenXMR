@@ -4,7 +4,7 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { encodeAddress, toHex, viewPubFromPriv } from '@xmrdex/xmr-utils';
 import type { Address, Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { loadConfig, type Env } from '../../src/config.js';
+import { loadConfig, onlinePeers, type Env } from '../../src/config.js';
 import type { Ctx } from '../../src/context.js';
 import type { AdminAction, BridgeStatic, ChainState, ChainWithdrawal, Evm, MintQueuedEvent, WithdrawalRequestedEvent } from '../../src/evm/bridge.js';
 import { digestOf, recoverSigner, requestHash, signMessage, type BridgeDomain, type BridgeMessage } from '../../src/evm/eip712.js';
@@ -341,6 +341,10 @@ export class FakeEvm implements Evm {
     this.adminActions.set(id, { ...(await this.adminAction(id)), kind: 'unpause', executableAt: this.chain.blockTime + this.staticInfo.adminDelay, epoch: this.chain.epoch, pauseCount: this.chain.pauseCount });
     return { txHash: this.record('proposeUnpause', [deadline, sigs]), id };
   }
+  async proposeAdmin(fn: string, args: readonly unknown[]): Promise<{ txHash: Hex; id: bigint }> {
+    const id = this.chain.nextAdminActionId++;
+    return { txHash: this.record(fn, [...args]), id };
+  }
   async executeAdmin(id: bigint): Promise<Hex> {
     this.adminActions.delete(id);
     return this.record('executeAdmin', [id]);
@@ -382,7 +386,10 @@ export interface TestBed {
   peerAnswers: Map<string, (to: Address, body: unknown) => unknown>;
 }
 
-export function testBed(options: { i?: number; env?: Env; storePath?: string } = {}): TestBed {
+/** Reference of the opening entry `testBed` puts into the conservation ledger. */
+export const TEST_OPENING = 'unit-test:opening';
+
+export function testBed(options: { i?: number; env?: Env; storePath?: string; /** false: start with an empty conservation ledger. */ ledger?: boolean } = {}): TestBed {
   const clock = { t: 1_700_000_000_000 };
   const now = () => clock.t;
   const cfg = loadConfig(testEnv(options.i ?? 0, options.env));
@@ -392,7 +399,7 @@ export function testBed(options: { i?: number; env?: Env; storePath?: string } =
   const evm = new FakeEvm(cfg.signerKey, now);
   const peerAnswers = new Map<string, (to: Address, body: unknown) => unknown>();
   const peers = {
-    peers: cfg.peers,
+    peers: onlinePeers(cfg),
     call: async (to: Address, method: string, body: unknown) => {
       const answer = peerAnswers.get(method);
       if (!answer) throw new Error(`peer ${to} unreachable`);
@@ -405,6 +412,8 @@ export function testBed(options: { i?: number; env?: Env; storePath?: string } =
     bridgeStatic: evm.staticInfo, solvencyAlarm: false, admin: { pending: [], recoveryAlert: null },
   };
   // Route 1 was first seen registered when the Monero chain was at height 50 (test outputs are above that).
+  // Tests of other things than the conservation ledger start with XMR verified in, as a vault in use has.
+  if (options.ledger !== false) ctx.store.ledgerFunding(TEST_OPENING, 1_000_000n * XMR, 'unit test opening balance');
   ctx.store.recordRoute(1, TEST_ADDRESSES[3] as string, 50);
   ctx.store.setMeta('confirmed_next_route', '2');
   return { ctx, vault, evm, clock, logs, peerAnswers };

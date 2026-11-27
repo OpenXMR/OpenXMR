@@ -22,7 +22,7 @@ beforeEach(() => {
 
 /** An attested deposit in this signer's own store. */
 async function attestedDeposit(n = 1, amount = 200n * XMR) {
-  const o = output(n, { amount, blockHeight: 80 });
+  const o = output(n, { amount, blockHeight: 60 });
   bed.vault.outputs.push(o);
   bed.vault.confirm(o);
   await deposits.scan();
@@ -65,7 +65,7 @@ describe('queue watcher (SG-13)', () => {
   });
 
   it('vetoes a queued mint for a deposit this signer rejected', async () => {
-    const o = output(1, { amount: 200n * XMR, blockHeight: 80, unlockTime: 5000n });
+    const o = output(1, { amount: 200n * XMR, blockHeight: 60, unlockTime: 5000n });
     bed.vault.outputs.push(o);
     await deposits.scan();
     queued(o.pubkey, o.txid, o.amount);
@@ -76,7 +76,7 @@ describe('queue watcher (SG-13)', () => {
   it('does not veto a deposit it rejected only for "deposit predates route": that says when this signer looked, not what the deposit is', async () => {
     bed.ctx.store.recordRoute(2, TEST_ADDRESSES[3] as string, 95);
     bed.evm.routes.set(2, TEST_ADDRESSES[3] as Address);
-    const o = output(1, { amount: 200n * XMR, blockHeight: 80, minor: 2 });
+    const o = output(1, { amount: 200n * XMR, blockHeight: 60, minor: 2 });
     bed.vault.outputs.push(o);
     bed.vault.confirm(o);
     await deposits.scan();
@@ -134,7 +134,7 @@ describe('queue watcher (SG-13)', () => {
     expect(queuedRow(o.pubkey)).toMatchObject({ state: 'open' });
     expect(sentFns()).toEqual([]);
     // Once its own confirmations are reached it attests, and then approves.
-    bed.vault.heights = { wallet: 110, daemon: 110, synced: true };
+    bed.vault.heights = { wallet: 126, daemon: 126, synced: true };
     bed.vault.confirm(o);
     await deposits.scan();
     await queue.run();
@@ -142,7 +142,7 @@ describe('queue watcher (SG-13)', () => {
   });
 
   it('a transaction that exists but is unknown to the wallet is rescanned first; a missed deposit is rescued, not vetoed', async () => {
-    const o = output(1, { amount: 200n * XMR, blockHeight: 80 });
+    const o = output(1, { amount: 200n * XMR, blockHeight: 60 });
     bed.vault.confirm(o);
     queued(o.pubkey, o.txid, o.amount);
     // The wallet "finds" the output only after the rescan.
@@ -163,7 +163,7 @@ describe('queue watcher (SG-13)', () => {
   });
 
   it('a transaction that exists but holds no such output is vetoed after the rescan', async () => {
-    const o = output(1, { amount: 200n * XMR, blockHeight: 80 });
+    const o = output(1, { amount: 200n * XMR, blockHeight: 60 });
     bed.vault.confirm(o);
     queued(hex32(0xabc), o.txid, o.amount);
     await queue.run();
@@ -298,7 +298,7 @@ describe('solvency auditor (SG-21) and reserves (SG-22)', () => {
     store.recordSet({
       setId: 's1', role: 'leader', leader: TEST_ADDRESSES[0] as string, slot: 1, state: 'signed', plan: { withdrawals: [{ id: '1', address: xmrAddress(1), amount: XMR.toString() }], selfPayments: [(2n * XMR).toString()] },
       inputs: [{ pubkey: hex32(0x1001), keyImage: hex32(0x3001) }], extra: '01', fee: 9n, txset: 'aa', complete: true, txid: hex32(0x60), txidOwn: true, txKey: null, conflictTxid: null, note: null,
-    });
+    }, XMR);
     vaultHolds(9n * XMR);
     // The building wallet reports amount = payout + self-payment while the transaction is young.
     bed.vault.outgoing = [{ txid: hex32(0x60), height: null, amount: 3n * XMR - 9n, fee: 9n }];

@@ -2,7 +2,8 @@
  * Development only: mock signer public APIs (SPEC 5.2) and a mock devtools API (SPEC 5.4).
  *
  * Neither real service exists yet. Response shapes are documented in web/README.md and
- * validated by `src/api/*.ts`. Behaviour is simplified: route readiness is a timer, deposits
+ * validated by `src/api/*.ts`. Signed answers (`/v1/signed/*`) are signed with the test signers' keys.
+ * Behaviour is simplified: route readiness is a timer, deposits
  * are injected through `/_mock/*` control calls on the devtools port, and "paying" a
  * withdrawal is a control call that signs `markWithdrawalsPaid` with the test signers.
  */
@@ -34,7 +35,15 @@ export interface MockOptions {
   toolsPort: number
   /** Milliseconds after registration at which each signer reports a route as ready (null = never). */
   readyDelaysMs?: (number | null)[]
+  /**
+   * Test signers (by index) that have no port of their own: the first signer API hands out their signed answers
+   * next to its own, like a public machine relaying a machine without a public port.
+   */
+  relayed?: number[]
 }
+
+/** Same text as `SIGNED_ANSWER.prefix` in src/api/signer.ts (not imported: this file runs in plain Node). */
+const SIGNED_PREFIX = 'xmrdex-signed-answer v1\n'
 
 export interface MockHandle {
   stop: () => void
@@ -69,7 +78,7 @@ export function startMockApis(o: MockOptions): MockHandle {
   const delays = o.readyDelaysMs ?? [300, 900, null]
   const firstSeen = new Map<number, number>()
   const deposits = new Map<number, MockDeposit[]>()
-  const reserveOffset: bigint[] = o.signerPorts.map(() => 0n)
+  const reserveOffset: bigint[] = SIGNER_KEYS.map(() => 0n)
   let moneroHeight = 3000
   const servers: Server[] = []
   const rescans: string[] = []
@@ -88,8 +97,39 @@ export function startMockApis(o: MockOptions): MockHandle {
   const supply = (): Promise<bigint> => c.pub.readContract({ address: o.oxmr, abi: erc20Abi, functionName: 'totalSupply' })
   const pendingTotal = (): Promise<bigint> => c.pub.readContract({ address: o.bridge, abi: xmrBridgeAbi, functionName: 'pendingWithdrawalTotal' }) as Promise<bigint>
 
+  /** What test signer `index` says about a route (the unsigned and the signed endpoint say the same). */
+  const routeState = async (index: number, i: number): Promise<{ route: number; registered: boolean; ready: boolean }> => {
+    const registered = i >= 1 && i < (await nextRoute())
+    if (registered && !firstSeen.has(i)) firstSeen.set(i, Date.now())
+    const delay = delays[index] ?? null
+    return { route: i, registered, ready: registered && delay !== null && Date.now() - (firstSeen.get(i) as number) >= delay }
+  }
+  const reservesState = async (index: number): Promise<{ height: number; vaultBalance: string; supply: string; pendingWithdrawals: string }> => {
+    const s = await supply()
+    const p = await pendingTotal()
+    return { height: moneroHeight, vaultBalance: (s + p + (reserveOffset[index] ?? 0n)).toString(), supply: s.toString(), pendingWithdrawals: p.toString() }
+  }
+  /** A signed answer of test signer `index` (web/README.md, "Signed answers"). */
+  const signedAnswer = async (index: number, kind: 'route' | 'reserves', body: unknown): Promise<{ signer: Address; payload: string; signature: Hex }> => {
+    const account = privateKeyToAccount(SIGNER_KEYS[index % SIGNER_KEYS.length] as Hex)
+    const payload = JSON.stringify({ v: 1, chainId: c.chain.id, bridge: o.bridge, kind, issuedAt: Math.floor(Date.now() / 1000), body })
+    return { signer: account.address, payload, signature: await account.signMessage({ message: SIGNED_PREFIX + payload }) }
+  }
+  const signedRoute = async (index: number, i: number) => {
+    const state = await routeState(index, i)
+    return signedAnswer(index, 'route', { route: i, registered: state.registered, covered: state.ready, ready: state.ready })
+  }
+  const signedReserves = async (index: number) => {
+    const r = await reservesState(index)
+    const queued = ((await c.pub.readContract({ address: o.bridge, abi: xmrBridgeAbi, functionName: 'queuedTotal' })) as bigint).toString()
+    const body = { ...r, unlockedBalance: r.vaultBalance, queuedMints: queued, inFlight: '0', attestedNotMinted: '0', trusted: true, solvent: BigInt(r.vaultBalance) >= BigInt(r.supply) + BigInt(r.pendingWithdrawals), updatedAt: Date.now(), ledger: { verifiedIn: r.vaultBalance, signedOut: '0', available: r.vaultBalance } }
+    return signedAnswer(index, 'reserves', body)
+  }
+
   o.signerPorts.forEach((port, index) => {
     const signer = privateKeyToAccount(SIGNER_KEYS[index % SIGNER_KEYS.length] as Hex).address
+    // Whose signed answers this API hands out: its own, and on the first API those of the signers without a port.
+    const answering = index === 0 ? [index, ...(o.relayed ?? [])] : [index]
     listen(port, async (req, res, url, body) => {
       const path = url.pathname
       if (req.method === 'GET' && path === '/v1/status') {
@@ -108,17 +148,19 @@ export function startMockApis(o: MockOptions): MockHandle {
       }
       const route = /^\/v1\/routes\/(\d+)$/.exec(path)
       if (req.method === 'GET' && route) {
-        const i = Number(route[1])
-        const registered = i >= 1 && i < (await nextRoute())
-        if (registered && !firstSeen.has(i)) firstSeen.set(i, Date.now())
-        const delay = delays[index] ?? null
-        const ready = registered && delay !== null && Date.now() - (firstSeen.get(i) as number) >= delay
-        return reply(res, 200, { route: i, ready })
+        const state = await routeState(index, Number(route[1]))
+        return reply(res, 200, { route: state.route, ready: state.ready })
       }
       if (req.method === 'GET' && path === '/v1/reserves') {
-        const s = await supply()
-        const p = await pendingTotal()
-        return reply(res, 200, { height: moneroHeight, vaultBalance: (s + p + (reserveOffset[index] ?? 0n)).toString(), supply: s.toString(), pendingWithdrawals: p.toString(), outputs: [] })
+        return reply(res, 200, { ...(await reservesState(index)), outputs: [] })
+      }
+      const signed = /^\/v1\/signed\/routes\/(\d+)$/.exec(path)
+      if (req.method === 'GET' && signed) {
+        const i = Number(signed[1])
+        return reply(res, 200, { route: i, answers: await Promise.all(answering.map((who) => signedRoute(who, i))) })
+      }
+      if (req.method === 'GET' && path === '/v1/signed/reserves') {
+        return reply(res, 200, { answers: await Promise.all(answering.map((who) => signedReserves(who))) })
       }
       if (req.method === 'POST' && path === '/v1/routes') {
         const { recipient } = (await body()) as { recipient?: string }

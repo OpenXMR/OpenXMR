@@ -47,6 +47,12 @@ export function hex32(value: unknown, where: string): string {
   return value.replace(/^0x/, '').toLowerCase()
 }
 
+/** A 20-byte EVM address as `0x` + 40 hex characters (any letter case). */
+export function evmAddress(value: unknown, where: string): `0x${string}` {
+  if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(value)) throw new ApiShapeError(`${where} is not an address`)
+  return value as `0x${string}`
+}
+
 export function oneOf<T extends string>(value: unknown, allowed: readonly T[], where: string): T {
   if (typeof value !== 'string' || !(allowed as readonly string[]).includes(value)) throw new ApiShapeError(`${where} is not one of ${allowed.join(', ')}`)
   return value as T

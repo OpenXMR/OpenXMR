@@ -132,7 +132,7 @@ export class SolvencyAuditor {
     const { store, cfg } = this.ctx;
     const confirmed = outgoing.flatMap((t) => (t.height === null ? [] : [{ txid: t.txid, height: t.height, left: this.leftVault(t) }]));
     store.replaceOutgoingAbove(checkpoint, confirmed);
-    const settledHeight = daemonHeight - Math.max(100, 3 * cfg.depositConfirmations);
+    const settledHeight = daemonHeight - Math.max(100, 3 * cfg.depositConfirmationsLarge);
     if (settledHeight > checkpoint) store.setMeta(CHECKPOINT, String(settledHeight));
     return outgoing.flatMap((t) => (t.height === null ? [{ txid: t.txid, left: this.leftVault(t) }] : []));
   }

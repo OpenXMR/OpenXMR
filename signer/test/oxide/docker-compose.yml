@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Chain layer for the oxide (monero-oxide / FROSTLASS) vault tests: a regtest monerod, a faucet wallet,
 # a wallet that receives payouts, Anvil, and thirteen vault daemons (vault1: 1-of-1; vault2-4: 2-of-3;
-# vault5-9: 3-of-5; vault10 and vault11-13: whole signer processes, 1-of-1 and 2-of-3). Compose project
-# oxmr-vaulttest, host ports 28181-28186, 28401-28413 and 28546 on 127.0.0.1
+# vault5-9: 3-of-5; vault10 and vault11-13: whole signer processes, 1-of-1 and 2-of-3; vault14-24: the
+# recovery drill, of which 17 and 21 are the daemons a recovery key is restored on). Compose project
+# oxmr-vaulttest, host ports 28181-28186, 28401-28424 and 28546 on 127.0.0.1
 # only. It shares nothing with the devnet or with the wallet-RPC integration stack (xmrdex-sgtest).
 # Started and removed (down -v) by test/oxide/global-setup.ts.
 #
@@ -46,7 +47,8 @@ x-wallet-rpc: &wallet-rpc
     start_interval: 1s
 
 x-vault: &vault
-  image: oxmr/vault:dev
+  # OXMR_VAULT_IMAGE lets two checkouts on one machine build and run their own image side by side.
+  image: ${OXMR_VAULT_IMAGE:-oxmr/vault:dev}
   build:
     context: ../../../vault
   depends_on:
@@ -179,6 +181,61 @@ services:
       retries: 6
       start_period: 30s
       start_interval: 1s
+  vault14:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-14-0123456789abcdef }
+    ports: ["127.0.0.1:28414:7400"]
+    volumes: ["vault14-data:/data"]
+  vault15:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-15-0123456789abcdef }
+    ports: ["127.0.0.1:28415:7400"]
+    volumes: ["vault15-data:/data"]
+  vault16:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-16-0123456789abcdef }
+    ports: ["127.0.0.1:28416:7400"]
+    volumes: ["vault16-data:/data"]
+  vault17:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-17-0123456789abcdef }
+    ports: ["127.0.0.1:28417:7400"]
+    volumes: ["vault17-data:/data"]
+  vault18:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-18-0123456789abcdef }
+    ports: ["127.0.0.1:28418:7400"]
+    volumes: ["vault18-data:/data"]
+  vault19:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-19-0123456789abcdef }
+    ports: ["127.0.0.1:28419:7400"]
+    volumes: ["vault19-data:/data"]
+  vault20:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-20-0123456789abcdef }
+    ports: ["127.0.0.1:28420:7400"]
+    volumes: ["vault20-data:/data"]
+  vault21:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-21-0123456789abcdef }
+    ports: ["127.0.0.1:28421:7400"]
+    volumes: ["vault21-data:/data"]
+  vault22:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-22-0123456789abcdef }
+    ports: ["127.0.0.1:28422:7400"]
+    volumes: ["vault22-data:/data"]
+  vault23:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-23-0123456789abcdef }
+    ports: ["127.0.0.1:28423:7400"]
+    volumes: ["vault23-data:/data"]
+  vault24:
+    <<: *vault
+    environment: { <<: *vault-env, VAULT_API_TOKEN: test-only-vault-token-24-0123456789abcdef }
+    ports: ["127.0.0.1:28424:7400"]
+    volumes: ["vault24-data:/data"]
 
 volumes:
   monerod-data:
@@ -197,3 +254,14 @@ volumes:
   vault11-data:
   vault12-data:
   vault13-data:
+  vault14-data:
+  vault15-data:
+  vault16-data:
+  vault17-data:
+  vault18-data:
+  vault19-data:
+  vault20-data:
+  vault21-data:
+  vault22-data:
+  vault23-data:
+  vault24-data:

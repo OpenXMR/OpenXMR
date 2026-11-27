@@ -40,6 +40,11 @@ pub struct KeyFile {
   pub view_priv: String,
   /// SECRET: hex of the serialised threshold key share.
   pub threshold_keys: String,
+  /// True for the share of a signer without a machine: the only kind `recovery-export` shows as a
+  /// phrase. Set by the ceremony (the signer process says so) and by `recovery-restore`. Left out of the
+  /// file when false.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub paper: bool,
 }
 
 impl Drop for KeyFile {
@@ -104,6 +109,10 @@ pub struct State {
   pub version: u32,
   /// Number of the next block to scan.
   pub scan_next: u64,
+  /// The block scanning started at when the key was stored. It never changes, so that a share restored
+  /// from paper can scan from the same block. `None` in a state file written before this field existed.
+  #[serde(default)]
+  pub scan_start: Option<u64>,
   /// (block number, block hash) of the most recently scanned blocks, oldest first.
   pub recent: Vec<(u64, String)>,
   /// Subaddresses 1..=this are scanned for.
@@ -118,6 +127,7 @@ impl State {
     State {
       version: 1,
       scan_next,
+      scan_start: Some(scan_next),
       recent: vec![],
       subaddresses: 0,
       outputs: vec![],
@@ -267,6 +277,7 @@ mod tests {
       spend_pub: "aa".repeat(32),
       view_priv: "bb".repeat(32),
       threshold_keys: "cc".repeat(40),
+      paper: false,
     }
   }
 
@@ -283,6 +294,18 @@ mod tests {
     store.save_state(&state).unwrap();
     let again = Store::open(&dir).unwrap();
     assert_eq!(again.load_state().unwrap(), Some(state));
+    fs::remove_dir_all(&dir).unwrap();
+  }
+
+  #[test]
+  fn a_state_file_without_a_scan_start_still_loads() {
+    let dir = temp_dir("oldstate");
+    let store = Store::open(&dir).unwrap();
+    assert_eq!(State::new(42).scan_start, Some(42));
+    let old = br#"{"version":1,"scan_next":50,"recent":[],"subaddresses":0,"outputs":[],"signed":[],"txs":[]}"#;
+    fs::write(dir.join(STATE_FILE), old).unwrap();
+    let state = store.load_state().unwrap().unwrap();
+    assert_eq!((state.scan_next, state.scan_start), (50, None));
     fs::remove_dir_all(&dir).unwrap();
   }
 

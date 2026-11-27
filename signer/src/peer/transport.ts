@@ -41,7 +41,10 @@ export type PeerHandler = (body: unknown, from: Address) => Promise<unknown>;
 export interface PeerClientOptions {
   key: Hex;
   address: Address;
+  /** Every peer that can be called (the key ceremony calls all of them). */
   peers: PeerConfig[];
+  /** The peers of the run phase: `peers` without the offline signers. Default: all. */
+  runPeers?: PeerConfig[];
   timeoutMs: number;
   now: Clock;
   fetchImpl?: typeof fetch;
@@ -55,8 +58,9 @@ export class PeerClient {
     this.fetchImpl = o.fetchImpl ?? fetch;
   }
 
+  /** The peers of the run phase. Signers without a machine are not among them. */
   get peers(): PeerConfig[] {
-    return this.o.peers;
+    return this.o.runPeers ?? this.o.peers;
   }
 
   private async publicKey(peer: PeerConfig): Promise<Hex> {

@@ -31,7 +31,7 @@ export class Relayer {
   /** Leader of the slot acts at once; everybody else only after two slots, as a fallback. */
   private myTurn(r: Running, since: number): boolean {
     const { cfg, now } = this.ctx;
-    return isLeaderNow(r.signers, cfg.signerAddress, now(), cfg.slotSeconds) || now() - since > 2 * cfg.slotSeconds * 1000;
+    return isLeaderNow(r.active, cfg.signerAddress, now(), cfg.slotSeconds) || now() - since > 2 * cfg.slotSeconds * 1000;
   }
 
   private cooledDown(key: string): boolean {

@@ -33,6 +33,53 @@ pub fn network_name(network: Network) -> &'static str {
   }
 }
 
+fn parse_network(text: Option<&str>, problems: &mut Vec<String>) -> Option<Network> {
+  match text {
+    None | Some("mainnet") => Some(Network::Mainnet),
+    Some("stagenet") => Some(Network::Stagenet),
+    Some("testnet") => Some(Network::Testnet),
+    Some(_) => {
+      problems.push("VAULT_NETWORK must be one of mainnet, stagenet, testnet (regtest uses mainnet)".to_owned());
+      None
+    }
+  }
+}
+
+fn parse_scan_from(text: Option<&str>, problems: &mut Vec<String>) -> Option<u64> {
+  let n = text?.parse::<u64>();
+  if n.is_err() {
+    problems.push("VAULT_SCAN_FROM must be a block number".to_owned());
+  }
+  n.ok()
+}
+
+/// What the offline `recovery-*` commands need: no node, no API token, no listener.
+pub struct OfflineConfig {
+  pub data_dir: PathBuf,
+  pub network: Network,
+  pub scan_from: Option<u64>,
+}
+
+/// Parses the part of the environment the offline commands use, with the daemon's own rules.
+pub fn load_offline(env: &HashMap<String, String>) -> std::result::Result<OfflineConfig, Vec<String>> {
+  let mut problems = Vec::new();
+  let raw = |name: &str| env.get(name).map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
+  let data_dir = raw("VAULT_DATA_DIR");
+  if data_dir.is_none() {
+    problems.push("VAULT_DATA_DIR is required (directory for the key share and the scan state)".to_owned());
+  }
+  let network = parse_network(raw("VAULT_NETWORK").as_deref(), &mut problems);
+  let scan_from = parse_scan_from(raw("VAULT_SCAN_FROM").as_deref(), &mut problems);
+  match (data_dir, network) {
+    (Some(data_dir), Some(network)) if problems.is_empty() => Ok(OfflineConfig {
+      data_dir: PathBuf::from(data_dir),
+      network,
+      scan_from,
+    }),
+    _ => Err(problems),
+  }
+}
+
 /// Parses the configuration. `read_file` is injected so that tests need no file system.
 pub fn load(
   env: &HashMap<String, String>,
@@ -61,15 +108,7 @@ pub fn load(
     Some(_) => {}
   }
 
-  let network = match raw("VAULT_NETWORK").as_deref() {
-    None | Some("mainnet") => Some(Network::Mainnet),
-    Some("stagenet") => Some(Network::Stagenet),
-    Some("testnet") => Some(Network::Testnet),
-    Some(_) => {
-      problems.push("VAULT_NETWORK must be one of mainnet, stagenet, testnet (regtest uses mainnet)".to_owned());
-      None
-    }
-  };
+  let network = parse_network(raw("VAULT_NETWORK").as_deref(), &mut problems);
 
   let token = match (raw("VAULT_API_TOKEN"), raw("VAULT_API_TOKEN_FILE")) {
     (Some(_), Some(_)) => {
@@ -97,16 +136,7 @@ pub fn load(
     }
   }
 
-  let scan_from = match raw("VAULT_SCAN_FROM") {
-    None => None,
-    Some(text) => match text.parse::<u64>() {
-      Ok(n) => Some(n),
-      Err(_) => {
-        problems.push("VAULT_SCAN_FROM must be a block number".to_owned());
-        None
-      }
-    },
-  };
+  let scan_from = parse_scan_from(raw("VAULT_SCAN_FROM").as_deref(), &mut problems);
 
   let rpc_timeout_secs = match raw("VAULT_RPC_TIMEOUT_SECONDS") {
     None => 60,
@@ -210,6 +240,26 @@ mod tests {
       e.insert(name.to_owned(), value.to_owned());
       assert!(load(&e, &no_file).is_err(), "{name}={value} must be refused");
     }
+  }
+
+  #[test]
+  fn the_offline_commands_need_only_the_data_directory() {
+    let Ok(c) = load_offline(&env(&[("VAULT_DATA_DIR", "/data")])) else {
+      panic!("the data directory alone should be enough")
+    };
+    assert_eq!(c.network, Network::Mainnet);
+    assert_eq!(c.scan_from, None);
+    let Ok(c) = load_offline(&env(&[
+      ("VAULT_DATA_DIR", "/data"),
+      ("VAULT_NETWORK", "stagenet"),
+      ("VAULT_SCAN_FROM", "77"),
+    ])) else {
+      panic!("network and scan start should be accepted")
+    };
+    assert_eq!((c.network, c.scan_from), (Network::Stagenet, Some(77)));
+    assert!(load_offline(&env(&[])).is_err());
+    assert!(load_offline(&env(&[("VAULT_DATA_DIR", "/data"), ("VAULT_NETWORK", "regtest")])).is_err());
+    assert!(load_offline(&env(&[("VAULT_DATA_DIR", "/data"), ("VAULT_SCAN_FROM", "-1")])).is_err());
   }
 
   #[test]

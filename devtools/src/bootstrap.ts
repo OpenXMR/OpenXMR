@@ -44,7 +44,11 @@ export interface BootstrapPorts {
   registerRoute(recipient: Address): Promise<number>;
   vaultKeys(): Promise<{ spendPub: Hex; viewPriv: Hex; threshold: number }>;
   deriveDepositAddress(spendPub: Hex, viewPriv: Hex, routeIndex: number): string;
-  signerReady(api: string, routeIndex: number): Promise<boolean>;
+  /**
+   * The signers of the bridge that say, in a signed answer served by `api`, that the route is ready
+   * (addresses in lower case). One API hands on the answers of signers that have no public port.
+   */
+  readySigners(api: string, routeIndex: number): Promise<string[]>;
   sendXmr(address: string, pico: bigint): Promise<string>;
   mineBlocks(blocks: number): Promise<void>;
   tokenBalance(token: Address, owner: Address): Promise<bigint>;
@@ -159,9 +163,10 @@ async function seedLaunchPools(s: BootstrapSettings, p: BootstrapPorts, log: (m:
     const address = p.deriveDepositAddress(keys.spendPub, keys.viewPriv, routeIndex);
     log(`deposit address (account 0, index ${routeIndex}): ${address}`);
     await waitFor(p, s, `${keys.threshold} signer(s) to report route ${routeIndex} ready`, async () => {
-      let ready = 0;
-      for (const api of s.signerApis) if (await p.signerReady(api, routeIndex!)) ready++;
-      return ready >= keys.threshold;
+      // Distinct signers count, not URLs: a signer without a public port answers through another one's API.
+      const ready = new Set<string>();
+      for (const api of s.signerApis) for (const signer of await p.readySigners(api, routeIndex!)) ready.add(signer);
+      return ready.size >= keys.threshold;
     });
     depositTxid = await p.sendXmr(address, deposit);
     log(`sent ${deposit} piconero in ${depositTxid}`);

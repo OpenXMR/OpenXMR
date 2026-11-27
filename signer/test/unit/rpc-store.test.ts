@@ -96,6 +96,8 @@ const set = (id: string, withdrawals: string[], over: Partial<PayoutSet> = {}): 
   setId: id, role: 'cosigner', leader: '0xleader', slot: 1, state: 'signing', plan: { withdrawals: withdrawals.map((w) => ({ id: w, address: 'A', amount: '1' })), selfPayments: [] },
   inputs: [{ pubkey: hex32(1), keyImage: hex32(2) }], extra: '01', fee: 5n, txset: null, complete: false, txid: null, txidOwn: false, txKey: null, conflictTxid: null, note: null, ...over,
 });
+/** Records a set; what leaves the vault with it is the sum of its withdrawals (1 each in these tests). */
+const put = (s: Store, x: ReturnType<typeof set>): void => s.recordSet(x, BigInt(x.plan.withdrawals.length));
 const deposit = (n: number, over: Record<string, unknown> = {}) => ({
   outPubkey: hex32(n), txid: hex32(100 + n), globalIndex: n, major: 0, minor: 1, amount: 2n ** 64n - 1n, blockHeight: 10, blockHash: hex32(7), unlockTime: 0n,
   state: 'confirming' as const, reason: null, duplicate: false, ...over,
@@ -105,15 +107,16 @@ describe('store', () => {
   it('creates the schema, and a second open of the same file keeps everything (restart safety)', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'sg-store-')), 'signer.sqlite');
     const a = new Store(file);
-    expect(a.schemaVersion()).toBe(2);
+    expect(a.schemaVersion()).toBe(4);
+    a.ledgerFunding('opening', 100n, 'test');
     a.setMeta('withdrawal_cursor', '41');
     a.insertDeposit(deposit(1));
     a.putAttestation(hex32(1), 1n, 0, '0xsig');
     a.insertWithdrawal({ id: 7n, requester: '0xr', amount: 5n, xmrAddress: 'A', blockNumber: 3n, requestedAt: 0n, decision: 'pay', reason: null });
-    a.recordSet(set('s1', ['7']));
+    put(a, set('s1', ['7']));
     a.close();
     const b = new Store(file);
-    expect(b.schemaVersion()).toBe(2);
+    expect(b.schemaVersion()).toBe(4);
     expect(b.getMeta('withdrawal_cursor')).toBe('41');
     expect(b.liveDeposit(hex32(1))).toMatchObject({ amount: 2n ** 64n - 1n, state: 'confirming' });
     expect(b.attestation(hex32(1), 1n, 0)).toBe('0xsig');
@@ -163,8 +166,9 @@ describe('store', () => {
 
   it('never pay twice: a withdrawal id is bound to one payout set, all or nothing, until the set is released', () => {
     const s = new Store(':memory:');
-    s.recordSet(set('s1', ['1', '2']));
-    expect(() => s.recordSet(set('s2', ['3', '2']))).toThrow(AlreadyBound);
+    s.ledgerFunding('opening', 100n, 'test');
+    put(s, set('s1', ['1', '2']));
+    expect(() => put(s, set('s2', ['3', '2']))).toThrow(AlreadyBound);
     expect(s.getSet('s2')).toBeNull();
     expect(s.boundSet(3n)).toBeNull();
     expect(() => s.updateSet('s1', { state: 'failed' })).toThrow(FailClosed);
@@ -173,7 +177,7 @@ describe('store', () => {
     expect(s.leaderSetByTxid(hex32(5))).toBeNull();
     s.releaseSet('s1', 'released', 'operator');
     expect(s.boundSet(2n)).toBeNull();
-    s.recordSet(set('s2', ['3', '2']));
+    put(s, set('s2', ['3', '2']));
     expect(s.boundSet(2n)?.setId).toBe('s2');
   });
 
@@ -211,18 +215,19 @@ describe('store', () => {
 
   it('refund and payout exclude each other for good, also when the payout set is released later', () => {
     const s = new Store(':memory:');
+    s.ledgerFunding('opening', 100n, 'test');
     s.lockWithdrawal(1n, 'refund');
     s.lockWithdrawal(1n, 'refund');
     expect(() => s.lockWithdrawal(1n, 'payout')).toThrow(FailClosed);
-    expect(() => s.recordSet(set('s1', ['2', '1']))).toThrow(FailClosed);
+    expect(() => put(s, set('s1', ['2', '1']))).toThrow(FailClosed);
     expect(s.getSet('s1')).toBeNull();
     expect(s.withdrawalLock(2n)).toBeNull();
-    s.recordSet(set('s2', ['2']));
+    put(s, set('s2', ['2']));
     s.releaseSet('s2', 'failed', 'x');
     expect(s.withdrawalLock(2n)).toBe('payout');
     expect(() => s.lockWithdrawal(2n, 'refund')).toThrow(FailClosed);
     // A signer that only observed a payout of others is not committed by it.
-    s.recordSet(set('s3', ['3'], { role: 'observer' }));
+    put(s, set('s3', ['3'], { role: 'observer' }));
     expect(s.withdrawalLock(3n)).toBeNull();
   });
 

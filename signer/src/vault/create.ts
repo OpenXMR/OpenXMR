@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** Builds the `VaultBackend` the configuration selects (`VAULT_BACKEND`). */
-import { ceremonyIdOf, configuredSigners, type Config } from '../config.js';
+import { ceremonyIdOf, vaultParticipants, type Config } from '../config.js';
 import type { VaultBackend } from './backend.js';
 import { OxideVault } from './oxide.js';
 import { WalletRpcVault } from './walletRpc.js';
@@ -13,9 +13,10 @@ export function createVault(cfg: Config): VaultBackend {
       daemonRpcUrl: cfg.daemonRpcUrl,
       network: cfg.network,
       threshold: cfg.threshold,
-      signers: configuredSigners(cfg),
+      signers: vaultParticipants(cfg),
       self: cfg.signerAddress,
       peers: cfg.peers.map((p) => p.address),
+      offline: cfg.offlineSigners,
       ceremonyId: ceremonyIdOf(cfg),
       timeoutMs: cfg.rpcTimeoutMs,
     });

@@ -49,6 +49,7 @@ node dist/cli.js start      # setup if needed, then run            (the containe
 node dist/cli.js setup      # only the key ceremony; prints vault address, spend public key, view private key
 node dist/cli.js run        # only the run phase; fails when setup was never completed
 node dist/cli.js admin ...  # operator commands, see RUNBOOK.md
+node dist/cli.js recover ... # recovery with the offline key: its bridge address, admin proposals, the vault sweep (RUNBOOK.md, 9)
 node dist/cli.js healthcheck
 ```
 
@@ -88,6 +89,7 @@ problems (variable names only, never values).
 | `VAULT_API_TOKEN` or `VAULT_API_TOKEN_FILE` | required for `oxide` | The token the vault daemon was started with (at least 32 characters). Never logged |
 | `WALLET_PASSWORD` or `WALLET_PASSWORD_FILE` | required for `wallet-rpc` | Password of the wallet file that holds the multisig key share |
 | `PEERS` | required, except for one signer | The other signers: `<evm address>@<http(s) url>`, comma-separated. A fixed list; nothing is accepted from any other key. Must be empty or unset when `THRESHOLD` is 1 |
+| `OFFLINE_SIGNERS` | none | EVM addresses, comma-separated, of signers of the set that run no machine (a recovery key on paper). They count for the set and the threshold, are never contacted in the run phase and lead no slot. `oxide` only. See "Two machines and an offline recovery key" |
 | `THRESHOLD` | required | M of the M-of-N vault. Must be a majority of the signers (2M > N), at most 16 signers. `1` means a vault with a single signer and is accepted only with `VAULT_BACKEND=oxide` and no `PEERS` |
 | `MONERO_NETWORK` | required | `mainnet`, `testnet` or `stagenet`. Regtest uses `mainnet`. Checked against the node and the bridge |
 | `MONERO_WALLET_RPC_URL` | required for `wallet-rpc` | This signer's own `monero-wallet-rpc` (started with `--wallet-dir`, `--trusted-daemon`) |
@@ -99,7 +101,10 @@ problems (variable names only, never values).
 | `DEPLOYMENTS_FILE` | none | Path of the deployer's `deployments/<chainId>.json`; the signer waits for it |
 | `BRIDGE_DEPLOY_BLOCK` | `0` | Block from which bridge events are read. Must not be later than the deployment block |
 | `EVM_CONFIRMATIONS` | `12` | Depth at which withdrawal requests and route registrations count |
-| `DEPOSIT_CONFIRMATIONS` | `20` | Monero confirmations before a deposit is attested (devnet: 10; never below 10) |
+| `DEPOSIT_CONFIRMATIONS` | `10` | Fast lane: Monero confirmations before a deposit is attested while its block window holds less than `DEPOSIT_LARGE_AMOUNT` (never below 10) |
+| `DEPOSIT_CONFIRMATIONS_LARGE` | `30` | Slow lane: confirmations when the window holds `DEPOSIT_LARGE_AMOUNT` or more. Not below `DEPOSIT_CONFIRMATIONS` |
+| `DEPOSIT_LARGE_AMOUNT` | `50000000000000` | Piconero (50 XMR). Sum of ALL vault deposits inside one window from which every deposit in it takes the slow lane |
+| `DEPOSIT_WINDOW_BLOCKS` | `10` | Length of the window in blocks. Not above `DEPOSIT_CONFIRMATIONS` (see "Deposit confirmations") |
 | `PAYOUT_CONFIRMATIONS` | `DEPOSIT_CONFIRMATIONS` | Monero depth at which a payout counts as paid and `WithdrawalsPaid` is signed (final on the bridge). At least 10, except on the local devnet (`EVM_CHAIN_ID` 31337), where it must be set low explicitly |
 | `DATA_DIR` | `./data` | Directory of the store (`signer.sqlite`). The image sets `/data` |
 | `API_HOST` / `API_PORT` | `0.0.0.0` / `7100` | Listen address of the HTTP server (public API and peer endpoint) |
@@ -126,6 +131,7 @@ problems (variable names only, never values).
 | `RPC_TIMEOUT_MS` / `PEER_TIMEOUT_MS` | `120000` / `30000` | Timeouts of wallet/node/EVM calls and of peer requests |
 
 All signers must use the same `THRESHOLD`, `SLOT_SECONDS`, `EVM_CONFIRMATIONS`, `DEPOSIT_CONFIRMATIONS`,
+`DEPOSIT_CONFIRMATIONS_LARGE`, `DEPOSIT_LARGE_AMOUNT`, `DEPOSIT_WINDOW_BLOCKS`,
 `PAYOUT_CONFIRMATIONS`, `MAX_FEE_PER_PAYOUT`, `MIN_UNLOCKED_OUTPUTS` and `MIN_SPLIT_AMOUNT`. They are exchanged
 in every info-exchange round: a signer refuses to take part with a leader whose values differ and names
 the differing settings in its refusal (leader log: `signing round with a peer failed`, `detail`).
@@ -307,24 +313,28 @@ snapshots in memory; they never reach the wallet. Amounts are decimal strings of
 | Endpoint | Answer |
 |---|---|
 | `GET /health` | `200 {"ok":true,"phase"}`; `503` when halted or a background task stopped |
-| `GET /v1/status` | `signer`, `version`, `phase`, `haltReason`, `epoch`, `moneroHeight`, `evmBlock`, `synced`, `threshold`, `signers`, `vault` (`address`, `spendPub`, `viewPriv`, `network`; `null` before the ceremony is complete), `bridge` (`address`, `chainId`, `paused`, `signerSetMatches`; `null` before it is known), `monero` (`walletHeight`, `daemonHeight`, `importNeeded`), `leader` (`slot`, `address`), `relayer`, `depositConfirmations`, `payoutSets` (counts by state), `signingFailures` (per peer: `refused`, `failed`, `consecutive`, `objections`, `consecutiveObjections`, `lastError`), `solvencyAlarm`, `parkedDeposits` (deposits this signer holds as valid but no longer signs in this epoch: `outPubKey`, `txid`, `route`, `amount`, `note`), `admin` (`pending`: `[{ id, kind, executableAt, approved, vetoAt, stale }]`; `recoveryAlert`: the pending recovery rotation this operator has not approved, or `null`) |
+| `GET /v1/status` | `signer`, `version`, `phase`, `haltReason`, `epoch`, `moneroHeight`, `evmBlock`, `synced`, `threshold`, `signers`, `vault` (`address`, `spendPub`, `viewPriv`, `network`; `null` before the ceremony is complete), `bridge` (`address`, `chainId`, `paused`, `signerSetMatches`; `null` before it is known), `monero` (`walletHeight`, `daemonHeight`, `importNeeded`), `leader` (`slot`, `address`), `relayer`, `depositConfirmations` (fast lane), `depositLanes` (`{ fast: { confirmations }, slow: { confirmations }, largeAmount, windowBlocks }`), `payoutSets` (counts by state), `signingFailures` (per peer: `refused`, `failed`, `consecutive`, `objections`, `consecutiveObjections`, `lastError`), `solvencyAlarm`, `parkedDeposits` (deposits this signer holds as valid but no longer signs in this epoch: `outPubKey`, `txid`, `route`, `amount`, `note`), `admin` (`pending`: `[{ id, kind, executableAt, approved, vetoAt, stale }]`; `recoveryAlert`: the pending recovery rotation this operator has not approved, or `null`) |
 | `GET /v1/routes/:index` | `{ "route", "registered", "covered", "ready" }`. `ready` is true when the route is registered at `EVM_CONFIRMATIONS` depth **and** inside this signer's wallet table. Show a deposit address only when at least `threshold` signers answer `ready` |
 | `POST /v1/routes` `{ "recipient" }` | Relayer only: registers a route, `{ "txHash", "index" }`. Rate-limited per client (`429`) |
 | `POST /v1/rescan` `{ "txid" }` | `{ "accepted": true }`: the wallet re-processes that transaction (rescue of a deposit sent before the route was covered). Rate-limited |
-| `GET /v1/deposits?route=<index>` | `{ "route", "requiredConfirmations", "deposits": [{ "outPubKey", "txid", "amount", "blockHeight", "confirmations", "state", "reason"?, "note"?, "epoch"?, "signer"?, "signature"? }], "pending": [{ "txid", "amount", "confirmations": 0, "state": "seen" }] }`. `state` is `confirming`, `attested`, `minted` or `rejected` (with `reason`). `note` carries relay states such as "waiting for capacity under the supply cap" or "vetoed N times: not signed again". Transfers still in the transaction pool are under `pending`: they have no output key yet. An attested deposit carries this signer's `Mint` signature, so anybody can relay |
+| `GET /v1/deposits?route=<index>` | `{ "route", "requiredConfirmations" (fast lane), "lanes" (as `depositLanes` in the status), "deposits": [{ "outPubKey", "txid", "amount", "blockHeight", "confirmations", "lane" (`fast`, `slow`, or `null` before this signer decided), "requiredConfirmations" (what this deposit needs), "windowAmount", "state", "reason"?, "note"?, "epoch"?, "signer"?, "signature"? }], "pending": [{ "txid", "amount", "confirmations": 0, "state": "seen" }] }`. `state` is `confirming`, `attested`, `minted` or `rejected` (with `reason`). `note` carries relay states such as "waiting for capacity under the supply cap" or "vetoed N times: not signed again". Transfers still in the transaction pool are under `pending`: they have no output key yet. An attested deposit carries this signer's `Mint` signature, so anybody can relay |
 | `GET /v1/withdrawals/:id` | `{ "id", "status" }` with `status` `unknown`, `pending`, `paid` or `refunded`; when known also `requester`, `amount`, `xmrAddress`, `decision` (`pay` / `refund`), `reason`?, `xmrTxid`?, `payout`? (`state`, `txid`?, `fee`) |
-| `GET /v1/reserves` | `{ "height", "vaultBalance", "unlockedBalance", "supply", "pendingWithdrawals", "queuedMints", "inFlight", "attestedNotMinted", "trusted", "solvent", "updatedAt", "outputs": [{ "outputKey", "amount", "height", "txid", "route", "isSpent", "spent": { "keyImage", "txid" } \| null }] }`. `trusted` is false while outputs await an info exchange or heights differ (the balance may then be wrong and `solvent` is `null`). Every output can be checked with the public view key and a node; a spent one with `/is_key_image_spent` and its spending transaction |
+| `GET /v1/signed/routes/:index` | `{ "route", "answers": [{ "signer", "payload", "signature" }] }`: this signer's answer and the answers of its peers, each signed by its author. `payload` is JSON text `{"v":1,"chainId","bridge","kind":"route","issuedAt":<unix s>,"body":{"route","registered","covered","ready"}}`; `signature` is an EIP-191 signature by the signer key over `"xmrdex-signed-answer v1\n" + payload`. A reader counts distinct on-chain signers with a valid, fresh (120 s) answer, not URLs |
+| `GET /v1/signed/reserves` | The same envelope with `kind: "reserves"` and the reserve figures and ledger totals of each signer (no output list); `503` while nobody has audited yet |
+| `GET /v1/reserves` | `{ "height", "vaultBalance", "unlockedBalance", "supply", "pendingWithdrawals", "queuedMints", "inFlight", "attestedNotMinted", "trusted", "solvent", "updatedAt", "ledger": { "verifiedIn", "signedOut", "available" }, "outputs": [{ "outputKey", "amount", "height", "txid", "route", "isSpent", "spent": { "keyImage", "txid" } \| null }] }`. `trusted` is false while outputs await an info exchange or heights differ (the balance may then be wrong and `solvent` is `null`). Every output can be checked with the public view key and a node; a spent one with `/is_key_image_spent` and its spending transaction |
 
 ## How the money paths work
 
 **Deposits.** An output is signed only when, at the same moment: wallet and node are at the same height;
-it has `DEPOSIT_CONFIRMATIONS`; account 0, subaddress index of a route this signer has seen registered at
+it has the confirmations of its lane (see "Deposit confirmations"); account 0, subaddress index of a route this signer has seen registered at
 confirmed depth, and its block is not older than that first sighting ("deposit predates route");
 `unlock_time` 0 (read from `get_transfers`, the per-output call has no such field); a plain transfer, not
 a coinbase; amount at least `minDeposit`; the wallet still reports the recorded data; the node still has
 the transaction in the recorded block (reorg guard); the bridge is not paused. Among outputs with the same
-one-time key seen before attestation exactly one is credited: the largest amount, ties by lowest height,
-then lowest txid; the others are recorded as "duplicate output key". An attested deposit keeps its place.
+one-time key exactly one is credited: the FIRST on the chain (lowest height, then lowest global index),
+which is the one the vault daemon spends; the others are recorded as "duplicate output key", and an output
+the vault reports as not spendable is never credited at all. An attested deposit keeps its place; if the
+vault later reports it as not spendable, the conservation ledger takes it back and says so at error level.
 The `Mint` message names the route's recipient and the deposit's attempt number. One signature per output
 key, epoch and attempt: after a veto (attempt + 1) a deposit this signer still holds as valid is signed
 again, at most `MAX_MINT_ATTEMPTS` times per epoch. Then it is parked: listed under `parkedDeposits` in
@@ -385,6 +395,140 @@ answer is sealed with the same key and bound to the request. Before the bridge i
 ceremony is served, and only to configured peers; afterwards the sender must also be in the on-chain
 signer set.
 
+## Conservation ledger
+
+Each signer keeps its own append-only record (`ledger` table; the database refuses UPDATE and DELETE, and
+a start refuses totals that do not match the entries) of XMR it **verified entering** the vault and XMR
+it **signed out**. Before every payout signature, as leader and as co-signer, in the same store
+transaction that binds the withdrawals: if `signed out + this payout > verified in`, nothing is signed
+(peer refusal `ledger`, log `CONSERVATION LEDGER` at error level). This is in addition to the solvency
+auditor, which compares the vault balance with the supply. Nothing in it is ever taken from a peer.
+
+| What | How it is counted |
+|---|---|
+| Deposit | In, when this signer attests it, at the amount it saw, once per output key |
+| Liquidity-bootstrap deposit | An ordinary route deposit: counted when attested, in its lane |
+| Payout | Out, when the set is recorded: inputs minus change minus self-payments, that is the payouts **plus the fee** (equal to the burned amounts). Change and self-payments stay in the vault and are not counted |
+| A set under which no signature left the process | Taken back (`payout-void`) when the set is released as `failed`; counted again if the same proposal is prepared again |
+| A set released by the operator (`admin release-payout`) | Taken back: the operator states it can never be mined |
+| Refund | Nothing: no XMR leaves the vault |
+| Re-organised deposit | Taken back (`deposit-void`, error log) when the vault no longer lists the attested output, lists it with another amount, or reports it as not spendable; counted again when it is back unchanged |
+| Payout by other signers (this one did not sign) | Out (`observed`), once verified on its own node with the proof of payment; also when that exceeds its own "in", which is then logged at error level |
+| Transfer to the vault's primary address (recovery sweep into a new vault, a top-up of fees) | Not counted by itself (not a route). `admin ledger-fund <txid>`: counted after this signer verified on its own vault daemon and node that the output exists, is a plain transfer with unlock time 0, has the slow lane's confirmations, and is not the vault's own change |
+| Recovery sweep out of the old vault | `recover sweep --record` notes it as out (`sweep`), uncapped: it closes the vault |
+| Restored or replaced signer (new store, vault in use) | Starts empty and signs nothing. `admin ledger-rebuild` (only on an empty ledger, only with complete books): in = route outputs on its own chain view that pass the first-sight rules, have the slow lane's confirmations and that the bridge has minted (one per output key); out = everything its own vault daemon shows as having left the vault. Funding entries are added again with `ledger-fund`. Not rebuilt: signatures the lost store had given for a payout not yet on the chain (RUNBOOK.md, 10) |
+
+Limits: a deposit that the other signers minted and this one never attested (it rejected it for "predates
+route", or was away) is not in its ledger; when such amounts are withdrawn this signer refuses and an
+operator must look. With two machines both must attest every mint, so the two ledgers move together.
+Tests: `test/unit/ledger.test.ts`.
+
+## Two machines and an offline recovery key
+
+The owner's custody: a 2-of-3 vault and a 2-of-3 bridge signer set. **A** faces the network (public API,
+relayer). **B** has no public port and is reached only by A over a private tunnel
+(`infra/docs/two-servers.md`). **C** is a key on paper and runs nowhere.
+
+- **Configuration.** On A: `PEERS=<B>@<url>`, `OFFLINE_SIGNERS=<C>`, `THRESHOLD=2` (B alike). C counts for
+  the set and the threshold, is never asked (also not by `PAYOUT_REQUIRE_ALL_PEERS`, which means all
+  signers with a machine) and leads no slot: slots rotate over A and B.
+- **Bridge signer set: three keys, threshold 2; C's bridge key is offline too and comes from the same
+  phrase.** Why not two keys: with [A, B] and threshold 2 a dead machine leaves one signature, and the
+  bridge could never be rotated, re-keyed or unpaused again; with threshold 1, A alone could mint. With
+  [A, B, C] and threshold 2, one machine plus the paper can do everything, and A alone can do nothing
+  that needs a threshold.
+- **The paper** holds one BIP-39 English phrase of 24 words. Its 256 bits are C's share of the vault key
+  (`vault/README.md`, "Recovery key on paper"); its standard Ethereum account (BIP-39 seed, BIP-32,
+  `m/44'/60'/0'/0/0`) is C's bridge key (`recover address`). To use the share one also needs the vault's
+  public package (threshold, total, C's number, group key, verification shares, scan start): not secret,
+  printed by `recovery-verify`, kept on A and B and wherever convenient, and checked against the phrase
+  when restoring.
+- **Ceremony.** A temporary third vault daemon and signer (data on tmpfs) take part under a throwaway
+  address; the share is shown once as the phrase, typed back to prove it restores, and the machine is
+  wiped. The vault numbers the signers with a machine first and offline ones last, so C keeps its number
+  although its permanent address only exists afterwards. RUNBOOK.md, section 1a.
+- **Signed answers.** B answers "is route N ready" and "what are your reserves" through A, signed with its
+  signer key (`GET /v1/signed/...`). The app and the e2e suite count signed, fresh answers of distinct
+  on-chain signers; A can withhold B's answer or replay one for up to 120 s, not make one.
+- **Recovery.** `recover sweep` (survivor's vault daemon + a daemon restored from the phrase) moves the
+  vault; `recover propose ... --phrase-stdin` signs the bridge's admin messages with the survivor's key
+  and C's (bridge address from `BRIDGE_ADDRESS` or `DEPLOYMENTS_FILE`, as `admin`). RUNBOOK.md, section 9.
+- **No paper copy of A's or B's share.** The vault daemon shows a share as a phrase only when the
+  ceremony made it for a signer listed in its own `OFFLINE_SIGNERS` (the temporary machine); on A and B
+  `recovery-export` refuses.
+
+**Never-pay-twice with an offline key.** The default `PAYOUT_REQUIRE_ALL_PEERS=true` was added because,
+with more signers than the threshold, a dishonest leader could have one withdrawal co-signed by two
+different groups. Here a payout needs two of {A, B, C} and C signs nothing unless the owner takes the
+paper out: the only possible group is {A, B}, each of which binds a withdrawal to one payout set on disk
+before it signs. So the check is complete without asking C, and payouts do not wait for it. What stays
+open: whoever holds the paper and one machine can sign anything (that is what a 2-of-3 is), and during a
+recovery the sweep is run by the operator with the tool, outside the daemons' bindings.
+
+### What a fully compromised A can and cannot do
+
+Can: stop serving (deposit addresses are not shown, mints are not relayed, payouts stall in its slots);
+withhold or delay B's signed answers; `pause()`; cancel pending admin proposals and veto queued mints
+(each veto costs one of `MAX_MINT_ATTEMPTS`); refuse to co-sign, so nothing is paid or minted; read
+every deposit, withdrawal address and amount (public anyway through the view key); propose payouts and
+admin messages, which B checks itself; spend its own gas; lie on its own public API (unsigned endpoints,
+its own signed answers).
+
+Cannot, without B or the paper: mint (B signs `Mint` only for an output its own vault daemon and node
+show with the lane's confirmations); move XMR (B rebuilds every proposal from its own outputs and signs
+only Pending withdrawals it read itself from the chain, at `amount - feeShare`, with change to the
+vault, within its own ledger and solvency check); pay a withdrawal twice (B's binding); mark an unpaid
+withdrawal as paid or refund one that was paid (B signs `WithdrawalsPaid` only for a set it signed and
+sees confirmed, `Refund` only by its own address validation); change signers, vault keys or limits or
+unpause (threshold; B's daemon signs for a peer only `Unpause` and `CancelRecovery`, and only for a
+digest its operator approved); forge an answer of B; learn B's key share, signer key or nonces (peer
+bodies are sealed to B's key); stop a recovery rotation (cancelling it needs the threshold).
+
+Known gaps: A chooses the rings, the fee (no lower bound) and the transaction seed of a payout
+(`vault/README.md`); A can keep the bridge paused or stalled until the owner rotates it out with B and
+the paper (`recoveryDelay`); the web app is served from wherever it is hosted, and a host under A's
+control can show a wrong page (the deposit address itself is derived in the browser from the bridge).
+
+## Deposit confirmations
+
+Owner decision of 2026-11-27; it replaces the single figure of SPEC D14 (20). There is no cap, hourly
+limit or delay on deposits in the signer; this rule is the only one.
+
+- **Fast lane: 10 confirmations. Slow lane: 30.** The lane is not decided by the deposit's own amount but
+  by the SUM of everything the vault received on route addresses (account 0, subaddress index 1 and up,
+  all routes, credited or not) in a window of 10 consecutive blocks.
+- **Exact rule.** A deposit in block `h` is slow when any 10 consecutive blocks that contain `h` hold
+  50 XMR or more of such outputs: for some `s` in `[h-9, h]`, the blocks `s .. s+9` together hold that
+  much. So a large deposit split into many transactions, routes or neighbouring blocks stays slow in
+  every part. `src/deposits/rules.ts` (`laneOf`).
+- **What counts.** Every output to a route address, whatever happens to it later (below the minimum,
+  unknown route, time-locked, duplicate key). Outputs to the vault's primary address do not count: that
+  is where the vault's own change returns, and nothing sent there is credited.
+- **Deterministic.** The answer depends only on the chain. `DEPOSIT_WINDOW_BLOCKS` may not exceed
+  `DEPOSIT_CONFIRMATIONS`; then the last block of the last window around `h` (`h+9`) is on the chain
+  before a deposit in `h` can have 10 confirmations, so when a signer decides, nothing that can still
+  arrive can change the decision. The signers compare the four settings in every info-exchange round.
+- **Deposits arriving later.** Until a deposit is attested its lane is computed again on every scan from
+  the full output list; one in a later block inside the window moves it to the slow lane (logged).
+- **A deposit already attested at 10.** Because of the rule above no later block shares a window with it;
+  the case cannot arise without a reorganisation. What an attacker can still get into the fast lane is
+  less than 50 XMR per 10 blocks, by spreading deposits out. A reorganisation of depth `d` (10 <= `d` < 30)
+  can therefore undo fast-lane deposits in at most `d - 9` blocks: less than `50 XMR x ceil((d - 9) / 10)`,
+  that is under 100 XMR for anything short of 30 blocks. From 30 blocks on the slow lane is exposed too.
+- **Reorganisations.** A deposit that moves to another block is counted again there and its lane is
+  decided again; the reorg guard checks the node for the lane's confirmations before signing. An
+  attestation that was given is not withdrawn: after a reorganisation deeper than the lane, the bridge
+  holds a mint without a deposit, which the solvency auditor and the conservation ledger then report.
+- **Where signers can differ.** Each signer only sees outputs to subaddresses its vault watches
+  (`nextRouteIndex + ROUTE_MARGIN`). An output to an index beyond that, or one found late through a rescan,
+  can be counted by one signer and not by another; the deposit is then minted when `threshold` signers
+  have reached their own figure, between 10 and 30 confirmations.
+- `PAYOUT_CONFIRMATIONS` still defaults to `DEPOSIT_CONFIRMATIONS` (now 10, before 20).
+- The public API states the rule (`depositLanes`, `lanes`) and, per deposit, `lane`,
+  `requiredConfirmations` and `windowAmount`. The web Bridge page shows them.
+
+Tests: `test/unit/lanes.test.ts`.
+
 ## Decisions where the specification was open
 
 1. **Fee payers.** Only payouts pay the fee, never self-payments: the vault must send out exactly what was
@@ -405,6 +549,7 @@ signer set.
 7. **While the bridge is paused** nothing is attested, proposed or co-signed; refunds, `WithdrawalsPaid`,
    info exchanges and the watchers continue.
 8. **`THRESHOLD` must be a majority** (2M > N), and **`DEPOSIT_CONFIRMATIONS` below 10 is refused**.
+   SPEC D14 (20 confirmations) is superseded by the two lanes above; `SPEC.md` still shows the old figure.
 9. **Approvals.** `admin approve <id>` approves a pending proposal for the watcher; `admin approve
    <0xdigest>` allows signing one admin message for a peer. An operator who approved an Unpause digest
    has thereby approved the proposal made from it.
@@ -424,9 +569,12 @@ signer set.
    operators who answer within half the delay.
 4. **A recovery rotation needs threshold signatures to stop.** If fewer than M signers are honest and
    reachable within `recoveryDelay`, it executes. The daemon can only raise the alarm.
-5. **A deposit can be blocked by anyone.** The view key is public, so anyone who sees a deposit in the pool
-   can send a second output with the same one-time key. The rule "largest wins" credits the larger one;
-   an attacker who outbids the deposit redirects nothing but turns the smaller output into a loss.
+5. **A repeated one-time key.** The view key is public, so anyone who sees a deposit can send a second
+   output with the same one-time key. Only one of the two can ever be spent. Signer and vault daemon
+   follow one rule: the first on the chain is credited and spent, a later one is neither (its sender
+   loses it). An attacker who gets his output mined BEFORE the deposit (same block and lower index, or a
+   front-run from the pool) takes the deposit's place: the user is then credited the attacker's amount,
+   not his own, and his own output is lost. The bridge never credits more than the vault can spend.
 6. **"Deposit predates route" is a local observation.** A signer that first sees a route late rejects a
    deposit the others accept. With fewer than M early signers the deposit stays uncredited.
 7. **Paying the fee from payouts** makes the paid amount depend on the batch size. **Change splitting**
@@ -445,8 +593,11 @@ See `REVIEW.md` for the findings and their status. Open, to be closed before mai
 - **`POST /v1/rescan` (S-8)** does not trigger an info exchange itself (the next leader round does), and
   the rate limits key on the socket address: do not put the public API behind a shared-address proxy.
 - **Integrated-address withdrawals (S-9)** are paid only when they are the oldest pending request.
-- **Duplicate one-time keys (S-10).** "Largest wins" assumes the wallet keeps the larger output; this was
-  not confirmed against a real wallet with two outputs of the same key.
+- **Duplicate one-time keys (S-10).** The rule is "first on the chain, and never what the vault reports as
+  not spendable" on both sides (unit tests here and in `vault/`). It was **not produced on a chain**: no
+  tool at hand creates two outputs with one key. On the wallet-RPC backend it relies on the wallet's
+  `frozen` flag, which `monero-wallet-rpc` is not known to set for such outputs by itself: that backend
+  may credit the first output while the wallet treats another one as the spendable one. Unverified.
 
 ## Tests
 
@@ -459,9 +610,11 @@ npm run test:integration    # wallet-RPC backend: needs Docker and the image xmr
 ```
 
 The oxide suite starts its own chain layer (`test/oxide/docker-compose.yml`, compose project
-`oxmr-vaulttest`: regtest `monerod`, two wallet RPCs, Anvil and thirteen vault daemons on 127.0.0.1
-ports 28181 to 28186, 28401 to 28413 and 28546; signers on 28111 and 28121 to 28123) and removes it
-afterwards, volumes included. `OXTEST_KEEP=1` leaves it running.
+`oxmr-vaulttest`: regtest `monerod`, two wallet RPCs, Anvil and twenty-four vault daemons on 127.0.0.1
+ports 28181 to 28186, 28401 to 28424 and 28546; signers on 28111, 28121 to 28123 and 28131 to 28133) and
+removes it afterwards, volumes included. `OXTEST_KEEP=1` leaves it running. `OXMR_VAULT_IMAGE=<name>`
+builds and runs the vault daemon image under another name (two checkouts on one machine). The suite
+needs the compiled bridge: `npm ci` in `contracts/`, `forge build` in `contracts/bridge`.
 
 - `test/unit/rounds.test.ts`: the withdrawal processor on a backend with a commitment round, with a mocked
   vault: both signing rounds on leader and co-signer, every refusal, what a failed attempt leaves behind,
@@ -477,6 +630,20 @@ afterwards, volumes included. `OXTEST_KEEP=1` leaves it running.
 - `test/oxide/flow.itest.ts`: whole signer processes with the real bridge on Anvil, as one signer (1-of-1)
   and as three (2-of-3): ceremony, deposit to mint, withdrawal to payout to `markWithdrawalsPaid`, a second
   payout from the change, reserves equal to the supply.
+- `test/oxide/recovery.itest.ts`: the recovery drill (also `npm run drill:recovery` in the repo root).
+  Whole signer processes, the real bridge, the operator's commands. Setup as in RUNBOOK 1a: two machines
+  and a temporary third one make a 2-of-3 vault, the third share is exported as a phrase (refused without
+  the flag, refused on the two machines), proven with `recovery-verify`, its machine destroyed; the bridge
+  holds [A, B, C] with threshold 2 and the default deposit lanes; deposit to mint and withdrawal to payout
+  with A and B alone. Then machine A is destroyed: B pauses; B alone cannot propose anything; a new
+  ceremony; the phrase is restored on a fresh daemon (a wrong phrase and a wrong package are refused);
+  `recover sweep` refuses locked change, a single daemon, the old vault as destination and a fee above
+  the limit, then moves everything; the old vault is empty and the new one holds the old balance minus
+  the sweep fee; `recover propose` with B's key and the phrase sets the vault keys and rotates the
+  signers; the new machines count the sweep with `admin ledger-fund` (refused before 30 confirmations),
+  the fee is replaced, the new set unpauses, balance equals supply to the piconero, and a deposit and a
+  withdrawal work on the new vault. The same again with machine B destroyed and A plus the second
+  phrase. Last: no phrase, share or throwaway key in any signer log, daemon log or API answer of the run.
 
 `npm run test:rounds` skips eight tests that only make sense for the wallet-RPC backend, because they
 test the single `payout/sign` message that carries a transaction set from co-signer to co-signer. Each
@@ -507,6 +674,9 @@ the signers listen on 28101 to 28103) and removes it afterwards, volumes include
 it running. It never touches the devnet (`xmrdex-devnet`). The bridge is deployed from the compiled
 artifact in `contracts/bridge/out/`.
 
+- `test/unit/lanes.test.ts`, `ledger.test.ts`, `topology.test.ts`, `recover.test.ts`: confirmation lanes;
+  the conservation ledger; offline signers and signed answers; the recovery command (phrase vectors,
+  admin messages, sweep refusals against scripted daemons).
 - `test/review/reviewFindings.test.ts`: regression tests for the review findings that were fixed (part of
   `npm test`).
 - `vault.itest.ts`: every wallet and node call, and every `VaultBackend` method, on a real 2-of-3 wallet.

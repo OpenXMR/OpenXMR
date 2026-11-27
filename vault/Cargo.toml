@@ -28,6 +28,9 @@ schnorr-signatures = "=0.5.2"
 ciphersuite = "=0.4.2"
 dalek-ff-group = "=0.5.0"
 transcript = { package = "flexible-transcript", version = "0.3", features = ["recommended"] }
+# The recovery phrase: BIP-39 as an encoding with a checksum (entropy <-> 24 English words). No std, no
+# other languages, no random source.
+bip39 = { version = "=2.2.2", default-features = false, features = ["zeroize"] }
 curve25519-dalek = { version = "4", features = ["zeroize"] }
 zeroize = "1"
 subtle = "2"

@@ -14,12 +14,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { join } from 'node:path';
 import { getAddress, isAddress, type Address } from 'viem';
-import { createApi } from './api/server.js';
+import { createApi, ledgerView } from './api/server.js';
+import { SignedAnswers } from './api/signed.js';
 import { AdminWatcher, registerAdminHandler } from './audit/adminWatcher.js';
 import { pauseBridge, QueueWatcher } from './audit/queueWatcher.js';
 import { SolvencyAuditor } from './audit/solvency.js';
 import { recordedKeys, registerSetupHandler, runCeremony } from './cli/setup.js';
-import { describeConfig, type Config } from './config.js';
+import { describeConfig, onlinePeers, type Config } from './config.js';
 import { running, type Ctx } from './context.js';
 import { DepositWatcher } from './deposits/watcher.js';
 import { ViemEvm, type Evm } from './evm/bridge.js';
@@ -62,6 +63,7 @@ export class App {
   readonly queueWatcher: QueueWatcher;
   readonly auditor: SolvencyAuditor;
   readonly adminWatcher: AdminWatcher;
+  readonly signed: SignedAnswers;
   private readonly tasks: Task[] = [];
   private server: Server | null = null;
   private stopping = false;
@@ -84,7 +86,7 @@ export class App {
     if (cfg.vaultApiToken.length >= 8) log.addSecret(cfg.vaultApiToken);
     const store = new Store(join(cfg.dataDir, 'signer.sqlite'), now);
     const vault = options.vault ?? createVault(cfg);
-    const peers = new PeerClient({ key: cfg.signerKey, address: cfg.signerAddress, peers: cfg.peers, timeoutMs: cfg.peerTimeoutMs, now });
+    const peers = new PeerClient({ key: cfg.signerKey, address: cfg.signerAddress, peers: cfg.peers, runPeers: onlinePeers(cfg), timeoutMs: cfg.peerTimeoutMs, now });
     this.ctx = {
       cfg, log, store, vault, peers, now, phase: 'starting', haltReason: null, keys: null, evm: null, chain: null,
       heights: null, importNeeded: null, pool: [], reserves: null, failures: new Map(),
@@ -100,6 +102,7 @@ export class App {
     this.relayer = new Relayer(ctx);
     this.auditor = new SolvencyAuditor(ctx);
     this.adminWatcher = new AdminWatcher(ctx);
+    this.signed = new SignedAnswers(ctx, () => ledgerView(store));
     this.queueWatcher = new QueueWatcher(ctx, () => this.watcher.scan());
     this.processor = new WithdrawalProcessor(ctx, this.reader, {
       onSynced: () => void this.auditNow(),
@@ -127,6 +130,7 @@ export class App {
       return { signature: ctx.store.attestation(key, decToBig(b.epoch, 'epoch'), asInt(b.attempt, 'attempt')) };
     });
     registerAdminHandler(ctx, this.peerServer);
+    this.signed.register(this.peerServer);
   }
 
   /** Port the HTTP server listens on (after `start`). */
@@ -138,7 +142,7 @@ export class App {
   async start(): Promise<void> {
     const { ctx, cfg } = this;
     ctx.log.info('signer starting', { mode: this.options.mode ?? 'start', config: describeConfig(cfg) });
-    const api = createApi({ ctx, peerServer: this.peerServer, relayer: this.relayer, watcher: this.watcher, healthy: () => this.healthy() });
+    const api = createApi({ ctx, peerServer: this.peerServer, relayer: this.relayer, watcher: this.watcher, healthy: () => this.healthy(), signed: this.signed });
     this.server = api.server;
     await new Promise<void>((resolve, reject) => {
       api.server.once('error', reject);

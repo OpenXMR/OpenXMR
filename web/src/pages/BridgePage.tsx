@@ -9,7 +9,7 @@ import { rd, useContract, useRead } from '../chain/read'
 import { useTokenBalance } from '../chain/hooks'
 import { contractStep, useTxFlow } from '../chain/tx'
 import { useAppConfig, useTokens } from '../config/context'
-import { settle, signerApi } from '../api/signer'
+import { settle, signerApi, strictestLanes } from '../api/signer'
 import { checkXmrAddress } from '../lib/bridge'
 import { formatExact, formatAmount, parseUnits } from '../lib/units'
 import { ActionButton, AmountInput, Notice, Review, Rows, Tabs, TextInput, shortHash } from '../ui/common'
@@ -29,6 +29,11 @@ export function BridgePage() {
   const balance = useTokenBalance(tokens.oxmr)
   const limits = useRead(['bridge-limits', bridge], (w) => readLimits(w, bridge))
   const paused = useRead(['bridge-paused', bridge], (w) => rd<boolean>(w, bridge, xmrBridgeAbi, 'paused'))
+  // The confirmation rule is the signers' own; route 0 is never a deposit route and only carries the rule.
+  const lanes = useRead(['deposit-lanes', config.signerApis.join(',')], async (_w) => {
+    const answers = await Promise.all(config.signerApis.map((api) => settle(signerApi.deposits(api, 0))))
+    return strictestLanes(answers.flatMap((r) => (r.ok && r.data.lanes ? [r.data.lanes] : [])))
+  }, { enabled: config.signerApis.length > 0, refetchMs: 60000 })
   const wallet = useWallet()
   return (
     <div className="page">
@@ -36,7 +41,16 @@ export function BridgePage() {
       <Band label="Bridge">
         <Figure label="Your OXMR" value={wallet.isConnected ? (balance.data === undefined ? undefined : formatAmount(balance.data, 12, { maxFractionDigits: 4 })) : null} unit="OXMR" tone="accent" sub={wallet.isConnected ? 'In your wallet' : 'Connect a wallet'} />
         <Figure label="Bridge" value={paused.data === undefined ? undefined : paused.data ? 'Paused' : 'Running'} tone={paused.data ? 'negative' : undefined} sub={paused.data ? 'Minting and withdrawals are stopped' : 'Minting and withdrawals open'} />
-        <Figure label="Confirmations" value={String(config.monero.confirmations)} unit="blocks" sub={`About ${config.monero.confirmations * 2} min on Monero`} />
+        <Figure
+          label="Confirmations"
+          value={lanes.data && lanes.data.slow > lanes.data.fast ? `${lanes.data.fast} or ${lanes.data.slow}` : String(lanes.data?.fast ?? config.monero.confirmations)}
+          unit="blocks"
+          sub={
+            lanes.data && lanes.data.slow > lanes.data.fast
+              ? `${lanes.data.slow} while ${formatAmount(lanes.data.largeAmount, 12)} XMR or more arrive within ${lanes.data.windowBlocks} blocks`
+              : `About ${(lanes.data?.fast ?? config.monero.confirmations) * 2} min on Monero`
+          }
+        />
         <Figure label="Minimum in / out" value={limits.data ? `${formatExact(limits.data.minDeposit, 12)} / ${formatExact(limits.data.minWithdrawal, 12)}` : undefined} unit="XMR" />
       </Band>
       <Tabs
