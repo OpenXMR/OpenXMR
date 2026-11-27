@@ -1,0 +1,4257 @@
+{
+ "scenarios": [
+  {
+   "name": "status-plain",
+   "cmd": "admin",
+   "args": [
+    "status"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"signer\": \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n  \"bridge\": \"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\n  \"paused\": false,\n  \"pauseCount\": \"0\",\n  \"epoch\": \"1\",\n  \"adminNonce\": \"0\",\n  \"adminDelaySeconds\": 600,\n  \"recoveryDelaySeconds\": 1200,\n  \"threshold\": 2,\n  \"signers\": [\n    \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n    \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\n    \"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\"\n  ],\n  \"pendingRecoveryId\": \"0\",\n  \"pendingAdminActions\": [],\n  \"approvedDigests\": [],\n  \"requestedByPeers\": [],\n  \"autoApprove\": false,\n  \"openPayoutSets\": []\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "status-busy",
+   "cmd": "admin",
+   "args": [
+    "status"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"signer\": \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n  \"bridge\": \"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\n  \"paused\": true,\n  \"pauseCount\": \"3\",\n  \"epoch\": \"2\",\n  \"adminNonce\": \"5\",\n  \"adminDelaySeconds\": 600,\n  \"recoveryDelaySeconds\": 1200,\n  \"threshold\": 2,\n  \"signers\": [\n    \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n    \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\n    \"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\"\n  ],\n  \"pendingRecoveryId\": \"4\",\n  \"pendingAdminActions\": [\n    {\n      \"id\": \"1\",\n      \"kind\": \"unpause\",\n      \"executableAt\": \"2023-11-14T21:56:40.000Z\",\n      \"executable\": true,\n      \"stale\": false,\n      \"approvedHere\": true,\n      \"pauseCount\": \"3\"\n    },\n    {\n      \"id\": \"2\",\n      \"kind\": \"rotate-signers\",\n      \"executableAt\": \"2023-11-14T22:23:20.000Z\",\n      \"executable\": false,\n      \"stale\": false,\n      \"approvedHere\": true,\n      \"signers\": [\n        \"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\n        \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"\n      ],\n      \"threshold\": 2\n    },\n    {\n      \"id\": \"4\",\n      \"kind\": \"recovery-rotation\",\n      \"executableAt\": \"2023-11-14T22:33:20.000Z\",\n      \"executable\": false,\n      \"stale\": false,\n      \"approvedHere\": false,\n      \"signers\": [\n        \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"\n      ],\n      \"threshold\": 1\n    },\n    {\n      \"id\": \"5\",\n      \"kind\": \"set-vault-keys\",\n      \"executableAt\": \"2023-11-14T22:23:20.000Z\",\n      \"executable\": false,\n      \"stale\": true,\n      \"approvedHere\": false,\n      \"spendPub\": \"0x1111111111111111111111111111111111111111111111111111111111111111\",\n      \"viewPriv\": \"0x2222222222222222222222222222222222222222222222222222222222222222\"\n    },\n    {\n      \"id\": \"6\",\n      \"kind\": \"set-limits\",\n      \"executableAt\": \"1970-01-01T00:00:00.000Z\",\n      \"executable\": true,\n      \"stale\": false,\n      \"approvedHere\": false\n    }\n  ],\n  \"approvedDigests\": [\n    \"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  ],\n  \"requestedByPeers\": [\n    {\n      \"digest\": \"0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n      \"what\": \"unpause requested by 0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"\n    }\n  ],\n  \"autoApprove\": false,\n  \"openPayoutSets\": [\n    {\n      \"setId\": \"set-2\",\n      \"state\": \"conflicted\",\n      \"role\": \"cosigner\",\n      \"withdrawals\": [\n        \"3\"\n      ],\n      \"txid\": \"0000000000000000000000000000000000000000000000000000000000000051\",\n      \"conflictTxid\": \"0000000000000000000000000000000000000000000000000000000000000052\",\n      \"note\": \"conflict seen\"\n    },\n    {\n      \"setId\": \"set-3\",\n      \"state\": \"signed\",\n      \"role\": \"observer\",\n      \"withdrawals\": [\n        \"4\"\n      ],\n      \"txid\": \"0000000000000000000000000000000000000000000000000000000000000053\",\n      \"conflictTxid\": null,\n      \"note\": null\n    },\n    {\n      \"setId\": \"set-1\",\n      \"state\": \"signing\",\n      \"role\": \"leader\",\n      \"withdrawals\": [\n        \"1\",\n        \"2\"\n      ],\n      \"txid\": null,\n      \"conflictTxid\": null,\n      \"note\": null\n    }\n  ]\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "status-auto-approve",
+   "cmd": "admin",
+   "args": [
+    "status"
+   ],
+   "fixture": "busy",
+   "env": {
+    "AUTO_APPROVE_ADMIN": "1"
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"signer\": \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n  \"bridge\": \"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\n  \"paused\": true,\n  \"pauseCount\": \"3\",\n  \"epoch\": \"2\",\n  \"adminNonce\": \"5\",\n  \"adminDelaySeconds\": 600,\n  \"recoveryDelaySeconds\": 1200,\n  \"threshold\": 2,\n  \"signers\": [\n    \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n    \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\n    \"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\"\n  ],\n  \"pendingRecoveryId\": \"4\",\n  \"pendingAdminActions\": [\n    {\n      \"id\": \"1\",\n      \"kind\": \"unpause\",\n      \"executableAt\": \"2023-11-14T21:56:40.000Z\",\n      \"executable\": true,\n      \"stale\": false,\n      \"approvedHere\": true,\n      \"pauseCount\": \"3\"\n    },\n    {\n      \"id\": \"2\",\n      \"kind\": \"rotate-signers\",\n      \"executableAt\": \"2023-11-14T22:23:20.000Z\",\n      \"executable\": false,\n      \"stale\": false,\n      \"approvedHere\": true,\n      \"signers\": [\n        \"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\n        \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"\n      ],\n      \"threshold\": 2\n    },\n    {\n      \"id\": \"4\",\n      \"kind\": \"recovery-rotation\",\n      \"executableAt\": \"2023-11-14T22:33:20.000Z\",\n      \"executable\": false,\n      \"stale\": false,\n      \"approvedHere\": true,\n      \"signers\": [\n        \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"\n      ],\n      \"threshold\": 1\n    },\n    {\n      \"id\": \"5\",\n      \"kind\": \"set-vault-keys\",\n      \"executableAt\": \"2023-11-14T22:23:20.000Z\",\n      \"executable\": false,\n      \"stale\": true,\n      \"approvedHere\": true,\n      \"spendPub\": \"0x1111111111111111111111111111111111111111111111111111111111111111\",\n      \"viewPriv\": \"0x2222222222222222222222222222222222222222222222222222222222222222\"\n    },\n    {\n      \"id\": \"6\",\n      \"kind\": \"set-limits\",\n      \"executableAt\": \"1970-01-01T00:00:00.000Z\",\n      \"executable\": true,\n      \"stale\": false,\n      \"approvedHere\": true\n    }\n  ],\n  \"approvedDigests\": [\n    \"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  ],\n  \"requestedByPeers\": [\n    {\n      \"digest\": \"0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n      \"what\": \"unpause requested by 0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"\n    }\n  ],\n  \"autoApprove\": true,\n  \"openPayoutSets\": [\n    {\n      \"setId\": \"set-2\",\n      \"state\": \"conflicted\",\n      \"role\": \"cosigner\",\n      \"withdrawals\": [\n        \"3\"\n      ],\n      \"txid\": \"0000000000000000000000000000000000000000000000000000000000000051\",\n      \"conflictTxid\": \"0000000000000000000000000000000000000000000000000000000000000052\",\n      \"note\": \"conflict seen\"\n    },\n    {\n      \"setId\": \"set-3\",\n      \"state\": \"signed\",\n      \"role\": \"observer\",\n      \"withdrawals\": [\n        \"4\"\n      ],\n      \"txid\": \"0000000000000000000000000000000000000000000000000000000000000053\",\n      \"conflictTxid\": null,\n      \"note\": null\n    },\n    {\n      \"setId\": \"set-1\",\n      \"state\": \"signing\",\n      \"role\": \"leader\",\n      \"withdrawals\": [\n        \"1\",\n        \"2\"\n      ],\n      \"txid\": null,\n      \"conflictTxid\": null,\n      \"note\": null\n    }\n  ]\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "list-plain",
+   "cmd": "admin",
+   "args": [
+    "list"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "[]"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "list-busy",
+   "cmd": "admin",
+   "args": [
+    "list"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "[\n  {\n    \"id\": \"1\",\n    \"kind\": \"unpause\",\n    \"executableAt\": \"2023-11-14T21:56:40.000Z\",\n    \"executable\": true,\n    \"stale\": false,\n    \"approvedHere\": true,\n    \"pauseCount\": \"3\"\n  },\n  {\n    \"id\": \"2\",\n    \"kind\": \"rotate-signers\",\n    \"executableAt\": \"2023-11-14T22:23:20.000Z\",\n    \"executable\": false,\n    \"stale\": false,\n    \"approvedHere\": true,\n    \"signers\": [\n      \"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\n      \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"\n    ],\n    \"threshold\": 2\n  },\n  {\n    \"id\": \"4\",\n    \"kind\": \"recovery-rotation\",\n    \"executableAt\": \"2023-11-14T22:33:20.000Z\",\n    \"executable\": false,\n    \"stale\": false,\n    \"approvedHere\": false,\n    \"signers\": [\n      \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"\n    ],\n    \"threshold\": 1\n  },\n  {\n    \"id\": \"5\",\n    \"kind\": \"set-vault-keys\",\n    \"executableAt\": \"2023-11-14T22:23:20.000Z\",\n    \"executable\": false,\n    \"stale\": true,\n    \"approvedHere\": false,\n    \"spendPub\": \"0x1111111111111111111111111111111111111111111111111111111111111111\",\n    \"viewPriv\": \"0x2222222222222222222222222222222222222222222222222222222222222222\"\n  },\n  {\n    \"id\": \"6\",\n    \"kind\": \"set-limits\",\n    \"executableAt\": \"1970-01-01T00:00:00.000Z\",\n    \"executable\": true,\n    \"stale\": false,\n    \"approvedHere\": false\n  }\n]"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "usage-none",
+   "cmd": "admin",
+   "args": [],
+   "expect": {
+    "runs": [
+     {
+      "code": 1,
+      "lines": [
+       "usage: admin <status | list | pause | propose-unpause [--wait s] | execute <id> | cancel <id> | cancel-recovery <id> [--wait s] | approve <id|0xdigest> | sign <kind> <json> [--deadline unix] | release-payout <setId> [--force] | ledger | ledger-fund <txid> | ledger-rebuild>"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "usage-unknown",
+   "cmd": "admin",
+   "args": [
+    "frobnicate",
+    "x"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 1,
+      "lines": [
+       "usage: admin <status | list | pause | propose-unpause [--wait s] | execute <id> | cancel <id> | cancel-recovery <id> [--wait s] | approve <id|0xdigest> | sign <kind> <json> [--deadline unix] | release-payout <setId> [--force] | ledger | ledger-fund <txid> | ledger-rebuild>"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "pause",
+   "cmd": "admin",
+   "args": [
+    "pause"
+   ],
+   "times": 2,
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "paused; transaction 0x0000000000000000000000000000000000000000000000000000000000000001"
+      ],
+      "error": null
+     },
+     {
+      "code": 0,
+      "lines": [
+       "the bridge is already paused"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "pause",
+      "args": []
+     }
+    ],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "pause-paused",
+   "cmd": "admin",
+   "args": [
+    "pause"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "the bridge is already paused"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "execute",
+   "cmd": "admin",
+   "args": [
+    "execute",
+    "1"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"id\": \"1\",\n  \"kind\": \"unpause\",\n  \"executableAt\": \"2023-11-14T21:56:40.000Z\",\n  \"executable\": true,\n  \"stale\": false,\n  \"approvedHere\": true,\n  \"pauseCount\": \"3\"\n}",
+       "executed; transaction 0x0000000000000000000000000000000000000000000000000000000000000001"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "executeAdmin",
+      "args": [
+       "1"
+      ]
+     }
+    ],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "execute-hex-id",
+   "cmd": "admin",
+   "args": [
+    "execute",
+    " 0x2 "
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"id\": \"2\",\n  \"kind\": \"rotate-signers\",\n  \"executableAt\": \"2023-11-14T22:23:20.000Z\",\n  \"executable\": false,\n  \"stale\": false,\n  \"approvedHere\": true,\n  \"signers\": [\n    \"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\n    \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"\n  ],\n  \"threshold\": 2\n}",
+       "executed; transaction 0x0000000000000000000000000000000000000000000000000000000000000001"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "executeAdmin",
+      "args": [
+       "2"
+      ]
+     }
+    ],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "cancel",
+   "cmd": "admin",
+   "args": [
+    "cancel",
+    "2"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"id\": \"2\",\n  \"kind\": \"rotate-signers\",\n  \"executableAt\": \"2023-11-14T22:23:20.000Z\",\n  \"executable\": false,\n  \"stale\": false,\n  \"approvedHere\": true,\n  \"signers\": [\n    \"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\n    \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"\n  ],\n  \"threshold\": 2\n}",
+       "cancelled; transaction 0x0000000000000000000000000000000000000000000000000000000000000001"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "cancelAdmin",
+      "args": [
+       "2"
+      ]
+     }
+    ],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "execute-none",
+   "cmd": "admin",
+   "args": [
+    "execute",
+    "3"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "no pending admin action 3"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "execute-no-id",
+   "cmd": "admin",
+   "args": [
+    "execute"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "no pending admin action 0"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "cancel-bad-id",
+   "cmd": "admin",
+   "args": [
+    "cancel",
+    "abc"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "Cannot convert abc to a BigInt"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "approve-id",
+   "cmd": "admin",
+   "args": [
+    "approve",
+    "4"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"id\": \"4\",\n  \"kind\": \"recovery-rotation\",\n  \"executableAt\": \"2023-11-14T22:33:20.000Z\",\n  \"executable\": false,\n  \"stale\": false,\n  \"approvedHere\": false,\n  \"signers\": [\n    \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"\n  ],\n  \"threshold\": 1\n}",
+       "approved: this signer will not cancel admin action 4"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved_id:4",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "approve-id-leading-zero",
+   "cmd": "admin",
+   "args": [
+    "approve",
+    "004"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"id\": \"4\",\n  \"kind\": \"recovery-rotation\",\n  \"executableAt\": \"2023-11-14T22:33:20.000Z\",\n  \"executable\": false,\n  \"stale\": false,\n  \"approvedHere\": false,\n  \"signers\": [\n    \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"\n  ],\n  \"threshold\": 1\n}",
+       "approved: this signer will not cancel admin action 004"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:004",
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "approve-none",
+   "cmd": "admin",
+   "args": [
+    "approve",
+    "3"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "no pending admin action 3"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "approve-digest",
+   "cmd": "admin",
+   "args": [
+    "approve",
+    "0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "approved: this signer signs that message when a peer asks, if it is the Unpause (only while paused) or CancelRecovery message for the current nonce and epoch"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved:0xabababababababababababababababababababababababababababababababab"
+    ],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "approve-nothing",
+   "cmd": "admin",
+   "args": [
+    "approve"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "approve needs the id of a pending admin action or the 0x digest of a message"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "approve-bad",
+   "cmd": "admin",
+   "args": [
+    "approve",
+    "0x12"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "approve needs the id of a pending admin action or the 0x digest of a message"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "approve-negative",
+   "cmd": "admin",
+   "args": [
+    "approve",
+    "-1"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "approve needs the id of a pending admin action or the 0x digest of a message"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-rotate",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"],\"threshold\":2}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"primaryType\": \"RotateSigners\",\n  \"message\": {\n    \"signersHash\": \"0x6bbf6ca2f0f21c9d522a6bc25de7ede50655e2abaaa78544a04c4f56dcec13ac\",\n    \"threshold\": 2,\n    \"nonce\": \"0\",\n    \"deadline\": \"1700009999\",\n    \"epoch\": \"1\"\n  },\n  \"digest\": \"0xe1780aed8ab05bad185bfcc67d9f3bfb776ee6c974377a09ce7b847643381c53\",\n  \"signer\": \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n  \"signature\": \"0x2d73e1305cc5e3f5a30a2cf616c473a4e8e411975a76015c1b2233ec0d0f56017b9a5136a967f0cdba13180a2e7bd26e053236b0b6ff9333be118cbd5fb8788f1c\"\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-rotate-default-deadline",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"],\"threshold\":2}"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"primaryType\": \"RotateSigners\",\n  \"message\": {\n    \"signersHash\": \"0x6bbf6ca2f0f21c9d522a6bc25de7ede50655e2abaaa78544a04c4f56dcec13ac\",\n    \"threshold\": 2,\n    \"nonce\": \"5\",\n    \"deadline\": \"1700003600\",\n    \"epoch\": \"2\"\n  },\n  \"digest\": \"0x2dbd9c57d359669a82e86144167a042297db06d66f9302f3ba00dde310e21bde\",\n  \"signer\": \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n  \"signature\": \"0xcaff22079cdca75c43d19c48bbd62265ea4c9e5a2aab65373396bd2eee12549e3eefa895f0a890f240f5cc9d29962f8a7fc8ce7c738aa3d96762bf2b5564bcae1b\"\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-rotate-lower-case",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"signers\":[\"0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266\",\"0x70997970c51812dc3a010c7d01b50e0d17dc79c8\",\"0x90f79bf6eb2c4f870365e785982e1f101e93b906\"],\"threshold\":2}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"primaryType\": \"RotateSigners\",\n  \"message\": {\n    \"signersHash\": \"0x6bbf6ca2f0f21c9d522a6bc25de7ede50655e2abaaa78544a04c4f56dcec13ac\",\n    \"threshold\": 2,\n    \"nonce\": \"0\",\n    \"deadline\": \"1700009999\",\n    \"epoch\": \"1\"\n  },\n  \"digest\": \"0xe1780aed8ab05bad185bfcc67d9f3bfb776ee6c974377a09ce7b847643381c53\",\n  \"signer\": \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n  \"signature\": \"0x2d73e1305cc5e3f5a30a2cf616c473a4e8e411975a76015c1b2233ec0d0f56017b9a5136a967f0cdba13180a2e7bd26e053236b0b6ff9333be118cbd5fb8788f1c\"\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-recovery-rotation",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "recovery-rotation",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"],\"threshold\":2}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"primaryType\": \"RecoveryRotation\",\n  \"message\": {\n    \"signersHash\": \"0x6bbf6ca2f0f21c9d522a6bc25de7ede50655e2abaaa78544a04c4f56dcec13ac\",\n    \"threshold\": 2,\n    \"nonce\": \"0\",\n    \"deadline\": \"1700009999\",\n    \"epoch\": \"1\"\n  },\n  \"digest\": \"0xc9068258e133c514327daee0ff4a4ff6679fae8c2f83b486ecf36d9e6f9ecca9\",\n  \"signer\": \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n  \"signature\": \"0x2e6186f62be950809bbd67cacf5d830e6f77458798d9138cd696d2494790e5b5769a80228c0b250075a1631f15e9e06f0e41693235cf55d08a95dd9922f189ee1b\"\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-vault-keys",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "set-vault-keys",
+    "{\"spendPub\":\"0xABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"viewPriv\":\"0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"primaryType\": \"SetVaultKeys\",\n  \"message\": {\n    \"spendPub\": \"0xABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\n    \"viewPriv\": \"0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\n    \"nonce\": \"0\",\n    \"deadline\": \"1700009999\",\n    \"epoch\": \"1\"\n  },\n  \"digest\": \"0x1a1a831e4464f970d4e0cbf180837f4d5612047230030f6e516f1c9744cb1742\",\n  \"signer\": \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n  \"signature\": \"0x9f896ae0a93d6123bc2300f16319f5a627eb2da4bd215aaab744e20d4234f63a7987ccb26bc1058eab04cdd7294a010b370f2bac394d3d47a8c90bcca6b0bbe41b\"\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-limits",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "set-limits",
+    "{\"supplyCap\":\"1000\",\"mintWindowCap\":\"0x10\",\"mintWindow\":3600,\"instantMintMax\":\"5\",\"largeMintDelay\":\"600\",\"minDeposit\":\"1\",\"minWithdrawal\":\"2\"}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"primaryType\": \"SetLimits\",\n  \"message\": {\n    \"limitsHash\": \"0x367a8848b9b51ff084c6b2584290a4ed1de3496358e36b5c282a50c59c94c536\",\n    \"nonce\": \"0\",\n    \"deadline\": \"1700009999\",\n    \"epoch\": \"1\"\n  },\n  \"digest\": \"0x2d47c87f1b77b867d3971478e68fe8e4068d4fe0f4482239adfbe285e14c0746\",\n  \"signer\": \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n  \"signature\": \"0x94b792392aaaaf58e64f5ba7743da5ade4abd067a1f61f99a5c76d6fcb5966c84fede56e1fd79096f5aaa8fd3003aca4b533d3fee6b9eb35df7c84babd1202811c\"\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-no-kind",
+   "cmd": "admin",
+   "args": [
+    "sign"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "sign: kind must be rotate-signers, recovery-rotation, set-vault-keys or set-limits"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-bad-kind",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "unpause",
+    "{}"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "sign: kind must be rotate-signers, recovery-rotation, set-vault-keys or set-limits"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-bad-deadline",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"],\"threshold\":2}",
+    "--deadline",
+    "soon"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "--deadline needs a number"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-missing-deadline",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"],\"threshold\":2}",
+    "--deadline"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "--deadline needs a number"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-negative-deadline",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"],\"threshold\":2}",
+    "--deadline",
+    "-5"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "--deadline needs a number"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-fraction-deadline",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"],\"threshold\":2}",
+    "--deadline",
+    "1.5"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "The number 1.5 cannot be converted to a BigInt because it is not an integer"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-rotate-threshold-string",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"threshold\":\"1\"}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"primaryType\": \"RotateSigners\",\n  \"message\": {\n    \"signersHash\": \"0xd9c5115d8ca09413513b0348ccd4aa5d5d2b8183823763b527bfd81f40d86f2a\",\n    \"threshold\": 1,\n    \"nonce\": \"0\",\n    \"deadline\": \"1700009999\",\n    \"epoch\": \"1\"\n  },\n  \"digest\": \"0xefd3a990d865ba1e6a14ee7fe6dc5a520dac9b8b1478611dc9f860373a4c73d2\",\n  \"signer\": \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\n  \"signature\": \"0xe7af48620ab176ca195e5e6331af71408dd0d3ba79386f6a4be8a4c7e96d6f0d3ff62bf09dabf493c7566f209c9089e2c02ad7bd2ad050fb6d48141c9e33c6dc1c\"\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-rotate-no-signers",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"threshold\":2}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "Cannot read properties of undefined (reading 'map')"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-rotate-bad-address",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"signers\":[\"0x12\"],\"threshold\":1}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "Address \"0x12\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.58.8"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-rotate-threshold-300",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"threshold\":300}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "Number \"300\" is not in safe 8-bit unsigned integer range (0 to 255)\n\nVersion: viem@2.58.8"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-rotate-no-threshold",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"]}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "The number NaN cannot be converted to a BigInt because it is not an integer"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-vault-keys-short",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "set-vault-keys",
+    "{\"spendPub\":\"0x12\",\"viewPriv\":\"0x34\"}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "Expected bytes32, got bytes1.\n\nVersion: viem@2.58.8"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-vault-keys-missing",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "set-vault-keys",
+    "{}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "Cannot read properties of undefined (reading 'length')"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-limits-missing",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "set-limits",
+    "{\"supplyCap\":\"1\"}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "Cannot convert undefined to a BigInt"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "sign-limits-not-a-number",
+   "cmd": "admin",
+   "args": [
+    "sign",
+    "set-limits",
+    "{\"supplyCap\":\"lots\"}",
+    "--deadline",
+    "1700009999"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "Cannot convert lots to a BigInt"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "release-none",
+   "cmd": "admin",
+   "args": [
+    "release-payout",
+    "nope"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "no such payout set"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "release-no-id",
+   "cmd": "admin",
+   "args": [
+    "release-payout"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "no such payout set"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "release-no-force",
+   "cmd": "admin",
+   "args": [
+    "release-payout",
+    "set-1"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the set is \"signing\". Only a conflicted set is released without --force; read RUNBOOK.md, \"A stuck payout\", first"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "release-force",
+   "cmd": "admin",
+   "args": [
+    "release-payout",
+    "set-1",
+    "--force"
+   ],
+   "fixture": "busy",
+   "commitRound": false,
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "released: withdrawals [\"1\",\"2\"] can be paid by a new payout set"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "released",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "3000000000253"
+    },
+    "vaultCalls": [
+     "release:aabb"
+    ]
+   }
+  },
+  {
+   "name": "release-force-reserved",
+   "cmd": "admin",
+   "args": [
+    "release-payout",
+    "set-1",
+    "--force"
+   ],
+   "fixture": "busy",
+   "commitRound": true,
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "released: withdrawals [\"1\",\"2\"] can be paid by a new payout set",
+       "the vault backend no longer reserves the inputs of this set"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "released",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "3000000000253"
+    },
+    "vaultCalls": [
+     "release:aabb"
+    ]
+   }
+  },
+  {
+   "name": "release-force-vault-down",
+   "cmd": "admin",
+   "args": [
+    "release-payout",
+    "set-1",
+    "--force"
+   ],
+   "fixture": "busy",
+   "failRelease": true,
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "released: withdrawals [\"1\",\"2\"] can be paid by a new payout set",
+       "warning: the vault backend did not lift its reservation (vault daemon down); run the command again when it is reachable"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "released",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "3000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "release-observer",
+   "cmd": "admin",
+   "args": [
+    "release-payout",
+    "set-3",
+    "--force"
+   ],
+   "fixture": "busy",
+   "commitRound": true,
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "released: withdrawals [\"4\"] can be paid by a new payout set"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "released",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "release-paid",
+   "cmd": "admin",
+   "args": [
+    "release-payout",
+    "set-4",
+    "--force"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the set is \"paid\". Only a conflicted set is released without --force; read RUNBOOK.md, \"A stuck payout\", first"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "release-conflict-unknown-tx",
+   "cmd": "admin",
+   "args": [
+    "release-payout",
+    "set-2"
+   ],
+   "fixture": "busy",
+   "conflictTx": null,
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the conflicting transaction has 0 confirmations; 30 are needed before the set is certainly dead"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "release-conflict-few",
+   "cmd": "admin",
+   "args": [
+    "release-payout",
+    "set-2",
+    "--force"
+   ],
+   "fixture": "busy",
+   "conflictTx": {
+    "offset": -1,
+    "inPool": false
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the conflicting transaction has 29 confirmations; 30 are needed before the set is certainly dead"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "release-conflict-pool",
+   "cmd": "admin",
+   "args": [
+    "release-payout",
+    "set-2"
+   ],
+   "fixture": "busy",
+   "conflictTx": {
+    "offset": 5,
+    "inPool": true
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the conflicting transaction has 35 confirmations; 30 are needed before the set is certainly dead"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "release-conflict-dead",
+   "cmd": "admin",
+   "args": [
+    "release-payout",
+    "set-2"
+   ],
+   "fixture": "busy",
+   "conflictTx": {
+    "offset": 0,
+    "inPool": false
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "released: withdrawals [\"3\"] can be paid by a new payout set"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "released",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "4000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "ledger-plain",
+   "cmd": "admin",
+   "args": [
+    "ledger"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"verifiedIn\": \"0\",\n  \"signedOut\": \"0\",\n  \"available\": \"0\",\n  \"newest\": []\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "ledger-busy",
+   "cmd": "admin",
+   "args": [
+    "ledger"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"verifiedIn\": \"105000000000000\",\n  \"signedOut\": \"5000000000253\",\n  \"available\": \"99999999999747\",\n  \"newest\": [\n    {\n      \"seq\": 9,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:6\",\n      \"amount\": \"7\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 10,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:7\",\n      \"amount\": \"8\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 11,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:8\",\n      \"amount\": \"9\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 12,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:9\",\n      \"amount\": \"10\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 13,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:10\",\n      \"amount\": \"11\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 14,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:11\",\n      \"amount\": \"12\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 15,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:12\",\n      \"amount\": \"13\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 16,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:13\",\n      \"amount\": \"14\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 17,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:14\",\n      \"amount\": \"15\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 18,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:15\",\n      \"amount\": \"16\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 19,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:16\",\n      \"amount\": \"17\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 20,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:17\",\n      \"amount\": \"18\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 21,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:18\",\n      \"amount\": \"19\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 22,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:19\",\n      \"amount\": \"20\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 23,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:20\",\n      \"amount\": \"21\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 24,\n      \"kind\": \"observed\",\n      \"ref\": \"seen:21\",\n      \"amount\": \"22\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 25,\n      \"kind\": \"payout\",\n      \"ref\": \"set-1\",\n      \"amount\": \"2000000000000\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 26,\n      \"kind\": \"payout\",\n      \"ref\": \"set-2\",\n      \"amount\": \"1000000000000\",\n      \"note\": null,\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 27,\n      \"kind\": \"observed\",\n      \"ref\": \"set-3\",\n      \"amount\": \"1000000000000\",\n      \"note\": \"0000000000000000000000000000000000000000000000000000000000000053\",\n      \"created\": 1700000000000\n    },\n    {\n      \"seq\": 28,\n      \"kind\": \"payout\",\n      \"ref\": \"set-4\",\n      \"amount\": \"1000000000000\",\n      \"note\": null,\n      \"created\": 1700000000000\n    }\n  ]\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "fund-no-txid",
+   "cmd": "admin",
+   "args": [
+    "ledger-fund"
+   ],
+   "fixture": "fund",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "txid must be 32 bytes of lower-case hex"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "fund-bad-txid",
+   "cmd": "admin",
+   "args": [
+    "ledger-fund",
+    "xyz"
+   ],
+   "fixture": "fund",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "txid must be 32 bytes of lower-case hex"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "fund-unknown",
+   "cmd": "admin",
+   "args": [
+    "ledger-fund",
+    "00000000000000000000000000000000000000000000000000000000000000f2"
+   ],
+   "fixture": "fund",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "this signer's vault sees no output of that transaction to the vault's primary address"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "fund-twice",
+   "cmd": "admin",
+   "args": [
+    "ledger-fund",
+    "0x00000000000000000000000000000000000000000000000000000000000000F1"
+   ],
+   "fixture": "fund",
+   "times": 2,
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "[\n  {\n    \"ref\": \"00000000000000000000000000000000000000000000000000000000000000f1:0000000000000000000000000000000000000000000000000000000000001001\",\n    \"amount\": \"2000000000000\",\n    \"counted\": true\n  },\n  {\n    \"ref\": \"00000000000000000000000000000000000000000000000000000000000000f1:0000000000000000000000000000000000000000000000000000000000001002\",\n    \"amount\": \"3000000000000\",\n    \"counted\": true\n  }\n]",
+       "counted as verified in"
+      ],
+      "error": null
+     },
+     {
+      "code": 0,
+      "lines": [
+       "[\n  {\n    \"ref\": \"00000000000000000000000000000000000000000000000000000000000000f1:0000000000000000000000000000000000000000000000000000000000001001\",\n    \"amount\": \"2000000000000\",\n    \"counted\": false\n  },\n  {\n    \"ref\": \"00000000000000000000000000000000000000000000000000000000000000f1:0000000000000000000000000000000000000000000000000000000000001002\",\n    \"amount\": \"3000000000000\",\n    \"counted\": false\n  }\n]",
+       "nothing new: these outputs are counted already"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "5000000000000",
+     "signedOut": "0"
+    },
+    "vaultCalls": [
+     "outgoing:0",
+     "outgoing:0"
+    ]
+   }
+  },
+  {
+   "name": "rebuild",
+   "cmd": "admin",
+   "args": [
+    "ledger-rebuild"
+   ],
+   "fixture": "rebuild",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"height\": 100,\n  \"deposits\": 1,\n  \"verifiedIn\": \"2000000000000\",\n  \"leftVault\": \"1000000001000\",\n  \"skipped\": [\n    {\n      \"outPubKey\": \"0000000000000000000000000000000000000000000000000000000000001002\",\n      \"why\": \"the bridge has not minted it\"\n    },\n    {\n      \"outPubKey\": \"0000000000000000000000000000000000000000000000000000000000001003\",\n      \"why\": \"not enough confirmations yet; it is counted when this signer attests it\"\n    }\n  ]\n}",
+       "rebuilt. Transfers to the primary address are not part of it: run \"admin ledger-fund <txid>\" for each (RUNBOOK.md, \"Lost or damaged state\")"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "2000000000000",
+     "signedOut": "1000000001000"
+    },
+    "vaultCalls": [
+     "outgoing:0"
+    ]
+   }
+  },
+  {
+   "name": "rebuild-not-empty",
+   "cmd": "admin",
+   "args": [
+    "ledger-rebuild"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the conservation ledger of this store is not empty; it is only rebuilt for a new store"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "unpause-not-paused",
+   "cmd": "admin",
+   "args": [
+    "propose-unpause"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the bridge is not paused"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "unpause-peers-down",
+   "cmd": "admin",
+   "args": [
+    "propose-unpause",
+    "--wait",
+    "0"
+   ],
+   "chain": {
+    "paused": true,
+    "pauseCount": 1
+   },
+   "peers": "down",
+   "expect": {
+    "runs": [
+     {
+      "code": 2,
+      "lines": [
+       "Unpause: digest 0xf5cbffd7a725456eca100a4f48b0ddc588bb76138df9109fe82b72ac590370f5, valid until 2023-11-14T23:13:20.000Z",
+       "only 1 of 2 signatures. On each of these signers run: admin approve 0xf5cbffd7a725456eca100a4f48b0ddc588bb76138df9109fe82b72ac590370f5",
+       "  0x70997970C51812dc3A010C7d01b50e0d17dc79C8: admin/sign to 0x70997970C51812dc3A010C7d01b50e0d17dc79C8: connect ECONNREFUSED",
+       "  0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC: admin/sign to 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC: connect ECONNREFUSED"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved:0xf5cbffd7a725456eca100a4f48b0ddc588bb76138df9109fe82b72ac590370f5",
+     "admin_signed_unpause:1:1"
+    ],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "unpause-signed",
+   "cmd": "admin",
+   "args": [
+    "propose-unpause",
+    "--wait",
+    "0"
+   ],
+   "chain": {
+    "paused": true,
+    "pauseCount": 1
+   },
+   "peers": "signs",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "Unpause: digest 0xf5cbffd7a725456eca100a4f48b0ddc588bb76138df9109fe82b72ac590370f5, valid until 2023-11-14T23:13:20.000Z",
+       "proposed as admin action 1; transaction 0x0000000000000000000000000000000000000000000000000000000000000001",
+       "executable from 2023-11-14T22:23:20.000Z (adminDelay 600 s) with: admin execute 1",
+       "every other signer cancels it at half the delay unless its operator runs: admin approve 1"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "proposeUnpause",
+      "args": [
+       "1700003600",
+       [
+        "0x924b6ef924d7dc135d0a4e5eb17c5f0812509c4414254662b2d1833d6082bb9924e6b826e4cd3788ffc492f64d81fb67880f38b759828f13d87f66b46c2d70f21c",
+        "0xbc5fb92d220bbb03e50ada62ccd8f943029a21bae9d7874535997d87d901224e3353a571eb452806dd8f13352a03f3d4f341a61c9d353a78e39893727f9bf5661c"
+       ]
+      ]
+     }
+    ],
+    "meta": [
+     "admin_approved_id:1",
+     "admin_approved:0xf5cbffd7a725456eca100a4f48b0ddc588bb76138df9109fe82b72ac590370f5",
+     "admin_signed_unpause:1:1"
+    ],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "unpause-refused",
+   "cmd": "admin",
+   "args": [
+    "propose-unpause",
+    "--wait",
+    "0"
+   ],
+   "chain": {
+    "paused": true,
+    "pauseCount": 1
+   },
+   "peers": "refuses",
+   "expect": {
+    "runs": [
+     {
+      "code": 2,
+      "lines": [
+       "Unpause: digest 0xf5cbffd7a725456eca100a4f48b0ddc588bb76138df9109fe82b72ac590370f5, valid until 2023-11-14T23:13:20.000Z",
+       "only 1 of 2 signatures. On each of these signers run: admin approve 0xf5cbffd7a725456eca100a4f48b0ddc588bb76138df9109fe82b72ac590370f5",
+       "  0x70997970C51812dc3A010C7d01b50e0d17dc79C8: this operator has not approved that digest",
+       "  0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC: returned an invalid signature"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved:0xf5cbffd7a725456eca100a4f48b0ddc588bb76138df9109fe82b72ac590370f5",
+     "admin_signed_unpause:1:1"
+    ],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "unpause-wrong-signer",
+   "cmd": "admin",
+   "args": [
+    "propose-unpause",
+    "--wait",
+    "0"
+   ],
+   "chain": {
+    "paused": true,
+    "pauseCount": 1
+   },
+   "peers": "wrong",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "Unpause: digest 0xf5cbffd7a725456eca100a4f48b0ddc588bb76138df9109fe82b72ac590370f5, valid until 2023-11-14T23:13:20.000Z",
+       "proposed as admin action 1; transaction 0x0000000000000000000000000000000000000000000000000000000000000001",
+       "executable from 2023-11-14T22:23:20.000Z (adminDelay 600 s) with: admin execute 1",
+       "every other signer cancels it at half the delay unless its operator runs: admin approve 1"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "proposeUnpause",
+      "args": [
+       "1700003600",
+       [
+        "0x6ff7731c05b113a3402c21c6fcf406b5e28737ad9b9b4cdc796476a9b8ada7516b399174aae51af5c68943dd89b20b14ed16920d8a137893c20d518d066c29f31c",
+        "0xbc5fb92d220bbb03e50ada62ccd8f943029a21bae9d7874535997d87d901224e3353a571eb452806dd8f13352a03f3d4f341a61c9d353a78e39893727f9bf5661c"
+       ]
+      ]
+     }
+    ],
+    "meta": [
+     "admin_approved_id:1",
+     "admin_approved:0xf5cbffd7a725456eca100a4f48b0ddc588bb76138df9109fe82b72ac590370f5",
+     "admin_signed_unpause:1:1"
+    ],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "unpause-bad-wait",
+   "cmd": "admin",
+   "args": [
+    "propose-unpause",
+    "--wait",
+    "long"
+   ],
+   "chain": {
+    "paused": true,
+    "pauseCount": 1
+   },
+   "peers": "signs",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "--wait needs a number"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_signed_unpause:1:1"
+    ],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "cancel-recovery-none",
+   "cmd": "admin",
+   "args": [
+    "cancel-recovery"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the pending recovery rotation has id 0 (0 = none)"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "cancel-recovery-wrong-id",
+   "cmd": "admin",
+   "args": [
+    "cancel-recovery",
+    "9"
+   ],
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the pending recovery rotation has id 4 (0 = none)"
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "cancel-recovery-signed",
+   "cmd": "admin",
+   "args": [
+    "cancel-recovery",
+    "4",
+    "--wait",
+    "0"
+   ],
+   "fixture": "busy",
+   "peers": "signs",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "CancelRecovery: digest 0x439f3b96137783c8eeb0e55695a969e6cb96893027a4cc310fa3d6baf5ea9372, valid until 2023-11-14T23:13:20.000Z",
+       "recovery rotation 4 cancelled; transaction 0x0000000000000000000000000000000000000000000000000000000000000001"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "cancelRecovery",
+      "args": [
+       "4",
+       "1700003600",
+       [
+        "0x868682f01cf586edda187ed2476a63a7caa4d7e9e1b3c7dbcaf775e3c98057ef20844cad77984683a19b23aa8f580ac2a52d869edb8f64bb5ca2a486449ab0ca1c",
+        "0xaff03b146642089e6aae15b37bd4358781b8603c4420a72d671d7b1ad21f4ff843deea25911c0b6d0bdcf4567f794123ce2b973315143dca7e9b852622c0ad8f1b"
+       ]
+      ]
+     }
+    ],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0x439f3b96137783c8eeb0e55695a969e6cb96893027a4cc310fa3d6baf5ea9372",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "cancel-recovery-down",
+   "cmd": "admin",
+   "args": [
+    "cancel-recovery",
+    "4",
+    "--wait",
+    "0"
+   ],
+   "fixture": "busy",
+   "peers": "down",
+   "expect": {
+    "runs": [
+     {
+      "code": 2,
+      "lines": [
+       "CancelRecovery: digest 0x439f3b96137783c8eeb0e55695a969e6cb96893027a4cc310fa3d6baf5ea9372, valid until 2023-11-14T23:13:20.000Z",
+       "only 1 of 2 signatures. On each of these signers run: admin approve 0x439f3b96137783c8eeb0e55695a969e6cb96893027a4cc310fa3d6baf5ea9372",
+       "  0x70997970C51812dc3A010C7d01b50e0d17dc79C8: admin/sign to 0x70997970C51812dc3A010C7d01b50e0d17dc79C8: connect ECONNREFUSED",
+       "  0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC: admin/sign to 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC: connect ECONNREFUSED"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0x439f3b96137783c8eeb0e55695a969e6cb96893027a4cc310fa3d6baf5ea9372",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "bridge-from-file",
+   "cmd": "admin",
+   "args": [
+    "list"
+   ],
+   "deployments": "valid",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "[]"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "bridge-file-missing",
+   "cmd": "admin",
+   "args": [
+    "list"
+   ],
+   "deployments": "missing",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the bridge address is not known yet (BRIDGE_ADDRESS or DEPLOYMENTS_FILE)"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "bridge-file-invalid",
+   "cmd": "admin",
+   "args": [
+    "list"
+   ],
+   "deployments": "invalid",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "deployments file has no valid \"bridge\" address"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "bridge-file-without-bridge",
+   "cmd": "admin",
+   "args": [
+    "list"
+   ],
+   "deployments": "nobridge",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "deployments file has no valid \"bridge\" address"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "bridge-unknown",
+   "cmd": "admin",
+   "args": [
+    "list"
+   ],
+   "env": {
+    "BRIDGE_ADDRESS": null
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the bridge address is not known yet (BRIDGE_ADDRESS or DEPLOYMENTS_FILE)"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "config-error",
+   "cmd": "admin",
+   "args": [
+    "status"
+   ],
+   "env": {
+    "THRESHOLD": "two",
+    "SIGNER_EVM_KEY": null
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "invalid configuration:\n- SIGNER_EVM_KEY (or SIGNER_EVM_KEY_FILE) is required\n- THRESHOLD must be an integer between 2 and 16"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-usage",
+   "cmd": "recover",
+   "args": [],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "usage: recover address                                     (phrase on stdin)\n       recover sign <kind> <json> [--deadline unix]         (phrase on stdin; needs EVM_RPC_URL, EVM_CHAIN_ID, BRIDGE_ADDRESS)\n       recover propose <kind> <json> [--phrase-stdin] [--sig 0x..]... [--deadline unix]   (the signer's environment)\n       recover sweep --to <address> --daemon <index>@<url> --daemon <index>@<url> [--max-fee piconero] [--wait-seconds n] [--record]\n       kinds: set-vault-keys, rotate-signers, recovery-rotation, unpause, cancel-recovery\n       sweep: the API token of daemon <index> is read from RECOVER_VAULT_TOKEN_<index> or the file in RECOVER_VAULT_TOKEN_FILE_<index>"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-help",
+   "cmd": "recover",
+   "args": [
+    "--help"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "usage: recover address                                     (phrase on stdin)\n       recover sign <kind> <json> [--deadline unix]         (phrase on stdin; needs EVM_RPC_URL, EVM_CHAIN_ID, BRIDGE_ADDRESS)\n       recover propose <kind> <json> [--phrase-stdin] [--sig 0x..]... [--deadline unix]   (the signer's environment)\n       recover sweep --to <address> --daemon <index>@<url> --daemon <index>@<url> [--max-fee piconero] [--wait-seconds n] [--record]\n       kinds: set-vault-keys, rotate-signers, recovery-rotation, unpause, cancel-recovery\n       sweep: the API token of daemon <index> is read from RECOVER_VAULT_TOKEN_<index> or the file in RECOVER_VAULT_TOKEN_FILE_<index>"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-unknown",
+   "cmd": "recover",
+   "args": [
+    "restore"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 1,
+      "lines": [
+       "usage: recover address                                     (phrase on stdin)\n       recover sign <kind> <json> [--deadline unix]         (phrase on stdin; needs EVM_RPC_URL, EVM_CHAIN_ID, BRIDGE_ADDRESS)\n       recover propose <kind> <json> [--phrase-stdin] [--sig 0x..]... [--deadline unix]   (the signer's environment)\n       recover sweep --to <address> --daemon <index>@<url> --daemon <index>@<url> [--max-fee piconero] [--wait-seconds n] [--record]\n       kinds: set-vault-keys, rotate-signers, recovery-rotation, unpause, cancel-recovery\n       sweep: the API token of daemon <index> is read from RECOVER_VAULT_TOKEN_<index> or the file in RECOVER_VAULT_TOKEN_FILE_<index>"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-address",
+   "cmd": "recover",
+   "args": [
+    "address"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art\n",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-address-bad",
+   "cmd": "recover",
+   "args": [
+    "address"
+   ],
+   "stdin": "abandon art",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the recovery phrase has 24 words"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sign-keys",
+   "cmd": "recover",
+   "args": [
+    "sign",
+    "set-vault-keys",
+    "{\"spendPub\":\"0xABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"viewPriv\":\"0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "env": {
+    "EVM_RPC_URL": "http://evm.test:8545",
+    "EVM_CHAIN_ID": "31337",
+    "BRIDGE_ADDRESS": "0x13c03FfD55853d8B68EF5dB130FA457F35950a4b"
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"kind\": \"set-vault-keys\",\n  \"digest\": \"0x059b4e1d7c488cba759bcd932c10a47d69a020f083bb979a1741d5a884716fda\",\n  \"deadline\": \"1700003600\",\n  \"signer\": \"0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb\",\n  \"signature\": \"0xfe14a92d3b83bf24c4f4103f093663f0d5c68f56f83ef78229f32959e66b20564ee2a10da392994341572569d7f8679bb4e4898c4a308c48e77a07adef071ce01c\"\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sign-deadline",
+   "cmd": "recover",
+   "args": [
+    "sign",
+    "rotate-signers",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"],\"threshold\":2}",
+    "--deadline",
+    "123"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "env": {
+    "EVM_RPC_URL": "http://evm.test:8545",
+    "EVM_CHAIN_ID": "31337",
+    "BRIDGE_ADDRESS": "0x13c03FfD55853d8B68EF5dB130FA457F35950a4b"
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"kind\": \"rotate-signers\",\n  \"digest\": \"0x80b23358fae6dd12cb301050211993f9fc0ffa6e81ceedf2fe68c73beb2d5d2d\",\n  \"deadline\": \"123\",\n  \"signer\": \"0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb\",\n  \"signature\": \"0x8f26025f250bbfb0318236bad59e4dad94e0d77c096e51ecccac32b2771d0c943520debfe3cab57803785a710c381e2b11d651042ec100a489ea0053978610f11b\"\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sign-unpause-not-paused",
+   "cmd": "recover",
+   "args": [
+    "sign",
+    "unpause",
+    "{}"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "env": {
+    "EVM_RPC_URL": "http://evm.test:8545",
+    "EVM_CHAIN_ID": "31337",
+    "BRIDGE_ADDRESS": "0x13c03FfD55853d8B68EF5dB130FA457F35950a4b"
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the bridge is not paused"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sign-unpause",
+   "cmd": "recover",
+   "args": [
+    "sign",
+    "unpause"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "env": {
+    "EVM_RPC_URL": "http://evm.test:8545",
+    "EVM_CHAIN_ID": "31337",
+    "BRIDGE_ADDRESS": "0x13c03FfD55853d8B68EF5dB130FA457F35950a4b"
+   },
+   "chain": {
+    "paused": true,
+    "pauseCount": 2
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"kind\": \"unpause\",\n  \"digest\": \"0x2308a94b21a94f1dc62fcc84dbdb3eab71f4f1802023daa0ae76016a403040c2\",\n  \"deadline\": \"1700003600\",\n  \"signer\": \"0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb\",\n  \"signature\": \"0xffe19786be299ff6e67e04a4b9e9735d7f08957cda1f260e66f86e8557fcd8cf67096739674f774d125290517e5b2736fcdbf7b2cf548b8d55c89c48f110ff7f1b\"\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sign-cancel-recovery",
+   "cmd": "recover",
+   "args": [
+    "sign",
+    "cancel-recovery",
+    "{}"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "env": {
+    "EVM_RPC_URL": "http://evm.test:8545",
+    "EVM_CHAIN_ID": "31337",
+    "BRIDGE_ADDRESS": "0x13c03FfD55853d8B68EF5dB130FA457F35950a4b"
+   },
+   "fixture": "busy",
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "{\n  \"kind\": \"cancel-recovery\",\n  \"digest\": \"0x439f3b96137783c8eeb0e55695a969e6cb96893027a4cc310fa3d6baf5ea9372\",\n  \"deadline\": \"1700003600\",\n  \"signer\": \"0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb\",\n  \"signature\": \"0xc54bdffdb2c9a8595c8a761c3bacb0f4eba30048bc5a948f56b627ce63b5f066039241670fcd43be8c4a5dbef0cacb15da9820406c1a597d892e61e8a29014581b\"\n}"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [
+     "admin_approved_id:2",
+     "admin_approved:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin_signed_unpause:3:2"
+    ],
+    "sets": [
+     "signing",
+     "conflicted",
+     "signed",
+     "paid"
+    ],
+    "ledger": {
+     "verifiedIn": "105000000000000",
+     "signedOut": "5000000000253"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sign-bad-kind",
+   "cmd": "recover",
+   "args": [
+    "sign",
+    "set-limits",
+    "{}"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "env": {
+    "EVM_RPC_URL": "http://evm.test:8545",
+    "EVM_CHAIN_ID": "31337",
+    "BRIDGE_ADDRESS": "0x13c03FfD55853d8B68EF5dB130FA457F35950a4b"
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "kind must be one of set-vault-keys, rotate-signers, recovery-rotation, unpause, cancel-recovery"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sign-no-env",
+   "cmd": "recover",
+   "args": [
+    "sign",
+    "unpause",
+    "{}"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "env": {
+    "EVM_RPC_URL": null,
+    "EVM_CHAIN_ID": null,
+    "BRIDGE_ADDRESS": null
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "recover sign needs EVM_RPC_URL, EVM_CHAIN_ID and BRIDGE_ADDRESS"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sign-bad-chain",
+   "cmd": "recover",
+   "args": [
+    "sign",
+    "unpause",
+    "{}"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "env": {
+    "EVM_RPC_URL": "http://evm.test:8545",
+    "EVM_CHAIN_ID": "1.5",
+    "BRIDGE_ADDRESS": "0x13c03FfD55853d8B68EF5dB130FA457F35950a4b"
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "recover sign needs EVM_RPC_URL, EVM_CHAIN_ID and BRIDGE_ADDRESS"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sign-bad-bridge",
+   "cmd": "recover",
+   "args": [
+    "sign",
+    "unpause",
+    "{}"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "env": {
+    "EVM_RPC_URL": "http://evm.test:8545",
+    "EVM_CHAIN_ID": "31337",
+    "BRIDGE_ADDRESS": "0x12"
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "recover sign needs EVM_RPC_URL, EVM_CHAIN_ID and BRIDGE_ADDRESS"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sign-bad-phrase",
+   "cmd": "recover",
+   "args": [
+    "sign",
+    "unpause",
+    "{}"
+   ],
+   "stdin": "abandon",
+   "env": {
+    "EVM_RPC_URL": "http://evm.test:8545",
+    "EVM_CHAIN_ID": "31337",
+    "BRIDGE_ADDRESS": "0x13c03FfD55853d8B68EF5dB130FA457F35950a4b"
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the recovery phrase has 24 words"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sign-json-array",
+   "cmd": "recover",
+   "args": [
+    "sign",
+    "unpause",
+    "[]"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "env": {
+    "EVM_RPC_URL": "http://evm.test:8545",
+    "EVM_CHAIN_ID": "31337",
+    "BRIDGE_ADDRESS": "0x13c03FfD55853d8B68EF5dB130FA457F35950a4b"
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the json argument: expected an object"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-propose-alone",
+   "cmd": "recover",
+   "args": [
+    "propose",
+    "unpause",
+    "{}"
+   ],
+   "chain": {
+    "paused": true,
+    "pauseCount": 2
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": 2,
+      "lines": [
+       "Unpause: digest 0x2308a94b21a94f1dc62fcc84dbdb3eab71f4f1802023daa0ae76016a403040c2, deadline 1700003600, signed by 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+       "only 1 of 2 signatures; nothing was submitted"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-propose-phrase-not-a-signer",
+   "cmd": "recover",
+   "args": [
+    "propose",
+    "set-vault-keys",
+    "{\"spendPub\":\"0xABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"viewPriv\":\"0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}",
+    "--phrase-stdin"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the signature of the recovery key is not by a signer of the bridge (it recovers to 0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb); was it made for this nonce, epoch and deadline?"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-propose-phrase",
+   "cmd": "recover",
+   "args": [
+    "propose",
+    "set-vault-keys",
+    "{\"spendPub\":\"0xABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"viewPriv\":\"0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}",
+    "--phrase-stdin"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "chain": {
+    "signersWithRecovery": true
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "SetVaultKeys: digest 0x059b4e1d7c488cba759bcd932c10a47d69a020f083bb979a1741d5a884716fda, deadline 1700003600, signed by 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266, 0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb",
+       "proposed as admin action 1; transaction 0x0000000000000000000000000000000000000000000000000000000000000001",
+       "executable from 1970-01-01T00:00:00.000Z (adminDelay 600 s) with: admin execute 1"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "proposeSetVaultKeys",
+      "args": [
+       "0xabababababababababababababababababababababababababababababababab",
+       "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+       "1700003600",
+       [
+        "0xfe14a92d3b83bf24c4f4103f093663f0d5c68f56f83ef78229f32959e66b20564ee2a10da392994341572569d7f8679bb4e4898c4a308c48e77a07adef071ce01c",
+        "0x69d4c1746099d0d165d18440f1bda66dddd03fc9fa9df044e5650ce892cc050d28221015d6c163be8779e44cda56cf1c6bf32ecbca80170aac4bfcf816beacbf1c"
+       ]
+      ]
+     }
+    ],
+    "meta": [
+     "admin_approved_id:1"
+    ],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-propose-rotate",
+   "cmd": "recover",
+   "args": [
+    "propose",
+    "rotate-signers",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"],\"threshold\":2}",
+    "--phrase-stdin",
+    "--deadline",
+    "1700000777"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "chain": {
+    "signersWithRecovery": true
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "RotateSigners: digest 0xd7b5981a12ed1635b4de4b85bddf0613f075f156d0357e19f55b049fd349419d, deadline 1700000777, signed by 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266, 0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb",
+       "proposed as admin action 1; transaction 0x0000000000000000000000000000000000000000000000000000000000000001",
+       "executable from 1970-01-01T00:00:00.000Z (adminDelay 600 s) with: admin execute 1"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "proposeRotateSigners",
+      "args": [
+       [
+        "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+        "0x90F79bf6EB2c4f870365E785982E1f101E93b906"
+       ],
+       2,
+       "1700000777",
+       [
+        "0x029ec4e3304ade2e5cf13b620555f334ff442499a19db368cf6e284884656fde10171c10ab9140308aaea6bb9ab2c1acade1a6114414fcd885961315d2b1d49b1b",
+        "0xd8267e193f30e57ca2045845ed051df0e68cd9d7226f2eaa5f5872fc792ce4b5419f2e23fe5e308ea85ed4961f4244729e4bebe09dde3b876b1dfe282bf475f71b"
+       ]
+      ]
+     }
+    ],
+    "meta": [
+     "admin_approved_id:1"
+    ],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-propose-recovery-rotation",
+   "cmd": "recover",
+   "args": [
+    "propose",
+    "recovery-rotation",
+    "{\"signers\":[\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"],\"threshold\":2}",
+    "--phrase-stdin"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "chain": {
+    "signersWithRecovery": true
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "RecoveryRotation: digest 0xc301063a20fe7145b487ef5a818ceef17e90046521199857e8acff0f5a3535b4, deadline 1700003600, signed by 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266, 0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb",
+       "proposed as admin action 1; transaction 0x0000000000000000000000000000000000000000000000000000000000000001",
+       "executable from 1970-01-01T00:00:00.000Z (recoveryDelay 1200 s) with: admin execute 1"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "proposeRecoveryRotation",
+      "args": [
+       [
+        "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+        "0x90F79bf6EB2c4f870365E785982E1f101E93b906"
+       ],
+       2,
+       "1700003600",
+       [
+        "0x460c6eecd9d1c20e5209534e2059d189f82e2b00dad9a5a49c539aa75b6a9590779f1284da09cd76796eae690e11425538e69b6f7306891fe8b533f91c0c42a61b",
+        "0xbbfa878ba96acb3cd47c50e45e29c81785cd7d0d679707130a99557001a913e926df7e2696df03d4803dc2bfc83a32034e89c26450cbb8c970f0dd1920dc8e561b"
+       ]
+      ]
+     }
+    ],
+    "meta": [
+     "admin_approved_id:1"
+    ],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-propose-unpause",
+   "cmd": "recover",
+   "args": [
+    "propose",
+    "unpause",
+    "{}",
+    "--phrase-stdin"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "chain": {
+    "signersWithRecovery": true,
+    "paused": true,
+    "pauseCount": 2
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "Unpause: digest 0x2308a94b21a94f1dc62fcc84dbdb3eab71f4f1802023daa0ae76016a403040c2, deadline 1700003600, signed by 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266, 0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb",
+       "proposed as admin action 1; transaction 0x0000000000000000000000000000000000000000000000000000000000000001",
+       "executable from 1970-01-01T00:00:00.000Z (adminDelay 600 s) with: admin execute 1"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "proposeUnpause",
+      "args": [
+       "1700003600",
+       [
+        "0xffe19786be299ff6e67e04a4b9e9735d7f08957cda1f260e66f86e8557fcd8cf67096739674f774d125290517e5b2736fcdbf7b2cf548b8d55c89c48f110ff7f1b",
+        "0x6c6001c2377f5e613caf8dd6973e728d3c5e5a04c0336b56e671b68743cbb12862e9dbc29227296d5a42f14cbf392c6399f066d69fc55bdcca5846723b3576831b"
+       ]
+      ]
+     }
+    ],
+    "meta": [
+     "admin_approved_id:1"
+    ],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-propose-cancel-recovery",
+   "cmd": "recover",
+   "args": [
+    "propose",
+    "cancel-recovery",
+    "{}",
+    "--phrase-stdin"
+   ],
+   "stdin": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "chain": {
+    "signersWithRecovery": true,
+    "pendingRecoveryId": 4
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "CancelRecovery: digest 0x3e60bb8f316f813fd9bc9f4b7037877b3ca2a10ebf5d648d8c4aad26ad855458, deadline 1700003600, signed by 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266, 0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb",
+       "recovery rotation cancelled; transaction 0x0000000000000000000000000000000000000000000000000000000000000001"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "cancelRecovery",
+      "args": [
+       "4",
+       "1700003600",
+       [
+        "0x5b5f8c128c0159d9c238c8ca76422f0e3fccbac35dfeddce9c4e2752196a1fa578a27bdd7eef9a6fa4e2d9d98868b2913d6f9a8c57713439a8a6a4d37eb157c81b",
+        "0x6b3e6350aac8879eeb6352b397f1c6ff8692c0fc502d00972ae1ec4a0991cab623f77e56feff4ecbd236a6aa704d8ca284d916173db4b70dfc4eee8dca10b8d01c"
+       ]
+      ]
+     }
+    ],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-propose-sig",
+   "cmd": "recover",
+   "args": [
+    "propose",
+    "set-vault-keys",
+    "{\"spendPub\":\"0xABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"viewPriv\":\"0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}",
+    "--deadline",
+    "1700000500",
+    "--sig",
+    "0x87121125e85ed02de81361a59890697227d969750328e455e16af5dc75ef68f37da5aa46611e096ebff5294e64831abfaac83431ee5d34c0e64ba8dd3b1e9f151c"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "SetVaultKeys: digest 0x703461f6d52f2d320618f9069fb2b4dd66b107143dff88fceac04831b72a5d20, deadline 1700000500, signed by 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266, 0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+       "proposed as admin action 1; transaction 0x0000000000000000000000000000000000000000000000000000000000000001",
+       "executable from 1970-01-01T00:00:00.000Z (adminDelay 600 s) with: admin execute 1"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "proposeSetVaultKeys",
+      "args": [
+       "0xabababababababababababababababababababababababababababababababab",
+       "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+       "1700000500",
+       [
+        "0x87121125e85ed02de81361a59890697227d969750328e455e16af5dc75ef68f37da5aa46611e096ebff5294e64831abfaac83431ee5d34c0e64ba8dd3b1e9f151c",
+        "0x3e703a904ac55a9ceed01088bd0aa0cf65b4e8f2f33995608b58a82f4ff9d4193cd3a176812ba874a341a0b8d3998235c3b9001b0e5ea123ede58343108b83321b"
+       ]
+      ]
+     }
+    ],
+    "meta": [
+     "admin_approved_id:1"
+    ],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-propose-sig-twice",
+   "cmd": "recover",
+   "args": [
+    "propose",
+    "set-vault-keys",
+    "{\"spendPub\":\"0xABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"viewPriv\":\"0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}",
+    "--deadline",
+    "1700000500",
+    "--sig",
+    "0x3e703a904ac55a9ceed01088bd0aa0cf65b4e8f2f33995608b58a82f4ff9d4193cd3a176812ba874a341a0b8d3998235c3b9001b0e5ea123ede58343108b83321b",
+    "--sig",
+    "0x23606e36c51b6f5b7a765b97a23097d36434eb7dad508aac0c765dc5091ed6fb206453d0c16b9811f3c92cd85258304d7ec63afaede263897042409eb68c0fb91b",
+    "--sig",
+    "0x23606e36c51b6f5b7a765b97a23097d36434eb7dad508aac0c765dc5091ed6fb206453d0c16b9811f3c92cd85258304d7ec63afaede263897042409eb68c0fb91b"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": 0,
+      "lines": [
+       "SetVaultKeys: digest 0x703461f6d52f2d320618f9069fb2b4dd66b107143dff88fceac04831b72a5d20, deadline 1700000500, signed by 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266, 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+       "proposed as admin action 1; transaction 0x0000000000000000000000000000000000000000000000000000000000000001",
+       "executable from 1970-01-01T00:00:00.000Z (adminDelay 600 s) with: admin execute 1"
+      ],
+      "error": null
+     }
+    ],
+    "sent": [
+     {
+      "fn": "proposeSetVaultKeys",
+      "args": [
+       "0xabababababababababababababababababababababababababababababababab",
+       "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+       "1700000500",
+       [
+        "0x23606e36c51b6f5b7a765b97a23097d36434eb7dad508aac0c765dc5091ed6fb206453d0c16b9811f3c92cd85258304d7ec63afaede263897042409eb68c0fb91b",
+        "0x3e703a904ac55a9ceed01088bd0aa0cf65b4e8f2f33995608b58a82f4ff9d4193cd3a176812ba874a341a0b8d3998235c3b9001b0e5ea123ede58343108b83321b"
+       ]
+      ]
+     }
+    ],
+    "meta": [
+     "admin_approved_id:1"
+    ],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-propose-sig-outsider",
+   "cmd": "recover",
+   "args": [
+    "propose",
+    "set-vault-keys",
+    "{\"spendPub\":\"0xABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"viewPriv\":\"0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}",
+    "--deadline",
+    "1700000500",
+    "--sig",
+    "0x8aab052c4bb333d6782c221857aab5820b49a53c0213ae7b05d5d36029d599bb7de1ada5179e2a1d4d909500e2daf734a0da3f21e0afc1d2a82e2d69b4fd77671b"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "a signature given with --sig is not by a signer of the bridge (it recovers to 0x90F79bf6EB2c4f870365E785982E1f101E93b906); was it made for this nonce, epoch and deadline?"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-propose-sig-malformed",
+   "cmd": "recover",
+   "args": [
+    "propose",
+    "set-vault-keys",
+    "{\"spendPub\":\"0xABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"viewPriv\":\"0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}",
+    "--deadline",
+    "1700000500",
+    "--sig",
+    "0x1234"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "--sig needs a 65-byte signature in hex"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-propose-bad-deadline",
+   "cmd": "recover",
+   "args": [
+    "propose",
+    "set-vault-keys",
+    "{\"spendPub\":\"0xABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"viewPriv\":\"0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}",
+    "--deadline",
+    "soon"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "Cannot convert soon to a BigInt"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sweep-bad-daemon",
+   "cmd": "recover",
+   "args": [
+    "sweep",
+    "--to",
+    "x",
+    "--daemon",
+    "123@http://d.test"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "--daemon needs <participant number>@<http url>"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sweep-bad-daemon-url",
+   "cmd": "recover",
+   "args": [
+    "sweep",
+    "--to",
+    "x",
+    "--daemon",
+    "2@ftp://d.test"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "--daemon needs <participant number>@<http url>"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sweep-no-token",
+   "cmd": "recover",
+   "args": [
+    "sweep",
+    "--to",
+    "x",
+    "--daemon",
+    "02@http://d.test"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the API token of daemon 2 is missing (RECOVER_VAULT_TOKEN_2 or RECOVER_VAULT_TOKEN_FILE_2)"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sweep-short-token",
+   "cmd": "recover",
+   "args": [
+    "sweep",
+    "--to",
+    "x",
+    "--daemon",
+    "2@http://d.test"
+   ],
+   "env": {
+    "RECOVER_VAULT_TOKEN_2": " short "
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "the API token of daemon 2 is missing (RECOVER_VAULT_TOKEN_2 or RECOVER_VAULT_TOKEN_FILE_2)"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sweep-no-network",
+   "cmd": "recover",
+   "args": [
+    "sweep",
+    "--to",
+    "x"
+   ],
+   "env": {
+    "MONERO_NETWORK": "regtest"
+   },
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "MONERO_NETWORK must be mainnet, testnet or stagenet (regtest uses mainnet)"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sweep-bad-fee",
+   "cmd": "recover",
+   "args": [
+    "sweep",
+    "--to",
+    "x",
+    "--max-fee",
+    "1.5"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "Cannot convert 1.5 to a BigInt"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  },
+  {
+   "name": "recover-sweep-no-daemon",
+   "cmd": "recover",
+   "args": [
+    "sweep",
+    "--to",
+    "x"
+   ],
+   "expect": {
+    "runs": [
+     {
+      "code": null,
+      "lines": [],
+      "error": "no vault daemon was named"
+     }
+    ],
+    "sent": [],
+    "meta": [],
+    "sets": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "ledger": {
+     "verifiedIn": "0",
+     "signedOut": "0"
+    },
+    "vaultCalls": []
+   }
+  }
+ ],
+ "accounts": [
+  {
+   "phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+   "address": "0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb"
+  },
+  {
+   "phrase": "legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title",
+   "address": "0x2f826cb22E80a2c40f149Ecb92b2Fa5ecBf67170"
+  },
+  {
+   "phrase": "letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic bless",
+   "address": "0xc6e4A4f5A9743fAB9bC8D648499e63E083d2519A"
+  },
+  {
+   "phrase": "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo vote",
+   "address": "0x1959f5f4979c5Cd87D5CB75c678c770515cb5E0E"
+  },
+  {
+   "phrase": "hamster diagram private dutch cause delay private meat slide toddler razor book happy fancy gospel tennis maple dilemma loan word shrug inflict delay length",
+   "address": "0x1dD9058722aBEE7Eb7c24B7270c5F88D342E2e90"
+  },
+  {
+   "phrase": "panda eyebrow bullet gorilla call smoke muffin taste mesh discover soft ostrich alcohol speed nation flash devote level hobby quick inner drive ghost inside",
+   "address": "0x63F9A92D8D61b48a9fFF8d58080425A3012d05C8"
+  },
+  {
+   "phrase": "all hour make first leader extend hole alien behind guard gospel lava path output census museum junior mass reopen famous sing advance salt reform",
+   "address": "0x505eE9B25c62a176bA6021023EA3f6937f4609f2"
+  },
+  {
+   "phrase": "void come effort suffer camp survey warrior heavy shoot primary clutch crush open amazing screen patrol group space point ten exist slush involve unfold",
+   "address": "0xa817afd48e0f85c4555453912785d1e4142608EB"
+  }
+ ]
+}

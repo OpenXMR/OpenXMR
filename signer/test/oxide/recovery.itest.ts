@@ -18,7 +18,7 @@
  * generation 1, 18-20 generation 2, 21 its restored key, 22-24 generation 3.
  * Needs the compiled bridge (`forge build` in contracts/bridge).
  */
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,15 +29,12 @@ import { createPublicClient, createWalletClient, defineChain, http, parseAbi, ty
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { xmrBridgeAbi } from '../../src/abi/XmrBridge.js';
-import { App } from '../../src/app.js';
-import { admin } from '../../src/cli/admin.js';
-import { recover } from '../../src/cli/recover.js';
-import { loadConfig, sortAddresses, type Env } from '../../src/config.js';
-import { createLogger } from '../../src/log.js';
+import { sortAddresses, type Env } from '../../src/config.js';
 import {
   ANVIL_KEYS, daemon, destroyVault, freshUserWallet, mine, prepareFaucet, restartVault, secretShare, sendXmr, URLS, userBalance, vaultCall, vaultExec,
   vaultLogs, vaultToken, vaultUrl, vaultVolumeExists, vaultWriteFile, waitFor, XMR,
 } from './harness.js';
+import { admin, newApp, recover, type SignerApp } from './impl.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const artifact = JSON.parse(readFileSync(join(here, '../../../contracts/bridge/out/XmrBridge.sol/XmrBridge.json'), 'utf8')) as { bytecode: { object: Hex } };
@@ -58,7 +55,7 @@ interface Machine {
   key: Hex;
   daemon: number;
   dataDir: string;
-  app: App | null;
+  app: SignerApp | null;
 }
 interface Generation {
   n: number;
@@ -139,11 +136,12 @@ const runEnv = (m: Machine, g: Generation): Env => {
   return envOf(m, g, [`${addressOf(other.key)}@${urlOf(other.role)}`], [g.c]);
 };
 
-function startApp(env: Env, label: string, mode: 'start' | 'setup'): App {
+function startApp(env: Env, label: string, mode: 'start' | 'setup'): SignerApp {
   const logFile = join(tmp, `${label}.log`);
   if (!logFiles.includes(logFile)) logFiles.push(logFile);
-  const app = new App(loadConfig(env), { mode, log: createLogger({ level: 'info', sink: (line) => appendFileSync(logFile, `${line}\n`) }) });
-  return app;
+  // Signer numbers for the implementation switch (impl.ts): machine A is 1, B is 2, the temporary machine T is 3.
+  const signer = [PORT.a, PORT.b, PORT.t].findIndex((p) => String(p) === env.API_PORT) + 1;
+  return newApp(signer, env, mode, logFile);
 }
 
 /** Runs an operator command and returns what it printed. */

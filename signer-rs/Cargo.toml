@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+name = "oxmr-signer"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Vault signer of the OPEN XMR PriFi bridge: attests Monero deposits to the bridge and pays withdrawals from the threshold vault"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "oxmr_signer"
+path = "src/lib.rs"
+
+[[bin]]
+name = "oxmr-signer"
+path = "src/main.rs"
+
+# Exact versions on purpose: this guards funds. Cargo.lock pins the whole tree. README.md lists every
+# direct dependency with its purpose.
+[dependencies]
+# secp256k1: signer key, ECDSA signatures (RFC 6979, low s), public key recovery, ECDH for the peer channel.
+k256 = { version = "=0.13.4", default-features = false, features = ["std", "ecdsa", "ecdh"] }
+# keccak256 (Ethereum hashing).
+sha3 = "=0.10.9"
+# SHA-256 / SHA-512.
+sha2 = "=0.10.9"
+# HMAC-SHA512 for the BIP-32 derivation of the recovery key's bridge address.
+hmac = "=0.12.1"
+# HKDF-SHA256 for the pairwise key of the peer channel.
+hkdf = "=0.12.4"
+# XChaCha20-Poly1305: the sealed body of every peer request and answer.
+chacha20poly1305 = "=0.10.1"
+# ed25519 group operations for Monero addresses (subaddress check, view public key).
+curve25519-dalek = "=4.1.3"
+# BIP-39 (English): the recovery phrase and its seed.
+bip39 = { version = "=2.2.2", default-features = false, features = ["zeroize"] }
+zeroize = "=1.9.2"
+# Operating-system randomness (nonces of the peer channel).
+rand_core = { version = "=0.6.4", features = ["getrandom"] }
+# SQLite, compiled from the bundled C source: the signer's durable store.
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+# Blocking HTTP client with rustls: vault daemon, monerod, EVM JSON-RPC, peers.
+ureq = { version = "=2.12.1", default-features = false, features = ["tls"] }
+# URL parsing for the configuration checks (the same rules as the WHATWG URL parser).
+url = "=2.5.9"
+# JSON. `preserve_order` keeps object keys in insertion order (texts that are hashed or signed);
+# `arbitrary_precision` keeps 64-bit and 256-bit integers exact.
+serde_json = { version = "=1.0.154", features = ["preserve_order", "arbitrary_precision"] }
+# Ordered maps keyed by signer address (already part of serde_json's tree).
+indexmap = "=2.14.2"
+hex = "=0.4.3"
+# SIGTERM / SIGINT for a clean stop.
+signal-hook = { version = "=0.3.18", default-features = false }
+
+# TEST TOOLING ONLY: adds the command `harness-vault` (src/harness.rs) for the black-box suites of
+# signer/test/oxide. The shipped binary is built without it.
+[features]
+harness = []
+
+[profile.release]
+overflow-checks = true
+panic = "abort"
+lto = "thin"
+
+[profile.dev]
+overflow-checks = true
+
+# The unit tests do thousands of curve operations (addresses, signatures); unoptimised they take minutes.
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+[profile.dev.package.k256]
+opt-level = 3
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+arithmetic_side_effects = "deny"

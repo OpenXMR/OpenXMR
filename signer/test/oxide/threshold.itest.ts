@@ -13,10 +13,10 @@
 import { deriveSubaddress, encodeAddress, fromHex, viewPubFromPriv } from '@xmrdex/xmr-utils';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FailClosed } from '../../src/util.js';
-import { getTx, type BySigner, type ProposedTransfer, type VaultKeys } from '../../src/vault/backend.js';
+import type { BySigner, ProposedTransfer, VaultKeys } from '../../src/vault/backend.js';
 import { VaultDaemonError, type OxideVault } from '../../src/vault/oxide.js';
-import { feeShares, outputsDigest, verifyTransfer } from '../../src/withdrawals/plan.js';
 import { faucetAddress, freshUserWallet, mine, prepareFaucet, restartVault, secretShare, SIGNERS, sendXmr, startVault, stopVault, userBalance, vaultCall, vaultSet, XMR } from './harness.js';
+import { feeShares, getTx, outputsDigest, verifyTransfer } from './impl.js';
 
 const CHECK = { network: 'mainnet' as const, maxFeePerPayout: XMR / 100n, maxSelfPayments: 3, minSplitAmount: XMR / 10n };
 const addr = (k: number): string => (SIGNERS[k] as string).toLowerCase();

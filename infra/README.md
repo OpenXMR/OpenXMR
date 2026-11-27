@@ -79,6 +79,16 @@ devtools 38200, keeper 38300, monerod 38081) and `DEVNET_IMAGE_TAG=<tag>` (image
 TypeScript one (`keeper/`, the default). The environment, the port and the health check are the same. Set it
 for every command, like the variables above.
 
+### TypeScript or Rust signers
+
+`DEVNET_SIGNER_IMPL=rust npm run devnet:up` runs every signer from the Rust port in `signer-rs/` instead of
+the TypeScript signer in `signer/`. It works with all three signer sets. The Rust image is built as
+`xmrdex/signer-rs:<tag>`, so it never replaces `xmrdex/signer:<tag>`. Nothing else changes: same variables,
+same ports, same vault daemons. Unset (or `ts`) is the TypeScript signer. Set the variable for every command
+of that devnet, `npm run e2e` included (the tests then call `oxmr-signer admin ...` in the containers
+instead of `node dist/cli.js admin ...`). A running devnet keeps its implementation: `devnet:up` refuses
+when the running signers are the other one; run `devnet:down` first.
+
 ## Services and ports
 
 | Service | What | Inside the compose network | Host port |

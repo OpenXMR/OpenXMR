@@ -9,6 +9,8 @@
 #                                            (2-of-3: signer1 = machine A, signer2 = machine B, key C offline)
 #   DEVNET_SIGNERS=1 npm run devnet:up       one signer (threshold 1)
 #   DEVNET_SIGNERS=3 npm run devnet:up       three machines, 2-of-3 (also docker-compose.devnet.signers3.yml)
+#   DEVNET_SIGNER_IMPL=rust npm run devnet:up   the same, with the Rust signer (signer-rs/, image
+#                                            xmrdex/signer-rs:<tag>) instead of the TypeScript one (signer/)
 #   npm run devnet:down                      removes everything, volumes included
 #
 # Host ports (bound to 127.0.0.1 only): 18081 monerod RPC, 8545 Anvil, 7101 signer1 API
@@ -52,11 +54,14 @@ x-vault-env: &vault-env
   VAULT_NETWORK: mainnet                # regtest uses the mainnet address format
   VAULT_FEE_PRIORITY: unimportant
 
+# The signer image. Default: the TypeScript signer (signer/, built from the repo root). With
+# DEVNET_SIGNER_IMPL=rust devnet.mjs sets SIGNER_IMAGE=xmrdex/signer-rs, SIGNER_BUILD_CONTEXT=../signer-rs,
+# SIGNER_DOCKERFILE=Dockerfile and SIGNER_UID=10001: the Rust signer (signer-rs/), its own image name.
 x-signer: &signer
-  image: xmrdex/signer:${DEVNET_IMAGE_TAG:-dev}
+  image: ${SIGNER_IMAGE:-xmrdex/signer}:${DEVNET_IMAGE_TAG:-dev}
   build:
-    context: ..
-    dockerfile: signer/Dockerfile
+    context: ${SIGNER_BUILD_CONTEXT:-..}
+    dockerfile: ${SIGNER_DOCKERFILE:-signer/Dockerfile}   # relative to the build context
   restart: unless-stopped
   logging: *logging
 
@@ -438,7 +443,8 @@ services:
     depends_on:
       monerod: { condition: service_healthy }
       vault-ceremony: { condition: service_healthy }
-    tmpfs: ["/data:uid=1000,gid=1000,mode=0700"]
+    # The user the signer image runs as: 1000 (TypeScript image), 10001 (Rust image, set by devnet.mjs).
+    tmpfs: ["/data:uid=${SIGNER_UID:-1000},gid=${SIGNER_UID:-1000},mode=0700"]
 
 volumes:
   signer1-data:

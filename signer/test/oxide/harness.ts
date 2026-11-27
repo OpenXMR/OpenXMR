@@ -6,7 +6,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { JsonRpc } from '../../src/monero/rpc.js';
 import { asAmount, asHex, asInt, asString, sha256Hex } from '../../src/util.js';
-import { OxideVault } from '../../src/vault/oxide.js';
+import type { OxideVault } from '../../src/vault/oxide.js';
+import { newVault } from './impl.js';
 
 export const URLS = {
   monerod: 'http://127.0.0.1:28181',
@@ -97,7 +98,7 @@ export function vaultSet(daemons: number[], threshold: number): OxideVault[] {
   const ceremonyId = sha256Hex(`${signers.join(',')}|${threshold}|mainnet|${RUN_ID}`);
   return daemons.map(
     (n, k) =>
-      new OxideVault({
+      newVault(k + 1, {
         vaultUrl: vaultUrl(n), apiToken: vaultToken(n), daemonRpcUrl: URLS.monerod, network: 'mainnet', threshold,
         signers, self: signers[k] as string, peers: signers.filter((_, j) => j !== k), ceremonyId, timeoutMs: 120_000,
       }),

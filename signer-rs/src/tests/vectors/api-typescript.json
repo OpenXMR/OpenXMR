@@ -1,0 +1,2990 @@
+{
+ "comment": "Answers of the TypeScript signer API (createApi(...).handle) for the states built in api.rs; json is JSON.stringify of the reply body.",
+ "states": {
+  "fresh": [
+   {
+    "method": "GET",
+    "url": "/health",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"run\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"run\",\"haltReason\":null,\"epoch\":1,\"moneroHeight\":0,\"evmBlock\":1000,\"synced\":false,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":{\"address\":\"4ALgHhHcg8cRhZkMZKhv9z11Pds9ZFKerQVJGEMRZjiqdi5nziSAfM7AR2hJ4aBuQu4JkQtLWx6qe6NZWxW7wkcCL3hSZo9\",\"spendPub\":\"0xe6050df522ee2d93ab024997bee05d000a4c6dcf2f3acb8c6cc79499ed9422db\",\"viewPriv\":\"0x0000000000000000000000000000000000000000000000000000000000000007\",\"network\":\"mainnet\"},\"bridge\":{\"address\":\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\"chainId\":31337,\"paused\":false,\"signerSetMatches\":true},\"monero\":{\"walletHeight\":null,\"daemonHeight\":null,\"importNeeded\":null},\"leader\":{\"slot\":28333333,\"address\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"},\"relayer\":false,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":0,\"signed\":0,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{},\"solvencyAlarm\":false,\"ledger\":{\"verifiedIn\":\"1000000000000000000\",\"signedOut\":\"0\",\"available\":\"1000000000000000000\"},\"parkedDeposits\":[],\"admin\":{\"pending\":[],\"recoveryAlert\":null}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status?x=1",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"run\",\"haltReason\":null,\"epoch\":1,\"moneroHeight\":0,\"evmBlock\":1000,\"synced\":false,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":{\"address\":\"4ALgHhHcg8cRhZkMZKhv9z11Pds9ZFKerQVJGEMRZjiqdi5nziSAfM7AR2hJ4aBuQu4JkQtLWx6qe6NZWxW7wkcCL3hSZo9\",\"spendPub\":\"0xe6050df522ee2d93ab024997bee05d000a4c6dcf2f3acb8c6cc79499ed9422db\",\"viewPriv\":\"0x0000000000000000000000000000000000000000000000000000000000000007\",\"network\":\"mainnet\"},\"bridge\":{\"address\":\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\"chainId\":31337,\"paused\":false,\"signerSetMatches\":true},\"monero\":{\"walletHeight\":null,\"daemonHeight\":null,\"importNeeded\":null},\"leader\":{\"slot\":28333333,\"address\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"},\"relayer\":false,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":0,\"signed\":0,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{},\"solvencyAlarm\":false,\"ledger\":{\"verifiedIn\":\"1000000000000000000\",\"signedOut\":\"0\",\"available\":\"1000000000000000000\"},\"parkedDeposits\":[],\"admin\":{\"pending\":[],\"recoveryAlert\":null}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/reserves",
+    "body": "",
+    "status": 503,
+    "json": "{\"error\":\"reserves are not available yet\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=0",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":0,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":2,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?a=b&route=1&route=2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=%31",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=x",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=4294967295",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":4294967295,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=4294967296",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=12345678901",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/0",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":0,\"registered\":false,\"covered\":true,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"registered\":true,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":2,\"registered\":false,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/30",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":30,\"registered\":false,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/9999999999",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":9999999999,\"registered\":false,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/12345678901",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/1/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":1,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/2",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":2,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/3",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":3,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/4",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":4,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/9",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":9,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/999999999999999",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":999999999999999,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/1000000000000000",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/abc",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"answers\":[{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"payload\":\"{\\\"v\\\":1,\\\"chainId\\\":31337,\\\"bridge\\\":\\\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\\\",\\\"kind\\\":\\\"route\\\",\\\"issuedAt\\\":1700000000,\\\"body\\\":{\\\"route\\\":1,\\\"registered\\\":true,\\\"covered\\\":false,\\\"ready\\\":false}}\",\"signature\":\"0x1ec582f8563a21f7ec731c125a24ba686b60b6f8c79b449947d0391ae67fce5961377bade3d2df268fe27bb044b4654c8a7ba285ffa08863e04ccedf66dab4a41c\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/7",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":7,\"answers\":[{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"payload\":\"{\\\"v\\\":1,\\\"chainId\\\":31337,\\\"bridge\\\":\\\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\\\",\\\"kind\\\":\\\"route\\\",\\\"issuedAt\\\":1700000000,\\\"body\\\":{\\\"route\\\":7,\\\"registered\\\":false,\\\"covered\\\":false,\\\"ready\\\":false}}\",\"signature\":\"0x8d6dcff16d8421ead66a03ef0d4cc962871e5a7cf3ca2395a3f0f1c8545482cc734d2c5365ef796563681f233b31843396bbf0a54db8301b6c4c7b9214c533ab1b\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/4294967296",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":4294967296,\"answers\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/reserves",
+    "body": "",
+    "status": 503,
+    "json": "{\"error\":\"reserves are not available yet\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/peer/v1/pubkey",
+    "body": "",
+    "status": 200,
+    "json": "{\"address\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"publicKey\":\"0x048318535b54105d4a7aae60c08fc45f9687181b4fdfc625bd1a753fa7397fed753547f11ca8696646f2f3acb08e31016afac23e630c5d11f59f61fef57b0d2aa5\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/peer/v1/echo",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/nothing",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/../health",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"run\"}"
+   },
+   {
+    "method": "GET",
+    "url": "//other.host/health",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"run\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/HEALTH",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/health/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/health#x",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"run\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/%73tatus",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/status",
+    "body": "{}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "DELETE",
+    "url": "/v1/status",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "HEAD",
+    "url": "/health",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "PUT",
+    "url": "/peer/v1/echo",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/echo",
+    "body": "{\"v\":1}",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/echo",
+    "body": "garbage",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/pubkey",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90f79bf6eb2c4f870365e785982e1f101e93b906\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79BF6EB2C4F870365E785982E1F101E93B906\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x1234\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x0000000000000000000000000000000000000000\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"recipient\":5}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipi\\u0065nt\":\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"\\ud800\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "x",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "[]",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "null",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "\"text\"",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "5",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":1,}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":01}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{'a':1}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":\"\t\"}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":1} x",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "﻿{}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": " \n\t{ \"a\" : [ 1 , -0.5e+3 , true , false , null , \"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e9\" , { } , [ ] ] } \r\n",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"zz\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"zz\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000007\",\"txid\":5}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":5,\"txid\":\"0000000000000000000000000000000000000000000000000000000000000007\"}",
+    "status": 200,
+    "json": "{\"accepted\":true}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0x0000000000000000000000000000000000000000000000000000000000000ABC\"}",
+    "status": 200,
+    "json": "{\"accepted\":true}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0X0000000000000000000000000000000000000000000000000000000000000008\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000008\\n\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "[]",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan/",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000008\"}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "PATCH",
+    "url": "/v1/routes",
+    "body": "{}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"run\",\"haltReason\":null,\"epoch\":1,\"moneroHeight\":0,\"evmBlock\":1000,\"synced\":false,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":{\"address\":\"4ALgHhHcg8cRhZkMZKhv9z11Pds9ZFKerQVJGEMRZjiqdi5nziSAfM7AR2hJ4aBuQu4JkQtLWx6qe6NZWxW7wkcCL3hSZo9\",\"spendPub\":\"0xe6050df522ee2d93ab024997bee05d000a4c6dcf2f3acb8c6cc79499ed9422db\",\"viewPriv\":\"0x0000000000000000000000000000000000000000000000000000000000000007\",\"network\":\"mainnet\"},\"bridge\":{\"address\":\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\"chainId\":31337,\"paused\":false,\"signerSetMatches\":true},\"monero\":{\"walletHeight\":null,\"daemonHeight\":null,\"importNeeded\":null},\"leader\":{\"slot\":28333333,\"address\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"},\"relayer\":false,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":0,\"signed\":0,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{},\"solvencyAlarm\":false,\"ledger\":{\"verifiedIn\":\"1000000000000000000\",\"signedOut\":\"0\",\"available\":\"1000000000000000000\"},\"parkedDeposits\":[],\"admin\":{\"pending\":[],\"recoveryAlert\":null}}"
+   }
+  ],
+  "populated": [
+   {
+    "method": "GET",
+    "url": "/health",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"run\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"run\",\"haltReason\":null,\"epoch\":1,\"moneroHeight\":100,\"evmBlock\":1000,\"synced\":true,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":{\"address\":\"4ALgHhHcg8cRhZkMZKhv9z11Pds9ZFKerQVJGEMRZjiqdi5nziSAfM7AR2hJ4aBuQu4JkQtLWx6qe6NZWxW7wkcCL3hSZo9\",\"spendPub\":\"0xe6050df522ee2d93ab024997bee05d000a4c6dcf2f3acb8c6cc79499ed9422db\",\"viewPriv\":\"0x0000000000000000000000000000000000000000000000000000000000000007\",\"network\":\"mainnet\"},\"bridge\":{\"address\":\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\"chainId\":31337,\"paused\":false,\"signerSetMatches\":true},\"monero\":{\"walletHeight\":100,\"daemonHeight\":100,\"importNeeded\":false},\"leader\":{\"slot\":28333333,\"address\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"},\"relayer\":false,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":1,\"signed\":1,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\":{\"refused\":0,\"failed\":1,\"consecutive\":1,\"objections\":1,\"consecutiveObjections\":1,\"lastError\":\"sigs/mint: timeout\"},\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\":{\"refused\":1,\"failed\":0,\"consecutive\":1,\"objections\":0,\"consecutiveObjections\":0,\"lastError\":\"no\"}},\"solvencyAlarm\":false,\"ledger\":{\"verifiedIn\":\"1000007000000000000\",\"signedOut\":\"3000000000000\",\"available\":\"1000004000000000000\"},\"parkedDeposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"route\":1,\"amount\":\"2000000000000\",\"note\":\"parked: vetoed 3 times in epoch 1\"}],\"admin\":{\"pending\":[{\"id\":\"3\",\"kind\":\"set-limits\",\"executableAt\":1700000600,\"approved\":false,\"vetoAt\":1700000300,\"stale\":false},{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}],\"recoveryAlert\":{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status?x=1",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"run\",\"haltReason\":null,\"epoch\":1,\"moneroHeight\":100,\"evmBlock\":1000,\"synced\":true,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":{\"address\":\"4ALgHhHcg8cRhZkMZKhv9z11Pds9ZFKerQVJGEMRZjiqdi5nziSAfM7AR2hJ4aBuQu4JkQtLWx6qe6NZWxW7wkcCL3hSZo9\",\"spendPub\":\"0xe6050df522ee2d93ab024997bee05d000a4c6dcf2f3acb8c6cc79499ed9422db\",\"viewPriv\":\"0x0000000000000000000000000000000000000000000000000000000000000007\",\"network\":\"mainnet\"},\"bridge\":{\"address\":\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\"chainId\":31337,\"paused\":false,\"signerSetMatches\":true},\"monero\":{\"walletHeight\":100,\"daemonHeight\":100,\"importNeeded\":false},\"leader\":{\"slot\":28333333,\"address\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"},\"relayer\":false,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":1,\"signed\":1,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\":{\"refused\":0,\"failed\":1,\"consecutive\":1,\"objections\":1,\"consecutiveObjections\":1,\"lastError\":\"sigs/mint: timeout\"},\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\":{\"refused\":1,\"failed\":0,\"consecutive\":1,\"objections\":0,\"consecutiveObjections\":0,\"lastError\":\"no\"}},\"solvencyAlarm\":false,\"ledger\":{\"verifiedIn\":\"1000007000000000000\",\"signedOut\":\"3000000000000\",\"available\":\"1000004000000000000\"},\"parkedDeposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"route\":1,\"amount\":\"2000000000000\",\"note\":\"parked: vetoed 3 times in epoch 1\"}],\"admin\":{\"pending\":[{\"id\":\"3\",\"kind\":\"set-limits\",\"executableAt\":1700000600,\"approved\":false,\"vetoAt\":1700000300,\"stale\":false},{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}],\"recoveryAlert\":{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/reserves",
+    "body": "",
+    "status": 200,
+    "json": "{\"height\":100,\"vaultBalance\":\"9000000000000\",\"unlockedBalance\":\"9000000000000\",\"supply\":\"0\",\"pendingWithdrawals\":\"0\",\"queuedMints\":\"0\",\"inFlight\":\"0\",\"attestedNotMinted\":\"4000000000000\",\"trusted\":true,\"solvent\":true,\"updatedAt\":1700000000000,\"outputs\":[{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001001\",\"amount\":\"2000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002001\",\"route\":1,\"isSpent\":false,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001002\",\"amount\":\"2000000000000\",\"height\":95,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002002\",\"route\":1,\"isSpent\":false,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001003\",\"amount\":\"2000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002003\",\"route\":1,\"isSpent\":false,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001004\",\"amount\":\"2000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002004\",\"route\":0,\"isSpent\":true,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"amount\":\"2000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"route\":1,\"isSpent\":false,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001006\",\"amount\":\"3000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002006\",\"route\":1,\"isSpent\":false,\"spent\":null}],\"ledger\":{\"verifiedIn\":\"1000007000000000000\",\"signedOut\":\"3000000000000\",\"available\":\"1000004000000000000\"}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=0",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":0,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001004\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002004\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":null,\"requiredConfirmations\":null,\"windowAmount\":null,\"state\":\"rejected\",\"reason\":\"sent to the vault primary address (subaddress index 0), which is not a route\"}],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001001\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002001\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0x9d243496e788525c17bcbf6b02f85fd51c00887d89f495b66b19de2ffc056fff26ae85809e7a8bf0909c637b459f99c4fe74151c6b356c6a0a906b340c3d67ba1b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001002\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002002\",\"amount\":\"2000000000000\",\"blockHeight\":95,\"confirmations\":5,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"2000000000000\",\"state\":\"confirming\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001003\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002003\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":null,\"requiredConfirmations\":null,\"windowAmount\":null,\"state\":\"rejected\",\"reason\":\"output has a non-zero unlock time (99)\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"note\":\"parked: vetoed 3 times in epoch 1\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xa7ab3f5ff238a015308aa797eb328e1cebff8a5d3cb7acf467d92b0bfe4205195be158c31976835367fa271d3d9ab33bc19f4337f3a9093be2781d3e960d55791b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001006\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002006\",\"amount\":\"3000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"minted\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xbcb54ba30c68e5965fea940bee13fcda88e26a6b6a6fd80498362178a14630c848889b9d11f8359feaeaeb8f548c36e71594159438d4fbfe7c81e06f97c418a91b\"}],\"pending\":[{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000099\",\"amount\":\"1000000000000\",\"confirmations\":0,\"state\":\"seen\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":2,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000098\",\"amount\":\"5\",\"confirmations\":0,\"state\":\"seen\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?a=b&route=1&route=2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001001\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002001\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0x9d243496e788525c17bcbf6b02f85fd51c00887d89f495b66b19de2ffc056fff26ae85809e7a8bf0909c637b459f99c4fe74151c6b356c6a0a906b340c3d67ba1b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001002\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002002\",\"amount\":\"2000000000000\",\"blockHeight\":95,\"confirmations\":5,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"2000000000000\",\"state\":\"confirming\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001003\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002003\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":null,\"requiredConfirmations\":null,\"windowAmount\":null,\"state\":\"rejected\",\"reason\":\"output has a non-zero unlock time (99)\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"note\":\"parked: vetoed 3 times in epoch 1\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xa7ab3f5ff238a015308aa797eb328e1cebff8a5d3cb7acf467d92b0bfe4205195be158c31976835367fa271d3d9ab33bc19f4337f3a9093be2781d3e960d55791b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001006\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002006\",\"amount\":\"3000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"minted\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xbcb54ba30c68e5965fea940bee13fcda88e26a6b6a6fd80498362178a14630c848889b9d11f8359feaeaeb8f548c36e71594159438d4fbfe7c81e06f97c418a91b\"}],\"pending\":[{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000099\",\"amount\":\"1000000000000\",\"confirmations\":0,\"state\":\"seen\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=%31",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001001\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002001\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0x9d243496e788525c17bcbf6b02f85fd51c00887d89f495b66b19de2ffc056fff26ae85809e7a8bf0909c637b459f99c4fe74151c6b356c6a0a906b340c3d67ba1b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001002\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002002\",\"amount\":\"2000000000000\",\"blockHeight\":95,\"confirmations\":5,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"2000000000000\",\"state\":\"confirming\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001003\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002003\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":null,\"requiredConfirmations\":null,\"windowAmount\":null,\"state\":\"rejected\",\"reason\":\"output has a non-zero unlock time (99)\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"note\":\"parked: vetoed 3 times in epoch 1\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xa7ab3f5ff238a015308aa797eb328e1cebff8a5d3cb7acf467d92b0bfe4205195be158c31976835367fa271d3d9ab33bc19f4337f3a9093be2781d3e960d55791b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001006\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002006\",\"amount\":\"3000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"minted\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xbcb54ba30c68e5965fea940bee13fcda88e26a6b6a6fd80498362178a14630c848889b9d11f8359feaeaeb8f548c36e71594159438d4fbfe7c81e06f97c418a91b\"}],\"pending\":[{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000099\",\"amount\":\"1000000000000\",\"confirmations\":0,\"state\":\"seen\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=x",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=4294967295",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":4294967295,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=4294967296",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=12345678901",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/0",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":0,\"registered\":false,\"covered\":true,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"registered\":true,\"covered\":true,\"ready\":true}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":2,\"registered\":false,\"covered\":true,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/30",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":30,\"registered\":false,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/9999999999",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":9999999999,\"registered\":false,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/12345678901",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/1/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":1,\"status\":\"pending\",\"requester\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"amount\":\"1000000000000\",\"xmrAddress\":\"49gdEYzWxnW1LZAWrHVzwPTktCf4H51xqU3Q4ALZxmP443QZQAbeBoVeTUdzXtctEmDnQUe8mDu5PD2LaM4anysd974kykC\",\"decision\":\"pay\",\"payout\":{\"state\":\"signed\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000000060\",\"fee\":\"12345\"}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/2",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":2,\"status\":\"pending\",\"requester\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"amount\":\"1000000000000\",\"xmrAddress\":\"9vWx1vQmqjsJ8QgRfFWTzmJ8QgRfFWTzmJ8QgRfFWTzmJCAof7pyUai3Q68xyoie3ASK9sBTXNue95yhG7PE7RLs4wVC8cL\",\"decision\":\"refund\",\"reason\":\"invalid Monero address: address is for testnet, expected mainnet\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/3",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":3,\"status\":\"paid\",\"requester\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"amount\":\"1000000000000\",\"xmrAddress\":\"4AdjxfpurQh3jkGXBaUCK19GEkqd6h4AfeYK9bfu4JT9eTePEtdVii5ZLzkFWLBDtcij983t8rVbU5xUEbFR36Y4G7XipEZ\",\"decision\":\"pay\",\"xmrTxid\":\"0000000000000000000000000000000000000000000000000000000000000061\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/4",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":4,\"status\":\"pending\",\"requester\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"amount\":\"2000000000000\",\"xmrAddress\":\"48cNbRvGyrb43yGQYLWKxshBnnq8nRkFfPcUwfqpihwJWiyHC5o9zpe67eEekYbWoRNfvAnc6DU1JKUjwPVjqwYN4kDn9DJ\",\"decision\":\"pay\",\"payout\":{\"state\":\"signing\",\"fee\":\"777\"}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/9",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":9,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/999999999999999",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":999999999999999,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/1000000000000000",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/abc",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"answers\":[{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"payload\":\"{\\\"v\\\":1,\\\"chainId\\\":31337,\\\"bridge\\\":\\\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\\\",\\\"kind\\\":\\\"route\\\",\\\"issuedAt\\\":1700000000,\\\"body\\\":{\\\"route\\\":1,\\\"registered\\\":true,\\\"covered\\\":true,\\\"ready\\\":true}}\",\"signature\":\"0x42c14d7fe39fd5dd62771b60e3cee67db5ef0212c5a4f4b076a8fe2d3d2478ed766f5623f303637624bfe634ac4f1bdc8031c576eebf967de3e55c91624683571b\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/7",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":7,\"answers\":[{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"payload\":\"{\\\"v\\\":1,\\\"chainId\\\":31337,\\\"bridge\\\":\\\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\\\",\\\"kind\\\":\\\"route\\\",\\\"issuedAt\\\":1700000000,\\\"body\\\":{\\\"route\\\":7,\\\"registered\\\":false,\\\"covered\\\":true,\\\"ready\\\":false}}\",\"signature\":\"0x1a8f3be1e6848682fe4f42f7fbae17ee476cded4c268f765b37848eb1dae753d4564f226c0eaadd7a381fc84f530597fb5e890278a1b2706306adf04d0c28f6e1b\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/4294967296",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":4294967296,\"answers\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/reserves",
+    "body": "",
+    "status": 200,
+    "json": "{\"answers\":[{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"payload\":\"{\\\"v\\\":1,\\\"chainId\\\":31337,\\\"bridge\\\":\\\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\\\",\\\"kind\\\":\\\"reserves\\\",\\\"issuedAt\\\":1700000000,\\\"body\\\":{\\\"height\\\":100,\\\"vaultBalance\\\":\\\"9000000000000\\\",\\\"unlockedBalance\\\":\\\"9000000000000\\\",\\\"supply\\\":\\\"0\\\",\\\"pendingWithdrawals\\\":\\\"0\\\",\\\"queuedMints\\\":\\\"0\\\",\\\"inFlight\\\":\\\"0\\\",\\\"attestedNotMinted\\\":\\\"4000000000000\\\",\\\"trusted\\\":true,\\\"solvent\\\":true,\\\"updatedAt\\\":1700000000000,\\\"ledger\\\":{\\\"verifiedIn\\\":\\\"1000007000000000000\\\",\\\"signedOut\\\":\\\"3000000000000\\\",\\\"available\\\":\\\"1000004000000000000\\\"}}}\",\"signature\":\"0xb5f74ae497cd11f8f6ed1bb5d19ea759c407369722e8305fb0e3c9948d921580496b97771b2d7440646de41bff73c296f9e32a987b0d0926c8d63b3f2b21cfd51b\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/peer/v1/pubkey",
+    "body": "",
+    "status": 200,
+    "json": "{\"address\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"publicKey\":\"0x048318535b54105d4a7aae60c08fc45f9687181b4fdfc625bd1a753fa7397fed753547f11ca8696646f2f3acb08e31016afac23e630c5d11f59f61fef57b0d2aa5\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/peer/v1/echo",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/nothing",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/../health",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"run\"}"
+   },
+   {
+    "method": "GET",
+    "url": "//other.host/health",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"run\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/HEALTH",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/health/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/health#x",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"run\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/%73tatus",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/status",
+    "body": "{}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "DELETE",
+    "url": "/v1/status",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "HEAD",
+    "url": "/health",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "PUT",
+    "url": "/peer/v1/echo",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/echo",
+    "body": "{\"v\":1}",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/echo",
+    "body": "garbage",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/pubkey",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90f79bf6eb2c4f870365e785982e1f101e93b906\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79BF6EB2C4F870365E785982E1F101E93B906\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x1234\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x0000000000000000000000000000000000000000\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"recipient\":5}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipi\\u0065nt\":\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"\\ud800\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "x",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "[]",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "null",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "\"text\"",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "5",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":1,}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":01}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{'a':1}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":\"\t\"}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":1} x",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "﻿{}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": " \n\t{ \"a\" : [ 1 , -0.5e+3 , true , false , null , \"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e9\" , { } , [ ] ] } \r\n",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"zz\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"zz\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000007\",\"txid\":5}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":5,\"txid\":\"0000000000000000000000000000000000000000000000000000000000000007\"}",
+    "status": 200,
+    "json": "{\"accepted\":true}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0x0000000000000000000000000000000000000000000000000000000000000ABC\"}",
+    "status": 200,
+    "json": "{\"accepted\":true}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0X0000000000000000000000000000000000000000000000000000000000000008\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000008\\n\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "[]",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan/",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000008\"}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "PATCH",
+    "url": "/v1/routes",
+    "body": "{}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"run\",\"haltReason\":null,\"epoch\":1,\"moneroHeight\":100,\"evmBlock\":1000,\"synced\":true,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":{\"address\":\"4ALgHhHcg8cRhZkMZKhv9z11Pds9ZFKerQVJGEMRZjiqdi5nziSAfM7AR2hJ4aBuQu4JkQtLWx6qe6NZWxW7wkcCL3hSZo9\",\"spendPub\":\"0xe6050df522ee2d93ab024997bee05d000a4c6dcf2f3acb8c6cc79499ed9422db\",\"viewPriv\":\"0x0000000000000000000000000000000000000000000000000000000000000007\",\"network\":\"mainnet\"},\"bridge\":{\"address\":\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\"chainId\":31337,\"paused\":false,\"signerSetMatches\":true},\"monero\":{\"walletHeight\":100,\"daemonHeight\":100,\"importNeeded\":false},\"leader\":{\"slot\":28333333,\"address\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"},\"relayer\":false,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":1,\"signed\":1,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\":{\"refused\":0,\"failed\":1,\"consecutive\":1,\"objections\":1,\"consecutiveObjections\":1,\"lastError\":\"sigs/mint: timeout\"},\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\":{\"refused\":1,\"failed\":0,\"consecutive\":1,\"objections\":0,\"consecutiveObjections\":0,\"lastError\":\"no\"}},\"solvencyAlarm\":false,\"ledger\":{\"verifiedIn\":\"1000007000000000000\",\"signedOut\":\"3000000000000\",\"available\":\"1000004000000000000\"},\"parkedDeposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"route\":1,\"amount\":\"2000000000000\",\"note\":\"parked: vetoed 3 times in epoch 1\"}],\"admin\":{\"pending\":[{\"id\":\"3\",\"kind\":\"set-limits\",\"executableAt\":1700000600,\"approved\":false,\"vetoAt\":1700000300,\"stale\":false},{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}],\"recoveryAlert\":{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}}}"
+   }
+  ],
+  "halted": [
+   {
+    "method": "GET",
+    "url": "/health",
+    "body": "",
+    "status": 503,
+    "json": "{\"ok\":false,\"phase\":\"halted\",\"reason\":\"conservation ledger mismatch\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"halted\",\"haltReason\":\"conservation ledger mismatch\",\"epoch\":1,\"moneroHeight\":100,\"evmBlock\":1000,\"synced\":false,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":{\"address\":\"4ALgHhHcg8cRhZkMZKhv9z11Pds9ZFKerQVJGEMRZjiqdi5nziSAfM7AR2hJ4aBuQu4JkQtLWx6qe6NZWxW7wkcCL3hSZo9\",\"spendPub\":\"0xe6050df522ee2d93ab024997bee05d000a4c6dcf2f3acb8c6cc79499ed9422db\",\"viewPriv\":\"0x0000000000000000000000000000000000000000000000000000000000000007\",\"network\":\"mainnet\"},\"bridge\":{\"address\":\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\"chainId\":31337,\"paused\":false,\"signerSetMatches\":false},\"monero\":{\"walletHeight\":100,\"daemonHeight\":100,\"importNeeded\":true},\"leader\":null,\"relayer\":false,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":1,\"signed\":1,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\":{\"refused\":0,\"failed\":1,\"consecutive\":1,\"objections\":1,\"consecutiveObjections\":1,\"lastError\":\"sigs/mint: timeout\"},\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\":{\"refused\":1,\"failed\":0,\"consecutive\":1,\"objections\":0,\"consecutiveObjections\":0,\"lastError\":\"no\"}},\"solvencyAlarm\":true,\"ledger\":{\"verifiedIn\":\"1000007000000000000\",\"signedOut\":\"3000000000000\",\"available\":\"1000004000000000000\"},\"parkedDeposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"route\":1,\"amount\":\"2000000000000\",\"note\":\"parked: vetoed 3 times in epoch 1\"}],\"admin\":{\"pending\":[{\"id\":\"3\",\"kind\":\"set-limits\",\"executableAt\":1700000600,\"approved\":false,\"vetoAt\":1700000300,\"stale\":false},{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}],\"recoveryAlert\":{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status?x=1",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"halted\",\"haltReason\":\"conservation ledger mismatch\",\"epoch\":1,\"moneroHeight\":100,\"evmBlock\":1000,\"synced\":false,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":{\"address\":\"4ALgHhHcg8cRhZkMZKhv9z11Pds9ZFKerQVJGEMRZjiqdi5nziSAfM7AR2hJ4aBuQu4JkQtLWx6qe6NZWxW7wkcCL3hSZo9\",\"spendPub\":\"0xe6050df522ee2d93ab024997bee05d000a4c6dcf2f3acb8c6cc79499ed9422db\",\"viewPriv\":\"0x0000000000000000000000000000000000000000000000000000000000000007\",\"network\":\"mainnet\"},\"bridge\":{\"address\":\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\"chainId\":31337,\"paused\":false,\"signerSetMatches\":false},\"monero\":{\"walletHeight\":100,\"daemonHeight\":100,\"importNeeded\":true},\"leader\":null,\"relayer\":false,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":1,\"signed\":1,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\":{\"refused\":0,\"failed\":1,\"consecutive\":1,\"objections\":1,\"consecutiveObjections\":1,\"lastError\":\"sigs/mint: timeout\"},\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\":{\"refused\":1,\"failed\":0,\"consecutive\":1,\"objections\":0,\"consecutiveObjections\":0,\"lastError\":\"no\"}},\"solvencyAlarm\":true,\"ledger\":{\"verifiedIn\":\"1000007000000000000\",\"signedOut\":\"3000000000000\",\"available\":\"1000004000000000000\"},\"parkedDeposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"route\":1,\"amount\":\"2000000000000\",\"note\":\"parked: vetoed 3 times in epoch 1\"}],\"admin\":{\"pending\":[{\"id\":\"3\",\"kind\":\"set-limits\",\"executableAt\":1700000600,\"approved\":false,\"vetoAt\":1700000300,\"stale\":false},{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}],\"recoveryAlert\":{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/reserves",
+    "body": "",
+    "status": 200,
+    "json": "{\"height\":100,\"vaultBalance\":\"9000000000000\",\"unlockedBalance\":\"9000000000000\",\"supply\":\"0\",\"pendingWithdrawals\":\"0\",\"queuedMints\":\"0\",\"inFlight\":\"0\",\"attestedNotMinted\":\"4000000000000\",\"trusted\":true,\"solvent\":true,\"updatedAt\":1700000000000,\"outputs\":[{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001001\",\"amount\":\"2000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002001\",\"route\":1,\"isSpent\":false,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001002\",\"amount\":\"2000000000000\",\"height\":95,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002002\",\"route\":1,\"isSpent\":false,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001003\",\"amount\":\"2000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002003\",\"route\":1,\"isSpent\":false,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001004\",\"amount\":\"2000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002004\",\"route\":0,\"isSpent\":true,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"amount\":\"2000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"route\":1,\"isSpent\":false,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001006\",\"amount\":\"3000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002006\",\"route\":1,\"isSpent\":false,\"spent\":null}],\"ledger\":{\"verifiedIn\":\"1000007000000000000\",\"signedOut\":\"3000000000000\",\"available\":\"1000004000000000000\"}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=0",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":0,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001004\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002004\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":null,\"requiredConfirmations\":null,\"windowAmount\":null,\"state\":\"rejected\",\"reason\":\"sent to the vault primary address (subaddress index 0), which is not a route\"}],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001001\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002001\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0x9d243496e788525c17bcbf6b02f85fd51c00887d89f495b66b19de2ffc056fff26ae85809e7a8bf0909c637b459f99c4fe74151c6b356c6a0a906b340c3d67ba1b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001002\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002002\",\"amount\":\"2000000000000\",\"blockHeight\":95,\"confirmations\":5,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"2000000000000\",\"state\":\"confirming\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001003\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002003\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":null,\"requiredConfirmations\":null,\"windowAmount\":null,\"state\":\"rejected\",\"reason\":\"output has a non-zero unlock time (99)\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"note\":\"parked: vetoed 3 times in epoch 1\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xa7ab3f5ff238a015308aa797eb328e1cebff8a5d3cb7acf467d92b0bfe4205195be158c31976835367fa271d3d9ab33bc19f4337f3a9093be2781d3e960d55791b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001006\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002006\",\"amount\":\"3000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"minted\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xbcb54ba30c68e5965fea940bee13fcda88e26a6b6a6fd80498362178a14630c848889b9d11f8359feaeaeb8f548c36e71594159438d4fbfe7c81e06f97c418a91b\"}],\"pending\":[{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000099\",\"amount\":\"1000000000000\",\"confirmations\":0,\"state\":\"seen\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":2,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000098\",\"amount\":\"5\",\"confirmations\":0,\"state\":\"seen\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?a=b&route=1&route=2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001001\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002001\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0x9d243496e788525c17bcbf6b02f85fd51c00887d89f495b66b19de2ffc056fff26ae85809e7a8bf0909c637b459f99c4fe74151c6b356c6a0a906b340c3d67ba1b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001002\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002002\",\"amount\":\"2000000000000\",\"blockHeight\":95,\"confirmations\":5,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"2000000000000\",\"state\":\"confirming\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001003\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002003\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":null,\"requiredConfirmations\":null,\"windowAmount\":null,\"state\":\"rejected\",\"reason\":\"output has a non-zero unlock time (99)\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"note\":\"parked: vetoed 3 times in epoch 1\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xa7ab3f5ff238a015308aa797eb328e1cebff8a5d3cb7acf467d92b0bfe4205195be158c31976835367fa271d3d9ab33bc19f4337f3a9093be2781d3e960d55791b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001006\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002006\",\"amount\":\"3000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"minted\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xbcb54ba30c68e5965fea940bee13fcda88e26a6b6a6fd80498362178a14630c848889b9d11f8359feaeaeb8f548c36e71594159438d4fbfe7c81e06f97c418a91b\"}],\"pending\":[{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000099\",\"amount\":\"1000000000000\",\"confirmations\":0,\"state\":\"seen\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=%31",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001001\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002001\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0x9d243496e788525c17bcbf6b02f85fd51c00887d89f495b66b19de2ffc056fff26ae85809e7a8bf0909c637b459f99c4fe74151c6b356c6a0a906b340c3d67ba1b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001002\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002002\",\"amount\":\"2000000000000\",\"blockHeight\":95,\"confirmations\":5,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"2000000000000\",\"state\":\"confirming\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001003\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002003\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":null,\"requiredConfirmations\":null,\"windowAmount\":null,\"state\":\"rejected\",\"reason\":\"output has a non-zero unlock time (99)\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"note\":\"parked: vetoed 3 times in epoch 1\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xa7ab3f5ff238a015308aa797eb328e1cebff8a5d3cb7acf467d92b0bfe4205195be158c31976835367fa271d3d9ab33bc19f4337f3a9093be2781d3e960d55791b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001006\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002006\",\"amount\":\"3000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"minted\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xbcb54ba30c68e5965fea940bee13fcda88e26a6b6a6fd80498362178a14630c848889b9d11f8359feaeaeb8f548c36e71594159438d4fbfe7c81e06f97c418a91b\"}],\"pending\":[{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000099\",\"amount\":\"1000000000000\",\"confirmations\":0,\"state\":\"seen\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=x",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=4294967295",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":4294967295,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=4294967296",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=12345678901",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/0",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":0,\"registered\":false,\"covered\":true,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"registered\":true,\"covered\":true,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":2,\"registered\":false,\"covered\":true,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/30",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":30,\"registered\":false,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/9999999999",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":9999999999,\"registered\":false,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/12345678901",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/1/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":1,\"status\":\"pending\",\"requester\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"amount\":\"1000000000000\",\"xmrAddress\":\"49gdEYzWxnW1LZAWrHVzwPTktCf4H51xqU3Q4ALZxmP443QZQAbeBoVeTUdzXtctEmDnQUe8mDu5PD2LaM4anysd974kykC\",\"decision\":\"pay\",\"payout\":{\"state\":\"signed\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000000060\",\"fee\":\"12345\"}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/2",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":2,\"status\":\"pending\",\"requester\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"amount\":\"1000000000000\",\"xmrAddress\":\"9vWx1vQmqjsJ8QgRfFWTzmJ8QgRfFWTzmJ8QgRfFWTzmJCAof7pyUai3Q68xyoie3ASK9sBTXNue95yhG7PE7RLs4wVC8cL\",\"decision\":\"refund\",\"reason\":\"invalid Monero address: address is for testnet, expected mainnet\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/3",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":3,\"status\":\"paid\",\"requester\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"amount\":\"1000000000000\",\"xmrAddress\":\"4AdjxfpurQh3jkGXBaUCK19GEkqd6h4AfeYK9bfu4JT9eTePEtdVii5ZLzkFWLBDtcij983t8rVbU5xUEbFR36Y4G7XipEZ\",\"decision\":\"pay\",\"xmrTxid\":\"0000000000000000000000000000000000000000000000000000000000000061\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/4",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":4,\"status\":\"pending\",\"requester\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"amount\":\"2000000000000\",\"xmrAddress\":\"48cNbRvGyrb43yGQYLWKxshBnnq8nRkFfPcUwfqpihwJWiyHC5o9zpe67eEekYbWoRNfvAnc6DU1JKUjwPVjqwYN4kDn9DJ\",\"decision\":\"pay\",\"payout\":{\"state\":\"signing\",\"fee\":\"777\"}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/9",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":9,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/999999999999999",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":999999999999999,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/1000000000000000",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/abc",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"answers\":[{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"payload\":\"{\\\"v\\\":1,\\\"chainId\\\":31337,\\\"bridge\\\":\\\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\\\",\\\"kind\\\":\\\"route\\\",\\\"issuedAt\\\":1700000000,\\\"body\\\":{\\\"route\\\":1,\\\"registered\\\":true,\\\"covered\\\":true,\\\"ready\\\":false}}\",\"signature\":\"0x7b38c9f385a9997822422a718be6e0796d20d650d66cee1008100a491c88fc6a75751219b5060551f3d811c17ba7cb314ec13293468bcfa05874f5cb2cdebc221b\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/7",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":7,\"answers\":[{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"payload\":\"{\\\"v\\\":1,\\\"chainId\\\":31337,\\\"bridge\\\":\\\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\\\",\\\"kind\\\":\\\"route\\\",\\\"issuedAt\\\":1700000000,\\\"body\\\":{\\\"route\\\":7,\\\"registered\\\":false,\\\"covered\\\":true,\\\"ready\\\":false}}\",\"signature\":\"0x1a8f3be1e6848682fe4f42f7fbae17ee476cded4c268f765b37848eb1dae753d4564f226c0eaadd7a381fc84f530597fb5e890278a1b2706306adf04d0c28f6e1b\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/4294967296",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":4294967296,\"answers\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/reserves",
+    "body": "",
+    "status": 200,
+    "json": "{\"answers\":[{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"payload\":\"{\\\"v\\\":1,\\\"chainId\\\":31337,\\\"bridge\\\":\\\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\\\",\\\"kind\\\":\\\"reserves\\\",\\\"issuedAt\\\":1700000000,\\\"body\\\":{\\\"height\\\":100,\\\"vaultBalance\\\":\\\"9000000000000\\\",\\\"unlockedBalance\\\":\\\"9000000000000\\\",\\\"supply\\\":\\\"0\\\",\\\"pendingWithdrawals\\\":\\\"0\\\",\\\"queuedMints\\\":\\\"0\\\",\\\"inFlight\\\":\\\"0\\\",\\\"attestedNotMinted\\\":\\\"4000000000000\\\",\\\"trusted\\\":true,\\\"solvent\\\":true,\\\"updatedAt\\\":1700000000000,\\\"ledger\\\":{\\\"verifiedIn\\\":\\\"1000007000000000000\\\",\\\"signedOut\\\":\\\"3000000000000\\\",\\\"available\\\":\\\"1000004000000000000\\\"}}}\",\"signature\":\"0xb5f74ae497cd11f8f6ed1bb5d19ea759c407369722e8305fb0e3c9948d921580496b97771b2d7440646de41bff73c296f9e32a987b0d0926c8d63b3f2b21cfd51b\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/peer/v1/pubkey",
+    "body": "",
+    "status": 200,
+    "json": "{\"address\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"publicKey\":\"0x048318535b54105d4a7aae60c08fc45f9687181b4fdfc625bd1a753fa7397fed753547f11ca8696646f2f3acb08e31016afac23e630c5d11f59f61fef57b0d2aa5\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/peer/v1/echo",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/nothing",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/../health",
+    "body": "",
+    "status": 503,
+    "json": "{\"ok\":false,\"phase\":\"halted\",\"reason\":\"conservation ledger mismatch\"}"
+   },
+   {
+    "method": "GET",
+    "url": "//other.host/health",
+    "body": "",
+    "status": 503,
+    "json": "{\"ok\":false,\"phase\":\"halted\",\"reason\":\"conservation ledger mismatch\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/HEALTH",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/health/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/health#x",
+    "body": "",
+    "status": 503,
+    "json": "{\"ok\":false,\"phase\":\"halted\",\"reason\":\"conservation ledger mismatch\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/%73tatus",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/status",
+    "body": "{}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "DELETE",
+    "url": "/v1/status",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "HEAD",
+    "url": "/health",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "PUT",
+    "url": "/peer/v1/echo",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/echo",
+    "body": "{\"v\":1}",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/echo",
+    "body": "garbage",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/pubkey",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90f79bf6eb2c4f870365e785982e1f101e93b906\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79BF6EB2C4F870365E785982E1F101E93B906\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x1234\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x0000000000000000000000000000000000000000\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"recipient\":5}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipi\\u0065nt\":\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"\\ud800\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "x",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "[]",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "null",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "\"text\"",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "5",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":1,}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":01}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{'a':1}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":\"\t\"}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":1} x",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "﻿{}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": " \n\t{ \"a\" : [ 1 , -0.5e+3 , true , false , null , \"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e9\" , { } , [ ] ] } \r\n",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"zz\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"zz\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000007\",\"txid\":5}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":5,\"txid\":\"0000000000000000000000000000000000000000000000000000000000000007\"}",
+    "status": 503,
+    "json": "{\"error\":\"not running\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0x0000000000000000000000000000000000000000000000000000000000000ABC\"}",
+    "status": 503,
+    "json": "{\"error\":\"not running\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0X0000000000000000000000000000000000000000000000000000000000000008\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000008\\n\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "[]",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan/",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000008\"}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "PATCH",
+    "url": "/v1/routes",
+    "body": "{}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"halted\",\"haltReason\":\"conservation ledger mismatch\",\"epoch\":1,\"moneroHeight\":100,\"evmBlock\":1000,\"synced\":false,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":{\"address\":\"4ALgHhHcg8cRhZkMZKhv9z11Pds9ZFKerQVJGEMRZjiqdi5nziSAfM7AR2hJ4aBuQu4JkQtLWx6qe6NZWxW7wkcCL3hSZo9\",\"spendPub\":\"0xe6050df522ee2d93ab024997bee05d000a4c6dcf2f3acb8c6cc79499ed9422db\",\"viewPriv\":\"0x0000000000000000000000000000000000000000000000000000000000000007\",\"network\":\"mainnet\"},\"bridge\":{\"address\":\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\"chainId\":31337,\"paused\":false,\"signerSetMatches\":false},\"monero\":{\"walletHeight\":100,\"daemonHeight\":100,\"importNeeded\":true},\"leader\":null,\"relayer\":false,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":1,\"signed\":1,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\":{\"refused\":0,\"failed\":1,\"consecutive\":1,\"objections\":1,\"consecutiveObjections\":1,\"lastError\":\"sigs/mint: timeout\"},\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\":{\"refused\":1,\"failed\":0,\"consecutive\":1,\"objections\":0,\"consecutiveObjections\":0,\"lastError\":\"no\"}},\"solvencyAlarm\":true,\"ledger\":{\"verifiedIn\":\"1000007000000000000\",\"signedOut\":\"3000000000000\",\"available\":\"1000004000000000000\"},\"parkedDeposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"route\":1,\"amount\":\"2000000000000\",\"note\":\"parked: vetoed 3 times in epoch 1\"}],\"admin\":{\"pending\":[{\"id\":\"3\",\"kind\":\"set-limits\",\"executableAt\":1700000600,\"approved\":false,\"vetoAt\":1700000300,\"stale\":false},{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}],\"recoveryAlert\":{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}}}"
+   }
+  ],
+  "setup": [
+   {
+    "method": "GET",
+    "url": "/health",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"setup\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"setup\",\"haltReason\":null,\"epoch\":0,\"moneroHeight\":0,\"evmBlock\":0,\"synced\":false,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":null,\"bridge\":null,\"monero\":{\"walletHeight\":null,\"daemonHeight\":null,\"importNeeded\":null},\"leader\":null,\"relayer\":false,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":0,\"signed\":0,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{},\"solvencyAlarm\":false,\"ledger\":{\"verifiedIn\":\"1000000000000000000\",\"signedOut\":\"0\",\"available\":\"1000000000000000000\"},\"parkedDeposits\":[],\"admin\":{\"pending\":[],\"recoveryAlert\":null}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status?x=1",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"setup\",\"haltReason\":null,\"epoch\":0,\"moneroHeight\":0,\"evmBlock\":0,\"synced\":false,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":null,\"bridge\":null,\"monero\":{\"walletHeight\":null,\"daemonHeight\":null,\"importNeeded\":null},\"leader\":null,\"relayer\":false,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":0,\"signed\":0,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{},\"solvencyAlarm\":false,\"ledger\":{\"verifiedIn\":\"1000000000000000000\",\"signedOut\":\"0\",\"available\":\"1000000000000000000\"},\"parkedDeposits\":[],\"admin\":{\"pending\":[],\"recoveryAlert\":null}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/reserves",
+    "body": "",
+    "status": 503,
+    "json": "{\"error\":\"reserves are not available yet\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=0",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":0,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":2,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?a=b&route=1&route=2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=%31",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=x",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=4294967295",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":4294967295,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=4294967296",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=12345678901",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/0",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":0,\"registered\":false,\"covered\":true,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"registered\":true,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":2,\"registered\":false,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/30",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":30,\"registered\":false,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/9999999999",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":9999999999,\"registered\":false,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/12345678901",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/1/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":1,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/2",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":2,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/3",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":3,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/4",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":4,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/9",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":9,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/999999999999999",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":999999999999999,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/1000000000000000",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/abc",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"answers\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/7",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":7,\"answers\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/4294967296",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":4294967296,\"answers\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/reserves",
+    "body": "",
+    "status": 503,
+    "json": "{\"error\":\"reserves are not available yet\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/peer/v1/pubkey",
+    "body": "",
+    "status": 200,
+    "json": "{\"address\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"publicKey\":\"0x048318535b54105d4a7aae60c08fc45f9687181b4fdfc625bd1a753fa7397fed753547f11ca8696646f2f3acb08e31016afac23e630c5d11f59f61fef57b0d2aa5\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/peer/v1/echo",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/nothing",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/../health",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"setup\"}"
+   },
+   {
+    "method": "GET",
+    "url": "//other.host/health",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"setup\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/HEALTH",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/health/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/health#x",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"setup\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/%73tatus",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/status",
+    "body": "{}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "DELETE",
+    "url": "/v1/status",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "HEAD",
+    "url": "/health",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "PUT",
+    "url": "/peer/v1/echo",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/echo",
+    "body": "{\"v\":1}",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/echo",
+    "body": "garbage",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/pubkey",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90f79bf6eb2c4f870365e785982e1f101e93b906\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79BF6EB2C4F870365E785982E1F101E93B906\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x1234\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x0000000000000000000000000000000000000000\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"recipient\":5}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipi\\u0065nt\":\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"\\ud800\"}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{}",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "x",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "[]",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "null",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "\"text\"",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "5",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":1,}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":01}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{'a':1}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":\"\t\"}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":1} x",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "﻿{}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": " \n\t{ \"a\" : [ 1 , -0.5e+3 , true , false , null , \"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e9\" , { } , [ ] ] } \r\n",
+    "status": 503,
+    "json": "{\"error\":\"this signer does not relay\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"zz\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"zz\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000007\",\"txid\":5}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":5,\"txid\":\"0000000000000000000000000000000000000000000000000000000000000007\"}",
+    "status": 503,
+    "json": "{\"error\":\"not running\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0x0000000000000000000000000000000000000000000000000000000000000ABC\"}",
+    "status": 503,
+    "json": "{\"error\":\"not running\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0X0000000000000000000000000000000000000000000000000000000000000008\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000008\\n\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "[]",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan/",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000008\"}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "PATCH",
+    "url": "/v1/routes",
+    "body": "{}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"setup\",\"haltReason\":null,\"epoch\":0,\"moneroHeight\":0,\"evmBlock\":0,\"synced\":false,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":null,\"bridge\":null,\"monero\":{\"walletHeight\":null,\"daemonHeight\":null,\"importNeeded\":null},\"leader\":null,\"relayer\":false,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":0,\"signed\":0,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{},\"solvencyAlarm\":false,\"ledger\":{\"verifiedIn\":\"1000000000000000000\",\"signedOut\":\"0\",\"available\":\"1000000000000000000\"},\"parkedDeposits\":[],\"admin\":{\"pending\":[],\"recoveryAlert\":null}}"
+   }
+  ],
+  "relayer": [
+   {
+    "method": "GET",
+    "url": "/health",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"run\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"run\",\"haltReason\":null,\"epoch\":1,\"moneroHeight\":100,\"evmBlock\":1000,\"synced\":true,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":{\"address\":\"4ALgHhHcg8cRhZkMZKhv9z11Pds9ZFKerQVJGEMRZjiqdi5nziSAfM7AR2hJ4aBuQu4JkQtLWx6qe6NZWxW7wkcCL3hSZo9\",\"spendPub\":\"0xe6050df522ee2d93ab024997bee05d000a4c6dcf2f3acb8c6cc79499ed9422db\",\"viewPriv\":\"0x0000000000000000000000000000000000000000000000000000000000000007\",\"network\":\"mainnet\"},\"bridge\":{\"address\":\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\"chainId\":31337,\"paused\":false,\"signerSetMatches\":true},\"monero\":{\"walletHeight\":100,\"daemonHeight\":100,\"importNeeded\":false},\"leader\":{\"slot\":28333333,\"address\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"},\"relayer\":true,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":1,\"signed\":1,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\":{\"refused\":0,\"failed\":1,\"consecutive\":1,\"objections\":1,\"consecutiveObjections\":1,\"lastError\":\"sigs/mint: timeout\"},\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\":{\"refused\":1,\"failed\":0,\"consecutive\":1,\"objections\":0,\"consecutiveObjections\":0,\"lastError\":\"no\"}},\"solvencyAlarm\":false,\"ledger\":{\"verifiedIn\":\"1000007000000000000\",\"signedOut\":\"3000000000000\",\"available\":\"1000004000000000000\"},\"parkedDeposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"route\":1,\"amount\":\"2000000000000\",\"note\":\"parked: vetoed 3 times in epoch 1\"}],\"admin\":{\"pending\":[{\"id\":\"3\",\"kind\":\"set-limits\",\"executableAt\":1700000600,\"approved\":false,\"vetoAt\":1700000300,\"stale\":false},{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}],\"recoveryAlert\":{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status?x=1",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"run\",\"haltReason\":null,\"epoch\":1,\"moneroHeight\":100,\"evmBlock\":1000,\"synced\":true,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":{\"address\":\"4ALgHhHcg8cRhZkMZKhv9z11Pds9ZFKerQVJGEMRZjiqdi5nziSAfM7AR2hJ4aBuQu4JkQtLWx6qe6NZWxW7wkcCL3hSZo9\",\"spendPub\":\"0xe6050df522ee2d93ab024997bee05d000a4c6dcf2f3acb8c6cc79499ed9422db\",\"viewPriv\":\"0x0000000000000000000000000000000000000000000000000000000000000007\",\"network\":\"mainnet\"},\"bridge\":{\"address\":\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\"chainId\":31337,\"paused\":false,\"signerSetMatches\":true},\"monero\":{\"walletHeight\":100,\"daemonHeight\":100,\"importNeeded\":false},\"leader\":{\"slot\":28333333,\"address\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"},\"relayer\":true,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":1,\"signed\":1,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\":{\"refused\":0,\"failed\":1,\"consecutive\":1,\"objections\":1,\"consecutiveObjections\":1,\"lastError\":\"sigs/mint: timeout\"},\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\":{\"refused\":1,\"failed\":0,\"consecutive\":1,\"objections\":0,\"consecutiveObjections\":0,\"lastError\":\"no\"}},\"solvencyAlarm\":false,\"ledger\":{\"verifiedIn\":\"1000007000000000000\",\"signedOut\":\"3000000000000\",\"available\":\"1000004000000000000\"},\"parkedDeposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"route\":1,\"amount\":\"2000000000000\",\"note\":\"parked: vetoed 3 times in epoch 1\"}],\"admin\":{\"pending\":[{\"id\":\"3\",\"kind\":\"set-limits\",\"executableAt\":1700000600,\"approved\":false,\"vetoAt\":1700000300,\"stale\":false},{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}],\"recoveryAlert\":{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/reserves",
+    "body": "",
+    "status": 200,
+    "json": "{\"height\":100,\"vaultBalance\":\"9000000000000\",\"unlockedBalance\":\"9000000000000\",\"supply\":\"0\",\"pendingWithdrawals\":\"0\",\"queuedMints\":\"0\",\"inFlight\":\"0\",\"attestedNotMinted\":\"4000000000000\",\"trusted\":true,\"solvent\":true,\"updatedAt\":1700000000000,\"outputs\":[{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001001\",\"amount\":\"2000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002001\",\"route\":1,\"isSpent\":false,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001002\",\"amount\":\"2000000000000\",\"height\":95,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002002\",\"route\":1,\"isSpent\":false,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001003\",\"amount\":\"2000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002003\",\"route\":1,\"isSpent\":false,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001004\",\"amount\":\"2000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002004\",\"route\":0,\"isSpent\":true,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"amount\":\"2000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"route\":1,\"isSpent\":false,\"spent\":null},{\"outputKey\":\"0000000000000000000000000000000000000000000000000000000000001006\",\"amount\":\"3000000000000\",\"height\":80,\"txid\":\"0000000000000000000000000000000000000000000000000000000000002006\",\"route\":1,\"isSpent\":false,\"spent\":null}],\"ledger\":{\"verifiedIn\":\"1000007000000000000\",\"signedOut\":\"3000000000000\",\"available\":\"1000004000000000000\"}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=0",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":0,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001004\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002004\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":null,\"requiredConfirmations\":null,\"windowAmount\":null,\"state\":\"rejected\",\"reason\":\"sent to the vault primary address (subaddress index 0), which is not a route\"}],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001001\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002001\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0x9d243496e788525c17bcbf6b02f85fd51c00887d89f495b66b19de2ffc056fff26ae85809e7a8bf0909c637b459f99c4fe74151c6b356c6a0a906b340c3d67ba1b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001002\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002002\",\"amount\":\"2000000000000\",\"blockHeight\":95,\"confirmations\":5,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"2000000000000\",\"state\":\"confirming\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001003\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002003\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":null,\"requiredConfirmations\":null,\"windowAmount\":null,\"state\":\"rejected\",\"reason\":\"output has a non-zero unlock time (99)\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"note\":\"parked: vetoed 3 times in epoch 1\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xa7ab3f5ff238a015308aa797eb328e1cebff8a5d3cb7acf467d92b0bfe4205195be158c31976835367fa271d3d9ab33bc19f4337f3a9093be2781d3e960d55791b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001006\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002006\",\"amount\":\"3000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"minted\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xbcb54ba30c68e5965fea940bee13fcda88e26a6b6a6fd80498362178a14630c848889b9d11f8359feaeaeb8f548c36e71594159438d4fbfe7c81e06f97c418a91b\"}],\"pending\":[{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000099\",\"amount\":\"1000000000000\",\"confirmations\":0,\"state\":\"seen\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":2,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000098\",\"amount\":\"5\",\"confirmations\":0,\"state\":\"seen\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?a=b&route=1&route=2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001001\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002001\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0x9d243496e788525c17bcbf6b02f85fd51c00887d89f495b66b19de2ffc056fff26ae85809e7a8bf0909c637b459f99c4fe74151c6b356c6a0a906b340c3d67ba1b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001002\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002002\",\"amount\":\"2000000000000\",\"blockHeight\":95,\"confirmations\":5,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"2000000000000\",\"state\":\"confirming\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001003\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002003\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":null,\"requiredConfirmations\":null,\"windowAmount\":null,\"state\":\"rejected\",\"reason\":\"output has a non-zero unlock time (99)\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"note\":\"parked: vetoed 3 times in epoch 1\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xa7ab3f5ff238a015308aa797eb328e1cebff8a5d3cb7acf467d92b0bfe4205195be158c31976835367fa271d3d9ab33bc19f4337f3a9093be2781d3e960d55791b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001006\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002006\",\"amount\":\"3000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"minted\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xbcb54ba30c68e5965fea940bee13fcda88e26a6b6a6fd80498362178a14630c848889b9d11f8359feaeaeb8f548c36e71594159438d4fbfe7c81e06f97c418a91b\"}],\"pending\":[{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000099\",\"amount\":\"1000000000000\",\"confirmations\":0,\"state\":\"seen\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=%31",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001001\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002001\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0x9d243496e788525c17bcbf6b02f85fd51c00887d89f495b66b19de2ffc056fff26ae85809e7a8bf0909c637b459f99c4fe74151c6b356c6a0a906b340c3d67ba1b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001002\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002002\",\"amount\":\"2000000000000\",\"blockHeight\":95,\"confirmations\":5,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"2000000000000\",\"state\":\"confirming\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001003\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002003\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":null,\"requiredConfirmations\":null,\"windowAmount\":null,\"state\":\"rejected\",\"reason\":\"output has a non-zero unlock time (99)\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"amount\":\"2000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"attested\",\"note\":\"parked: vetoed 3 times in epoch 1\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xa7ab3f5ff238a015308aa797eb328e1cebff8a5d3cb7acf467d92b0bfe4205195be158c31976835367fa271d3d9ab33bc19f4337f3a9093be2781d3e960d55791b\"},{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001006\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002006\",\"amount\":\"3000000000000\",\"blockHeight\":80,\"confirmations\":20,\"lane\":\"fast\",\"requiredConfirmations\":10,\"windowAmount\":\"9000000000000\",\"state\":\"minted\",\"epoch\":1,\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"signature\":\"0xbcb54ba30c68e5965fea940bee13fcda88e26a6b6a6fd80498362178a14630c848889b9d11f8359feaeaeb8f548c36e71594159438d4fbfe7c81e06f97c418a91b\"}],\"pending\":[{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000099\",\"amount\":\"1000000000000\",\"confirmations\":0,\"state\":\"seen\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=x",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=4294967295",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":4294967295,\"requiredConfirmations\":10,\"lanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"deposits\":[],\"pending\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=4294967296",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits?route=12345678901",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/deposits",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"route must be a subaddress index\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/0",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":0,\"registered\":false,\"covered\":true,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"registered\":true,\"covered\":true,\"ready\":true}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/2",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":2,\"registered\":false,\"covered\":true,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/30",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":30,\"registered\":false,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/9999999999",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":9999999999,\"registered\":false,\"covered\":false,\"ready\":false}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/12345678901",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/1/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/routes/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":1,\"status\":\"pending\",\"requester\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"amount\":\"1000000000000\",\"xmrAddress\":\"49gdEYzWxnW1LZAWrHVzwPTktCf4H51xqU3Q4ALZxmP443QZQAbeBoVeTUdzXtctEmDnQUe8mDu5PD2LaM4anysd974kykC\",\"decision\":\"pay\",\"payout\":{\"state\":\"signed\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000000060\",\"fee\":\"12345\"}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/2",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":2,\"status\":\"pending\",\"requester\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"amount\":\"1000000000000\",\"xmrAddress\":\"9vWx1vQmqjsJ8QgRfFWTzmJ8QgRfFWTzmJ8QgRfFWTzmJCAof7pyUai3Q68xyoie3ASK9sBTXNue95yhG7PE7RLs4wVC8cL\",\"decision\":\"refund\",\"reason\":\"invalid Monero address: address is for testnet, expected mainnet\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/3",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":3,\"status\":\"paid\",\"requester\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"amount\":\"1000000000000\",\"xmrAddress\":\"4AdjxfpurQh3jkGXBaUCK19GEkqd6h4AfeYK9bfu4JT9eTePEtdVii5ZLzkFWLBDtcij983t8rVbU5xUEbFR36Y4G7XipEZ\",\"decision\":\"pay\",\"xmrTxid\":\"0000000000000000000000000000000000000000000000000000000000000061\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/4",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":4,\"status\":\"pending\",\"requester\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"amount\":\"2000000000000\",\"xmrAddress\":\"48cNbRvGyrb43yGQYLWKxshBnnq8nRkFfPcUwfqpihwJWiyHC5o9zpe67eEekYbWoRNfvAnc6DU1JKUjwPVjqwYN4kDn9DJ\",\"decision\":\"pay\",\"payout\":{\"state\":\"signing\",\"fee\":\"777\"}}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/9",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":9,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/999999999999999",
+    "body": "",
+    "status": 200,
+    "json": "{\"id\":999999999999999,\"status\":\"unknown\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/1000000000000000",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/withdrawals/abc",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/1",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":1,\"answers\":[{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"payload\":\"{\\\"v\\\":1,\\\"chainId\\\":31337,\\\"bridge\\\":\\\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\\\",\\\"kind\\\":\\\"route\\\",\\\"issuedAt\\\":1700000000,\\\"body\\\":{\\\"route\\\":1,\\\"registered\\\":true,\\\"covered\\\":true,\\\"ready\\\":true}}\",\"signature\":\"0x42c14d7fe39fd5dd62771b60e3cee67db5ef0212c5a4f4b076a8fe2d3d2478ed766f5623f303637624bfe634ac4f1bdc8031c576eebf967de3e55c91624683571b\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/7",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":7,\"answers\":[{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"payload\":\"{\\\"v\\\":1,\\\"chainId\\\":31337,\\\"bridge\\\":\\\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\\\",\\\"kind\\\":\\\"route\\\",\\\"issuedAt\\\":1700000000,\\\"body\\\":{\\\"route\\\":7,\\\"registered\\\":false,\\\"covered\\\":true,\\\"ready\\\":false}}\",\"signature\":\"0x1a8f3be1e6848682fe4f42f7fbae17ee476cded4c268f765b37848eb1dae753d4564f226c0eaadd7a381fc84f530597fb5e890278a1b2706306adf04d0c28f6e1b\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/routes/4294967296",
+    "body": "",
+    "status": 200,
+    "json": "{\"route\":4294967296,\"answers\":[]}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/signed/reserves",
+    "body": "",
+    "status": 200,
+    "json": "{\"answers\":[{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"payload\":\"{\\\"v\\\":1,\\\"chainId\\\":31337,\\\"bridge\\\":\\\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\\\",\\\"kind\\\":\\\"reserves\\\",\\\"issuedAt\\\":1700000000,\\\"body\\\":{\\\"height\\\":100,\\\"vaultBalance\\\":\\\"9000000000000\\\",\\\"unlockedBalance\\\":\\\"9000000000000\\\",\\\"supply\\\":\\\"0\\\",\\\"pendingWithdrawals\\\":\\\"0\\\",\\\"queuedMints\\\":\\\"0\\\",\\\"inFlight\\\":\\\"0\\\",\\\"attestedNotMinted\\\":\\\"4000000000000\\\",\\\"trusted\\\":true,\\\"solvent\\\":true,\\\"updatedAt\\\":1700000000000,\\\"ledger\\\":{\\\"verifiedIn\\\":\\\"1000007000000000000\\\",\\\"signedOut\\\":\\\"3000000000000\\\",\\\"available\\\":\\\"1000004000000000000\\\"}}}\",\"signature\":\"0xb5f74ae497cd11f8f6ed1bb5d19ea759c407369722e8305fb0e3c9948d921580496b97771b2d7440646de41bff73c296f9e32a987b0d0926c8d63b3f2b21cfd51b\"}]}"
+   },
+   {
+    "method": "GET",
+    "url": "/peer/v1/pubkey",
+    "body": "",
+    "status": 200,
+    "json": "{\"address\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"publicKey\":\"0x048318535b54105d4a7aae60c08fc45f9687181b4fdfc625bd1a753fa7397fed753547f11ca8696646f2f3acb08e31016afac23e630c5d11f59f61fef57b0d2aa5\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/peer/v1/echo",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/nothing",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/../health",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"run\"}"
+   },
+   {
+    "method": "GET",
+    "url": "//other.host/health",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"run\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/HEALTH",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/health/",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/health#x",
+    "body": "",
+    "status": 200,
+    "json": "{\"ok\":true,\"phase\":\"run\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/%73tatus",
+    "body": "",
+    "status": 404,
+    "json": "{\"error\":\"not found\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/status",
+    "body": "{}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "DELETE",
+    "url": "/v1/status",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "HEAD",
+    "url": "/health",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "PUT",
+    "url": "/peer/v1/echo",
+    "body": "",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/echo",
+    "body": "{\"v\":1}",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/echo",
+    "body": "garbage",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/peer/v1/pubkey",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"malformed request\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\"}",
+    "status": 200,
+    "json": "{\"txHash\":\"0x0000000000000000000000000000000000000000000000000000000000000001\",\"index\":2}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90f79bf6eb2c4f870365e785982e1f101e93b906\"}",
+    "status": 200,
+    "json": "{\"txHash\":\"0x0000000000000000000000000000000000000000000000000000000000000002\",\"index\":3}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79BF6EB2C4F870365E785982E1F101E93B906\"}",
+    "status": 200,
+    "json": "{\"txHash\":\"0x0000000000000000000000000000000000000000000000000000000000000003\",\"index\":4}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x1234\"}",
+    "status": 400,
+    "json": "{\"error\":\"recipient must be a non-zero EVM address\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x0000000000000000000000000000000000000000\"}",
+    "status": 400,
+    "json": "{\"error\":\"recipient must be a non-zero EVM address\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"0x90F79bf6EB2c4f870365E785982E1f101E93b906\",\"recipient\":5}",
+    "status": 400,
+    "json": "{\"error\":\"recipient must be a non-zero EVM address\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipi\\u0065nt\":\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\"}",
+    "status": 429,
+    "json": "{\"error\":\"rate limit reached\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"recipient\":\"\\ud800\"}",
+    "status": 400,
+    "json": "{\"error\":\"recipient must be a non-zero EVM address\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{}",
+    "status": 400,
+    "json": "{\"error\":\"recipient must be a non-zero EVM address\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "x",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "[]",
+    "status": 400,
+    "json": "{\"error\":\"recipient must be a non-zero EVM address\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "null",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "\"text\"",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "5",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":1,}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":01}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{'a':1}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":\"\t\"}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "{\"a\":1} x",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": "﻿{}",
+    "status": 400,
+    "json": "{\"error\":\"body must be a JSON object\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/routes",
+    "body": " \n\t{ \"a\" : [ 1 , -0.5e+3 , true , false , null , \"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e9\" , { } , [ ] ] } \r\n",
+    "status": 400,
+    "json": "{\"error\":\"recipient must be a non-zero EVM address\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"zz\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"zz\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000007\",\"txid\":5}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":5,\"txid\":\"0000000000000000000000000000000000000000000000000000000000000007\"}",
+    "status": 200,
+    "json": "{\"accepted\":true}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0x0000000000000000000000000000000000000000000000000000000000000ABC\"}",
+    "status": 200,
+    "json": "{\"accepted\":true}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0X0000000000000000000000000000000000000000000000000000000000000008\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000008\\n\"}",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan",
+    "body": "[]",
+    "status": 400,
+    "json": "{\"error\":\"txid must be 32 bytes of hex\"}"
+   },
+   {
+    "method": "POST",
+    "url": "/v1/rescan/",
+    "body": "{\"txid\":\"0000000000000000000000000000000000000000000000000000000000000008\"}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "PATCH",
+    "url": "/v1/routes",
+    "body": "{}",
+    "status": 405,
+    "json": "{\"error\":\"method not allowed\"}"
+   },
+   {
+    "method": "GET",
+    "url": "/v1/status",
+    "body": "",
+    "status": 200,
+    "json": "{\"signer\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":\"0.1.0\",\"phase\":\"run\",\"haltReason\":null,\"epoch\":1,\"moneroHeight\":100,\"evmBlock\":1000,\"synced\":true,\"threshold\":2,\"signers\":[\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\",\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\"],\"offlineSigners\":[],\"vault\":{\"address\":\"4ALgHhHcg8cRhZkMZKhv9z11Pds9ZFKerQVJGEMRZjiqdi5nziSAfM7AR2hJ4aBuQu4JkQtLWx6qe6NZWxW7wkcCL3hSZo9\",\"spendPub\":\"0xe6050df522ee2d93ab024997bee05d000a4c6dcf2f3acb8c6cc79499ed9422db\",\"viewPriv\":\"0x0000000000000000000000000000000000000000000000000000000000000007\",\"network\":\"mainnet\"},\"bridge\":{\"address\":\"0x13c03FfD55853d8B68EF5dB130FA457F35950a4b\",\"chainId\":31337,\"paused\":false,\"signerSetMatches\":true},\"monero\":{\"walletHeight\":100,\"daemonHeight\":100,\"importNeeded\":false},\"leader\":{\"slot\":28333333,\"address\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"},\"relayer\":true,\"depositConfirmations\":10,\"depositLanes\":{\"fast\":{\"confirmations\":10},\"slow\":{\"confirmations\":30},\"largeAmount\":\"50000000000000\",\"windowBlocks\":10},\"payoutSets\":{\"signing\":1,\"signed\":1,\"confirmed\":0,\"conflicted\":0},\"signingFailures\":{\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\":{\"refused\":0,\"failed\":1,\"consecutive\":1,\"objections\":1,\"consecutiveObjections\":1,\"lastError\":\"sigs/mint: timeout\"},\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\":{\"refused\":1,\"failed\":0,\"consecutive\":1,\"objections\":0,\"consecutiveObjections\":0,\"lastError\":\"no\"}},\"solvencyAlarm\":false,\"ledger\":{\"verifiedIn\":\"1000007000000000000\",\"signedOut\":\"3000000000000\",\"available\":\"1000004000000000000\"},\"parkedDeposits\":[{\"outPubKey\":\"0000000000000000000000000000000000000000000000000000000000001005\",\"txid\":\"0000000000000000000000000000000000000000000000000000000000002005\",\"route\":1,\"amount\":\"2000000000000\",\"note\":\"parked: vetoed 3 times in epoch 1\"}],\"admin\":{\"pending\":[{\"id\":\"3\",\"kind\":\"set-limits\",\"executableAt\":1700000600,\"approved\":false,\"vetoAt\":1700000300,\"stale\":false},{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}],\"recoveryAlert\":{\"id\":\"4\",\"kind\":\"recovery-rotation\",\"executableAt\":1700001200,\"approved\":false,\"vetoAt\":null,\"stale\":false}}}"
+   }
+  ]
+ }
+}

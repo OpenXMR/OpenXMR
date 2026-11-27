@@ -11,7 +11,7 @@
  *
  * Needs the compiled bridge (`forge build` in contracts/bridge), like test/integration/flow.itest.ts.
  */
-import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,10 +20,9 @@ import { createPublicClient, createWalletClient, defineChain, http, parseAbi, ty
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { xmrBridgeAbi } from '../../src/abi/XmrBridge.js';
-import { App } from '../../src/app.js';
-import { loadConfig, type Env } from '../../src/config.js';
-import { createLogger } from '../../src/log.js';
+import type { Env } from '../../src/config.js';
 import { ANVIL_KEYS, daemon, freshUserWallet, mine, prepareFaucet, sendXmr, URLS, userBalance, vaultToken, waitFor, XMR } from './harness.js';
+import { newApp, type SignerApp } from './impl.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const artifact = JSON.parse(readFileSync(join(here, '../../../contracts/bridge/out/XmrBridge.sol/XmrBridge.json'), 'utf8')) as { bytecode: { object: Hex } };
@@ -90,7 +89,7 @@ function flow(label: string, threshold: number, daemons: number[], ports: number
     LOG_LEVEL: 'info',
   }));
 
-  const apps: App[] = [];
+  const apps: SignerApp[] = [];
   let bridge: Address;
   let oxmr: Address;
   let vault: { address: string; spendPub: string; viewPriv: string };
@@ -140,7 +139,7 @@ function flow(label: string, threshold: number, daemons: number[], ports: number
       payee = await freshUserWallet(`flow-${n}`);
       for (const [i, env] of envs.entries()) {
         const logFile = join(tmp, `signer${i + 1}.log`);
-        apps.push(new App(loadConfig(env), { mode: 'start', log: createLogger({ level: 'info', sink: (line) => appendFileSync(logFile, `${line}\n`) }) }));
+        apps.push(newApp(i + 1, env, 'start', logFile));
       }
       console.log(`${label}: signer logs and stores: ${tmp}`);
     });

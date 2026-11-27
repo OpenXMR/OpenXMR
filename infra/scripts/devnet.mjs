@@ -26,6 +26,10 @@
 //
 // Keeper: DEVNET_KEEPER_IMPL=rust runs the Rust keeper (keeper-rs/, no Node.js at run time) instead of the
 // TypeScript one (keeper/, the default). Set it for every command, like the others.
+// Signer implementation: DEVNET_SIGNER_IMPL unset or "ts" runs the TypeScript signer (signer/, image
+// xmrdex/signer:<tag>); DEVNET_SIGNER_IMPL=rust runs the Rust signer (signer-rs/, image
+// xmrdex/signer-rs:<tag>) for every signer service. Set it for every command, "npm run e2e" included.
+// A running devnet keeps its implementation: "up" refuses and asks for "npm run devnet:down" first.
 //
 // Without a "signer1" service in the compose file the vault ceremony cannot run. "up" then stops
 // at step 3 with a clear error, unless DEVNET_TEMP_VAULT=1 is set: that deploys with a fixed
@@ -126,7 +130,20 @@ if (KEEPER_IMPL !== 'ts' && KEEPER_IMPL !== 'rust') {
   console.error('error: DEVNET_KEEPER_IMPL must be "ts" or "rust"');
   process.exit(2);
 }
+const SIGNER_IMPL = process.env.DEVNET_SIGNER_IMPL || 'ts';
+if (!['ts', 'rust'].includes(SIGNER_IMPL)) {
+  console.error('error: DEVNET_SIGNER_IMPL must be unset or "ts" (the TypeScript signer) or "rust" (the Rust signer)');
+  process.exit(64);
+}
+const RUST_SIGNER = SIGNER_IMPL === 'rust';
+/** The signer's command line inside its container (the image's entrypoint). */
+const SIGNER_CLI = RUST_SIGNER ? ['oxmr-signer'] : ['node', 'dist/cli.js'];
+/** Variables the compose file reads for the signer image; the build context is relative to infra/. */
+const SIGNER_IMAGE_ENV = RUST_SIGNER
+  ? { SIGNER_IMAGE: 'xmrdex/signer-rs', SIGNER_BUILD_CONTEXT: '../signer-rs', SIGNER_DOCKERFILE: 'Dockerfile', SIGNER_UID: '10001' }
+  : { SIGNER_IMAGE: 'xmrdex/signer', SIGNER_BUILD_CONTEXT: '..', SIGNER_DOCKERFILE: 'signer/Dockerfile', SIGNER_UID: '1000' };
 const IMAGE_ENV = {
+  ...SIGNER_IMAGE_ENV,
   ...(process.env.DEVNET_IMAGE_TAG ? { DEVNET_IMAGE_TAG: process.env.DEVNET_IMAGE_TAG } : {}),
   ...(KEEPER_IMPL === 'rust' ? { DEVNET_KEEPER_CONTEXT: '../keeper-rs' } : {}),
 };
@@ -228,11 +245,13 @@ async function readDeployments() {
 
 /**
  * GET /v1/status of a signer. Through its host port when it has one; machine B of the default topology
- * has none and is asked from inside its own container.
+ * has none and is asked from inside its own container. The Rust image has no Node.js (and no curl):
+ * there the question is asked from the devtools container, over the compose network.
  */
 async function signerStatus(i) {
   if (URLS.signers[i]) return (await http('GET', `${URLS.signers[i]}/v1/status`)).json;
-  const r = await compose(['exec', '-T', `signer${i + 1}`, 'node', '-e', "fetch('http://127.0.0.1:7100/v1/status').then(r=>r.text()).then(t=>process.stdout.write(t))"]);
+  const [from, host] = RUST_SIGNER ? ['devtools', `signer${i + 1}`] : [`signer${i + 1}`, '127.0.0.1'];
+  const r = await compose(['exec', '-T', from, 'node', '-e', `fetch('http://${host}:7100/v1/status').then(r=>r.text()).then(t=>process.stdout.write(t))`]);
   if (r.code !== 0) throw new Error(`signer${i + 1} did not answer`);
   return JSON.parse(r.out);
 }
@@ -259,11 +278,26 @@ async function existingSignerServices() {
   return r.out.split('\n').map((s) => s.trim()).filter((s) => /^signer\d$/.test(s));
 }
 
+/** 'ts' or 'rust': the implementation the existing signer1 container was made from; null without one. */
+async function existingSignerImpl() {
+  const id = (await compose(['ps', '-a', '-q', 'signer1'], { profiles: ALL_PROFILES })).out.trim().split('\n')[0];
+  if (!id) return null;
+  const r = spawnSync('docker', ['inspect', '--format', '{{json .Config.Entrypoint}}', id], { encoding: 'utf8' });
+  if (r.status !== 0) return null;
+  return r.stdout.includes('oxmr-signer') ? 'rust' : 'ts';
+}
+
 async function up() {
   const existing = await existingSignerServices();
   if (existing.length > 0 && existing.length !== SIGNER_COUNT) {
     console.error(`error: the running devnet has ${existing.length} signer(s), this setting of DEVNET_SIGNERS asks for ${SIGNER_COUNT}.`);
     console.error('       Run "npm run devnet:down" first (a different signer set is a new vault and a new bridge).');
+    process.exit(1);
+  }
+  const existingImpl = await existingSignerImpl();
+  if (existingImpl && existingImpl !== SIGNER_IMPL) {
+    console.error(`error: the running devnet has ${existingImpl === 'rust' ? 'Rust' : 'TypeScript'} signers, this setting of DEVNET_SIGNER_IMPL asks for ${RUST_SIGNER ? 'Rust' : 'TypeScript'} signers.`);
+    console.error('       Run "npm run devnet:down" first (the two images run as different users and cannot share the signer volumes).');
     process.exit(1);
   }
   const services = await composeServices();
@@ -355,7 +389,7 @@ async function up() {
     if (verified.code !== 0) throw new Error(`recovery-verify failed: ${tail(verified.err)}`);
     const publicPackage = JSON.parse(verified.out);
     // The bridge address of the phrase: the third signer of the bridge.
-    const address = await compose(['exec', '-T', 'signer1', 'node', 'dist/cli.js', 'recover', 'address'], { ...opts, input: `${phrase}\n` });
+    const address = await compose(['exec', '-T', 'signer1', ...SIGNER_CLI, 'recover', 'address'], { ...opts, input: `${phrase}\n` });
     const bridgeAddress = address.out.trim();
     if (address.code !== 0 || !/^0x[0-9a-fA-F]{40}$/.test(bridgeAddress)) throw new Error(`recover address failed: ${tail(address.err || address.out)}`);
 
@@ -506,7 +540,7 @@ function summary(state, ms) {
   console.log(`  Devtools       ${URLS.devtools}  (faucets, mining, /warp)`);
   console.log(`  Keeper status  ${URLS.keeper}/status`);
   const custody = { one: 'one signer, threshold 1', three: 'three machines, 2-of-3', paper: '2-of-3: machine A here, machine B without a public port, key C offline' }[TOPOLOGY];
-  console.log(`  Signer APIs    ${URLS.signers.join('  ')}  (${custody}, oxide vault)`);
+  console.log(`  Signer APIs    ${URLS.signers.join('  ')}  (${custody}, oxide vault${RUST_SIGNER ? ', Rust signers' : ''})`);
   if (TOPOLOGY === 'paper') console.log(`  Recovery key   bridge address ${SIGNER_ENV.OFFLINE_SIGNERS}; phrase (DEVNET TEST VALUE) in infra/.secrets/`);
   console.log(`  monerod RPC    http://localhost:${PORTS.MONEROD} (regtest)`);
   if (cfg) console.log(`  Bridge         ${cfg.bridge}`);
@@ -608,6 +642,8 @@ async function e2e() {
   const env = {
     ...process.env,
     E2E_RPC_URL: URLS.anvil, E2E_WEB_URL: URLS.web, E2E_DEVTOOLS_URL: URLS.devtools, E2E_KEEPER_URL: URLS.keeper, E2E_COMPOSE_PROJECT: PROJECT,
+    // the operator commands of the signer implementation in use (e2e/src/lib.ts, signerAdmin)
+    E2E_SIGNER_ADMIN_CMD: process.env.E2E_SIGNER_ADMIN_CMD || `${SIGNER_CLI.join(' ')} admin`,
   };
   const r = spawnSync('npm', ['--prefix', join(INFRA, '..', 'e2e'), 'test'], { stdio: 'inherit', shell: true, env });
   process.exit(r.status ?? 1);

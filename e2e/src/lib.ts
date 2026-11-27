@@ -472,6 +472,7 @@ export async function signUnpause(cfg: WebConfig, key: Hex, deadline: bigint): P
 /**
  * Operator command of a signer: `docker compose exec signerN <E2E_SIGNER_ADMIN_CMD> <args>`.
  * PROVISIONAL: the default command line follows signer/src/cli/admin.ts; confirm with signer/RUNBOOK.md.
+ * `npm run e2e` sets E2E_SIGNER_ADMIN_CMD from DEVNET_SIGNER_IMPL (`oxmr-signer admin` for the Rust signer).
  */
 export function signerAdmin(n: number, args: string[], timeoutMs = 180_000): Promise<{ code: number; out: string }> {
   const cmd = (process.env.E2E_SIGNER_ADMIN_CMD ?? 'node dist/cli.js admin').split(' ');

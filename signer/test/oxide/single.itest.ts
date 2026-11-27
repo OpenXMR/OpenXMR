@@ -10,10 +10,10 @@
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { deriveSubaddress, encodeAddress, fromHex, viewPubFromPriv } from '@xmrdex/xmr-utils';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { getTx, NotBroadcast, type ProposedTransfer, type VaultKeys } from '../../src/vault/backend.js';
+import { NotBroadcast, type ProposedTransfer, type VaultKeys } from '../../src/vault/backend.js';
 import { VaultDaemonError, type OxideVault } from '../../src/vault/oxide.js';
-import { feeShares, verifyTransfer } from '../../src/withdrawals/plan.js';
 import { chainHeight, daemon, freshUserWallet, mine, prepareFaucet, restartVault, secretShare, SIGNERS, sendXmr, userBalance, vaultCall, vaultFile, vaultFileModes, vaultLogs, vaultSet, vaultToken, vaultUrl, XMR } from './harness.js';
+import { feeShares, getTx, verifyTransfer } from './impl.js';
 
 const N = 1; // vault daemon 1 of the stack
 const [vault] = vaultSet([N], 1) as [OxideVault];
