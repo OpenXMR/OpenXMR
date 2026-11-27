@@ -16,6 +16,16 @@ export const EXPECTED_DECIMALS: Record<TokenSymbol, number> = { WBTC: 8, USDT: 6
 /** Chain ids on which mock tokens may be deployed. Extend with TESTNET_CHAIN_IDS. */
 export const BUILTIN_TEST_CHAIN_IDS = [31337, 11155111, 17000, 560048];
 
+/** The only chain treated as a local development chain: Anvil / Hardhat. Everything else is a public chain. */
+export const LOCAL_CHAIN_ID = 31337;
+export const ETHEREUM_MAINNET_CHAIN_ID = 1;
+
+/** SPEC D26: the smallest delays a public deployment may have (seconds). */
+export const MAINNET_GOV_MINIMUMS = { timelockDelay: 2n * 86400n, votingDelay: 86400, votingPeriod: 4 * 86400 } as const;
+
+/** The loudly named switch that lets a TESTNET (never chain id 1) run with unsafe governance settings. */
+export const UNSAFE_GOV_OVERRIDE = 'UNSAFE_TESTNET_GOVERNANCE_OVERRIDE';
+
 const ED25519_ORDER = 2n ** 252n + 27742317777372353535851937790883648493n;
 
 export interface Limits {
@@ -46,17 +56,49 @@ export interface Config {
   adminDelay: bigint | null;
   recoveryDelay: bigint | null;
   treasury: Address;
+  /** Guardian of the stablecoin engine (can pause borrowing). Not the timelock's guardian: see gov.guardian. */
   guardian: Address;
   feeSwitch: boolean;
+  /**
+   * Who may create pairs after phase 1. null = not given: allowed on chain id 31337 only, where it means "the deployer
+   * keeps the right until the governance phase hands it to the timelock".
+   */
+  pairCreator: Address | null;
+  depositSwap: {
+    /** Seconds after a noticed mint in which only the beneficiary or the keeper named in the intent may execute. */
+    headStart: number;
+    /** The keeper address the app names in new intents (published in config.json); null = none. */
+    keeper: Address | null;
+  };
   gov: {
     timelockDelay: bigint;
     votingDelay: number;
     votingPeriod: number;
-    proposalThreshold: bigint;
     quorumPercent: number;
+    /** Proposal threshold in voting units, or in whole USD of pool value (exactly one may be set; neither = 0). */
+    proposalThresholdUnits: bigint | null;
+    proposalThresholdUsd: bigint | null;
+    /** Absolute quorum floor in voting units, or in whole USD of pool value (exactly one may be set; neither = 0). */
+    quorumFloorUnits: bigint | null;
+    quorumFloorUsd: bigint | null;
+    /** Cancel-only guardian of the timelock (CANCELLER_ROLE and nothing else). */
+    guardian: Address | null;
+    /** Key of the account that holds the launch liquidity's LP tokens; null = the deployer itself. */
+    bootstrapKey: Hex | null;
+    /** Who gets the votes of the bootstrap stake; null = the staking account itself. */
+    bootstrapDelegate: Address | null;
+    unsafeTestnetOverride: boolean;
   };
-  /** One weight per launch pair, in LAUNCH_ORDER. */
-  voteWeights: bigint[];
+  /** "auto": computed from the pools' reserves. Otherwise one weight per pair, in LAUNCH_ORDER (then OUSD/DAI if it exists). */
+  voteWeights: 'auto' | bigint[];
+  lend: {
+    kink: bigint;
+    baseRatePerYear: bigint;
+    rateAtKinkPerYear: bigint;
+    rateAtFullPerYear: bigint;
+    lltv: bigint;
+    borrowLtv: bigint;
+  };
   stable: {
     hardCeilingWhole: bigint;
     psmFeeBps: bigint;
@@ -292,22 +334,75 @@ export function loadConfig(env: Env, mode: 'deploy' | 'verify'): Config {
     if (guardian.toLowerCase() === deployer.toLowerCase()) c.bad('GUARDIAN', 'must not be the deployer address');
   }
   const feeSwitch = c.flag('FEE_SWITCH', null);
+  const pairCreator = c.address('PAIR_CREATOR', false);
+
+  // Periphery.
+  const depositSwap = {
+    headStart: Number(c.uint('DEPOSIT_SWAP_HEAD_START', 600n, { max: 3600n })),
+    keeper: c.address('DEPOSIT_SWAP_KEEPER', false),
+  };
 
   // Governance.
+  const optUint = (name: string): bigint | null => (c.raw(name) === undefined ? null : c.uint(name, 0n));
+  let bootstrapKey: Hex | null = null;
+  const bootEnv = c.raw('GOV_BOOTSTRAP_KEY');
+  const bootFile = c.raw('GOV_BOOTSTRAP_KEY_FILE');
+  if (bootEnv !== undefined && bootFile !== undefined) c.bad('GOV_BOOTSTRAP_KEY', 'set together with GOV_BOOTSTRAP_KEY_FILE; use one');
+  let bootText = bootEnv;
+  if (bootFile !== undefined) {
+    try {
+      bootText = readFileSync(bootFile, 'utf8').trim();
+    } catch {
+      c.bad('GOV_BOOTSTRAP_KEY_FILE', 'cannot be read');
+    }
+  }
+  if (bootText !== undefined) {
+    const k = bootText.startsWith('0x') ? bootText : `0x${bootText}`;
+    if (!isHex(k) || k.length !== 66 || /^0x0{64}$/.test(k)) c.bad('GOV_BOOTSTRAP_KEY', 'must be a 32-byte hex private key');
+    else bootstrapKey = k.toLowerCase() as Hex;
+  }
   const gov = {
     timelockDelay: c.uint('GOV_TIMELOCK_DELAY', 60n),
     votingDelay: Number(c.uint('GOV_VOTING_DELAY', 60n, { max: 2n ** 48n - 1n })),
     votingPeriod: Number(c.uint('GOV_VOTING_PERIOD', 300n, { min: 1n, max: 2n ** 32n - 1n })),
-    proposalThreshold: c.uint('GOV_PROPOSAL_THRESHOLD', 0n),
     quorumPercent: Number(c.uint('GOV_QUORUM_PERCENT', 4n, { max: 100n })),
+    proposalThresholdUnits: optUint('GOV_PROPOSAL_THRESHOLD'),
+    proposalThresholdUsd: optUint('GOV_PROPOSAL_THRESHOLD_USD'),
+    quorumFloorUnits: optUint('GOV_QUORUM_FLOOR_UNITS'),
+    quorumFloorUsd: optUint('GOV_QUORUM_FLOOR_USD'),
+    guardian: c.address('GOV_GUARDIAN', false),
+    bootstrapKey,
+    bootstrapDelegate: c.address('GOV_BOOTSTRAP_DELEGATE', false),
+    unsafeTestnetOverride: c.flag(UNSAFE_GOV_OVERRIDE, false),
   };
-  const weightList = c.list('VOTE_WEIGHTS');
-  let voteWeights: bigint[] = LAUNCH_ORDER.map(() => 10n ** 18n);
-  if (weightList.length > 0) {
-    if (weightList.length !== LAUNCH_ORDER.length) c.bad('VOTE_WEIGHTS', `needs ${LAUNCH_ORDER.length} values, in the order ${LAUNCH_ORDER.join(',')}`);
-    else if (weightList.some((w) => !/^[0-9]+$/.test(w) || BigInt(w) > 10n ** 36n)) c.bad('VOTE_WEIGHTS', 'values must be integers <= 1e36');
+  if (gov.proposalThresholdUnits !== null && gov.proposalThresholdUsd !== null) c.bad('GOV_PROPOSAL_THRESHOLD', 'set together with GOV_PROPOSAL_THRESHOLD_USD; use one');
+  if (gov.quorumFloorUnits !== null && gov.quorumFloorUsd !== null) c.bad('GOV_QUORUM_FLOOR_UNITS', 'set together with GOV_QUORUM_FLOOR_USD; use one');
+  if (gov.guardian !== null) {
+    if (deployerKey !== null && gov.guardian.toLowerCase() === deployer.toLowerCase()) c.bad('GOV_GUARDIAN', 'must not be the deployer address');
+    if (signers.some((s) => s.toLowerCase() === gov.guardian!.toLowerCase())) c.bad('GOV_GUARDIAN', 'must not be a bridge signer (SPEC D26: a separate Safe, never a bridge key)');
+  }
+  const weightRaw = c.raw('VOTE_WEIGHTS');
+  let voteWeights: 'auto' | bigint[] = 'auto';
+  if (weightRaw !== undefined && weightRaw.toLowerCase() !== 'auto') {
+    const weightList = c.list('VOTE_WEIGHTS');
+    if (weightList.length !== LAUNCH_ORDER.length && weightList.length !== LAUNCH_ORDER.length + 1) {
+      c.bad('VOTE_WEIGHTS', `must be "auto" or ${LAUNCH_ORDER.length} values in the order ${LAUNCH_ORDER.join(',')} (plus one for OUSD/DAI when that pool exists)`);
+    } else if (weightList.some((w) => !/^[0-9]+$/.test(w) || BigInt(w) > 10n ** 36n || BigInt(w) === 0n)) c.bad('VOTE_WEIGHTS', 'values must be integers from 1 to 1e36');
     else voteWeights = weightList.map((w) => BigInt(w));
   }
+
+  // Lending market (testnets only). WAD numbers: 1e18 = 100%.
+  const WAD = 10n ** 18n;
+  const lend = {
+    kink: c.uint('LEND_KINK', (WAD * 80n) / 100n, { min: WAD / 2n, max: (WAD * 95n) / 100n }),
+    baseRatePerYear: c.uint('LEND_BASE_RATE', WAD / 100n, { max: WAD / 10n }),
+    rateAtKinkPerYear: c.uint('LEND_RATE_AT_KINK', (WAD * 7n) / 100n, { max: WAD / 2n }),
+    rateAtFullPerYear: c.uint('LEND_RATE_AT_FULL', WAD, { min: WAD / 5n, max: 5n * WAD }),
+    lltv: c.uint('LEND_LLTV', (WAD * 667n) / 1000n, { min: 1n, max: WAD - 1n }),
+    borrowLtv: c.uint('LEND_BORROW_LTV', WAD / 2n, { min: WAD / 100n, max: (WAD * 90n) / 100n }),
+  };
+  if (lend.borrowLtv >= lend.lltv) c.bad('LEND_BORROW_LTV', 'must be below LEND_LLTV (the borrow limit must sit under the liquidation limit)');
+  if (!(lend.baseRatePerYear <= lend.rateAtKinkPerYear && lend.rateAtKinkPerYear <= lend.rateAtFullPerYear)) c.bad('LEND_RATE_AT_KINK', 'rates must not decrease: LEND_BASE_RATE <= LEND_RATE_AT_KINK <= LEND_RATE_AT_FULL');
 
   // Stablecoin.
   const twapPeriod = c.uint('TWAP_PERIOD', 600n, { min: 600n, max: 7n * 86400n });
@@ -382,8 +477,11 @@ export function loadConfig(env: Env, mode: 'deploy' | 'verify'): Config {
     treasury,
     guardian,
     feeSwitch,
+    pairCreator,
+    depositSwap,
     gov,
     voteWeights,
+    lend,
     stable,
     tokens,
     deployTestTokens,

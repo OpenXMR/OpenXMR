@@ -13,5 +13,8 @@
     { "symbol": "USDC", "name": "USD Coin", "address": "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9", "decimals": 6, "freezable": true, "role": null }
   ],
   "signerApis": [],
+  "depositSwap": { "keeper": null },
+  "pools": [],
+  "lend": null,
   "devnet": null
 }

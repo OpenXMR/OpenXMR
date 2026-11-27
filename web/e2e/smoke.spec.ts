@@ -4,6 +4,11 @@ import type { Page } from '@playwright/test'
 import { createPublicClient, http } from 'viem'
 import type { Address } from 'viem'
 import { cdpEngineAbi } from '../src/abi/cdpEngine'
+import { depositSwapperAbi } from '../src/abi/depositSwapper'
+import { lendLensAbi } from '../src/abi/lendLens'
+import { morphoAbi } from '../src/abi/morpho'
+import { poolGovernorAbi } from '../src/abi/poolGovernor'
+import { timelockControllerAbi } from '../src/abi/timelockController'
 import { erc20Abi } from '../src/abi/erc20'
 import { limitOrdersAbi } from '../src/abi/limitOrders'
 import { uniswapV2FactoryAbi } from '../src/abi/uniswapV2Factory'
@@ -11,6 +16,7 @@ import { uniswapV2PairAbi } from '../src/abi/uniswapV2Pair'
 import { xmrBridgeAbi } from '../src/abi/xmrBridge'
 import { getAmountOut, minimumReceived } from '../src/lib/amm'
 import { depositAddress } from '../src/lib/bridge'
+import { wadPercentText } from '../src/lib/lend'
 import { formatAmount, formatExact, formatPercent } from '../src/lib/units'
 
 const RPC = process.env.E2E_RPC_URL as string
@@ -22,6 +28,9 @@ const MAINNET_ADDRESS = '46jKXGyii5ULt3UNar8rd2QEy7wJhJZNF8Adxsap1vd7gSCsdZmURz6
 interface Cfg {
   contracts: Record<string, Address>
   tokens: { symbol: string; address: Address; decimals: number }[]
+  depositSwap: { keeper: Address }
+  lend: { markets: { loanToken: string; id: `0x${string}`; oracle: Address }[] }
+  pools: { tokenA: string; tokenB: string; pair: Address }[]
 }
 
 let cfg: Cfg
@@ -42,6 +51,9 @@ async function connect(page: Page, path: string): Promise<void> {
   await page.getByRole('button', { name: /Test wallet 1/ }).click()
   await expect(page.getByTestId('account')).toContainText('0xf39F')
 }
+
+const chainNow = async (): Promise<bigint> => (await chain.getBlock()).timestamp
+const STRANGER = '0x000000000000000000000000000000000000dEaD' as Address
 
 async function reserves(a: string, b: string): Promise<{ pair: Address; ra: bigint; rb: bigint }> {
   const pair = await chain.readContract({ address: cfg.contracts.factory as Address, abi: uniswapV2FactoryAbi, functionName: 'getPair', args: [addr(a), addr(b)] })
@@ -64,7 +76,7 @@ test('pools and swap: add liquidity, swap through two pools, remove liquidity', 
   const response = await page.goto('/')
   expect(response?.headers()['content-security-policy']).toContain("script-src 'self'")
   await expect(page.getByRole('heading', { name: 'Swap' })).toBeVisible()
-  for (const name of ['Swap', 'Pools', 'Bridge', 'Orders', 'Vote', 'Borrow', 'Stats', 'Devnet']) await expect(page.getByRole('link', { name })).toBeVisible()
+  for (const name of ['Swap', 'Pools', 'Bridge', 'Orders', 'Vote', 'Borrow', 'Lend', 'Stats', 'Devnet']) await expect(page.getByRole('link', { name })).toBeVisible()
 
   await page.getByRole('button', { name: 'Connect wallet' }).first().click()
   await expect(page.getByText('Development network only')).toBeVisible()
@@ -293,17 +305,47 @@ test('borrow: deposit, borrow, PSM, repay', async ({ page }) => {
 
 test('vote: stake, propose a pool, vote, queue, execute, and the pool appears', async ({ page, request }) => {
   await connect(page, '/vote')
+  // The cancel-only guardian is named, and it holds the canceller role and no other.
+  const guardian = cfg.contracts.timelockGuardian as Address
+  await expect(page.getByTestId('guardian-note')).toContainText(guardian)
+  await expect(page.getByTestId('guardian-note')).toContainText('can cancel a queued proposal during the delay; it can do nothing else')
+  const timelock = cfg.contracts.timelock as Address
+  type RoleName = 'CANCELLER_ROLE' | 'PROPOSER_ROLE' | 'DEFAULT_ADMIN_ROLE'
+  const holds = async (name: RoleName): Promise<boolean> =>
+    chain.readContract({ address: timelock, abi: timelockControllerAbi, functionName: 'hasRole', args: [await chain.readContract({ address: timelock, abi: timelockControllerAbi, functionName: name }), guardian] })
+  expect([await holds('CANCELLER_ROLE'), await holds('PROPOSER_ROLE'), await holds('DEFAULT_ADMIN_ROLE')]).toEqual([true, false, false])
+  // The bootstrap stake made at deployment already counts; staking more changes the number.
+  await expect(page.getByTestId('my-votes')).not.toHaveText('0')
+  await expect(page.getByTestId('my-votes')).not.toHaveText('—')
+  const votesBefore = (await page.getByTestId('my-votes').textContent()) ?? ''
   const card = page.getByTestId('stake-USDC')
   await card.getByRole('button', { name: 'Max' }).first().click()
   await page.getByTestId('stake-submit-USDC').click()
   await expect(page.getByTestId('tx-step-1').first()).toHaveText('Confirmed')
   await expect(page.getByTestId('my-votes')).not.toHaveText('0')
+  await expect(page.getByTestId('staked-USDC')).not.toHaveText('0')
   await expect(page.getByTestId('propose-token')).toBeVisible()
   await expect(page.getByTestId('proposal-preview')).toContainText('Create the OXMR/WETH pool')
+  // Quorum is the larger of the share and the fixed minimum; the threshold is shown next to the user's votes.
+  const governor = cfg.contracts.governor as Address
+  const floor = await chain.readContract({ address: governor, abi: poolGovernorAbi, functionName: 'quorumFloor', args: [] })
+  const threshold = await chain.readContract({ address: governor, abi: poolGovernorAbi, functionName: 'proposalThreshold' })
+  expect(floor).toBeGreaterThan(0n)
+  expect(threshold).toBeGreaterThan(0n)
+  await expect(page.getByTestId('quorum-now')).toContainText(`a fixed minimum of ${formatExact(floor, 18)}`)
+  await expect(page.getByTestId('propose-threshold')).toHaveText(formatExact(threshold, 18))
+  expect(votesBefore).not.toBe('')
   await page.getByTestId('propose-submit').click()
   await expect(page.getByTestId('tx-step-0').last()).toHaveText('Confirmed')
   const state = page.getByTestId('proposal-state').first()
   await expect(state).toHaveText('Pending')
+  // The proposal on chain names its proposer in the description; the page shows the text without it.
+  const created = await chain.getContractEvents({ address: governor, abi: poolGovernorAbi, eventName: 'ProposalCreated', fromBlock: 0n })
+  const description = created[created.length - 1]?.args.description ?? ''
+  expect(description).toBe(`Create the OXMR/WETH pool (${addr('WETH')})#proposer=${ME}`)
+  await expect(page.getByTestId('proposal-title').first()).toHaveText(`Create the OXMR/WETH pool (${addr('WETH')})`)
+  await expect(page.getByTestId('proposal-title').first()).not.toContainText('#proposer=')
+  await expect(page.getByTestId('proposal-proposer').first()).toContainText('0xf39F')
   await mock(request, '/_mock/time', { seconds: 61 })
   await expect(state).toHaveText('Active', { timeout: 15_000 })
   await page.getByTestId('vote-for').click()
@@ -323,6 +365,17 @@ test('vote: stake, propose a pool, vote, queue, execute, and the pool appears', 
   await expect(page.getByTestId('first-deposit-note')).toContainText('first deposit sets the price')
 })
 
+test('vote: an account below the proposal threshold is told so and cannot propose', async ({ page }) => {
+  await page.goto('/vote')
+  await page.getByRole('button', { name: 'Connect wallet' }).first().click()
+  await page.getByRole('button', { name: /Test wallet 3/ }).click()
+  await expect(page.getByTestId('my-votes')).toHaveText('0')
+  await expect(page.getByTestId('propose-below-threshold')).toContainText('votes to propose and have 0')
+  await expect(page.getByTestId('propose-my-votes')).toContainText('below the votes needed')
+  await expect(page.getByTestId('propose-submit')).toBeDisabled()
+  await expect(page.getByTestId('propose-submit')).toHaveText('Not enough votes to propose')
+})
+
 test('swap: XMR in (deposit-swap intent) and XMR out (swap then withdraw)', async ({ page, request }) => {
   await connect(page, '/swap')
   await page.getByTestId('swap-from-token').selectOption({ label: 'XMR' })
@@ -331,7 +384,11 @@ test('swap: XMR in (deposit-swap intent) and XMR out (swap then withdraw)', asyn
   await expect(page.getByTestId('swap-to-amount')).not.toHaveValue('')
   await page.getByTestId('swap-submit').click()
   await expect(page.getByTestId('intent-rate')).toContainText('USDC per 1 XMR')
+  // Before signing: one deposit only, and for how long.
+  await expect(page.getByTestId('intent-validity')).toHaveText('one deposit, within 1 d')
+  await expect(page.getByTestId('intent-single-use')).toContainText('one deposit only')
   const usdcBefore = await balanceOf('USDC')
+  const createdAfter = await chainNow()
   await page.getByTestId('intent-confirm').click()
   const status = page.getByTestId('intent-status')
   await expect(status).toBeVisible({ timeout: 20_000 })
@@ -339,9 +396,27 @@ test('swap: XMR in (deposit-swap intent) and XMR out (swap then withdraw)', asyn
   const heading = (await status.getByRole('heading', { level: 2 }).textContent()) ?? ''
   const route = Number(/route (\d+)/.exec(heading)?.[1])
   await expect(status.getByTestId('intent-outcome')).toHaveText('Waiting for your XMR deposit')
+  // The intent on chain: expires 24 hours after its block, names the configured keeper, and has its IntentCreated event.
+  const swapper = cfg.contracts.depositSwapper as Address
+  const intent = await chain.readContract({ address: swapper, abi: depositSwapperAbi, functionName: 'intents', args: [route] })
+  expect(intent.beneficiary).toBe(ME)
+  expect(intent.keeper).toBe(cfg.depositSwap.keeper)
+  expect(intent.validUntil).toBeGreaterThanOrEqual(createdAfter + 86_400n)
+  expect(intent.validUntil).toBeLessThanOrEqual((await chainNow()) + 86_400n)
+  const intentEvents = await chain.getContractEvents({ address: swapper, abi: depositSwapperAbi, eventName: 'IntentCreated', args: { routeIndex: route }, fromBlock: 0n })
+  expect(intentEvents).toHaveLength(1)
+  await expect(status.getByTestId('intent-expiry')).toContainText('for one deposit only, expires in')
+  await expect(status.getByTestId('intent-address-note')).toContainText('one deposit only')
   await mock(request, '/_mock/deposit', { route, amount: String(2n * 10n ** 12n), confirmations: 10, state: 'attested' })
   await mock(request, '/_mock/mint', { route })
   await expect(status.getByTestId('intent-outcome')).toHaveText('OXMR arrived and waits to be swapped', { timeout: 15_000 })
+  // Head start: only the beneficiary and the named keeper; the contract refuses anybody else.
+  await expect(status.getByTestId('intent-who')).toHaveText('Only you and the keeper named in the intent can run the swap for now.')
+  const can = (who: Address): Promise<boolean> => chain.readContract({ address: swapper, abi: depositSwapperAbi, functionName: 'canExecute', args: [route, who] })
+  expect([await can(ME), await can(cfg.depositSwap.keeper), await can(STRANGER)]).toEqual([true, true, false])
+  // The address has had its one deposit: it is not shown any more.
+  await expect(status.getByTestId('intent-address-used')).toContainText('Do not send XMR to this address any more')
+  await expect(status.getByTestId('deposit-address')).toHaveCount(0)
   await page.getByTestId('intent-execute').click()
   await expect(status.getByTestId('intent-outcome')).toHaveText('Swapped', { timeout: 20_000 })
   expect((await balanceOf('USDC')) - usdcBefore).toBeGreaterThan(300n * 10n ** 6n)
@@ -412,7 +487,7 @@ async function balanceOfSupply(): Promise<bigint> {
 }
 
 test('accessibility in light and dark, and no horizontal scroll at 360 px', async ({ page }) => {
-  const paths = ['/swap', '/pools', '/bridge', '/orders', '/vote', '/borrow', '/stats', '/devnet']
+  const paths = ['/swap', '/pools', '/bridge', '/orders', '/vote', '/borrow', '/lend', '/stats', '/devnet']
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
     for (const path of paths) {
@@ -426,4 +501,315 @@ test('accessibility in light and dark, and no horizontal scroll at 360 px', asyn
       expect(serious.map((v) => `${scheme} ${path} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
     }
   }
+})
+
+const WALLET_2 = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8' as Address
+const WALLET_3 = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC' as Address
+
+async function connectAs(page: Page, path: string, wallet: 1 | 2 | 3, shortAddress: string): Promise<void> {
+  await page.goto(path)
+  await page.getByRole('button', { name: 'Connect wallet' }).first().click()
+  await page.getByRole('button', { name: new RegExp(`Test wallet ${wallet}`) }).click()
+  await expect(page.getByTestId('account')).toContainText(shortAddress)
+}
+
+test('lend: three markets, supply, lock and borrow with a one-time authorisation, repay and unlock, withdraw', async ({ page }) => {
+  const lens = cfg.contracts.lendLens as Address
+  const morpho = cfg.contracts.morpho as Address
+  const router = cfg.contracts.lendRouter as Address
+  const ids = cfg.lend.markets.map((m) => m.id)
+  expect(cfg.lend.markets.map((m) => m.loanToken)).toEqual(['DAI', 'USDC', 'USDT'])
+  const daiId = ids[0] as `0x${string}`
+  const markets = () => chain.readContract({ address: lens, abi: lendLensAbi, functionName: 'getMarkets', args: [ids] })
+  const position = async (who: Address) => (await chain.readContract({ address: lens, abi: lendLensAbi, functionName: 'getPositions', args: [[daiId], who, router] }))[0] as { supplyShares: bigint; supplyAssets: bigint; collateral: bigint; borrowAssets: bigint; routerAuthorized: boolean }
+
+  await connect(page, '/lend')
+  // Every configured market with its numbers, as the lens reports them.
+  const initial = await markets()
+  for (const [i, symbol] of (['DAI', 'USDC', 'USDT'] as const).entries()) {
+    const m = initial[i] as (typeof initial)[number]
+    const row = page.getByTestId(`market-${symbol}`)
+    await expect(row).toBeVisible()
+    await expect(row.getByTestId(`supplied-${symbol}`)).toHaveText(formatAmount(m.totalSupplyAssets, m.loanDecimals, { maxFractionDigits: 2 }))
+    await expect(row.getByTestId(`borrowed-${symbol}`)).toHaveText('0')
+    await expect(row.getByTestId(`utilisation-${symbol}`)).toHaveText('0% in use')
+    await expect(row.getByTestId(`supply-rate-${symbol}`)).toHaveText('0%')
+    await expect(row.getByTestId(`borrow-rate-${symbol}`)).toHaveText(`${wadPercentText(m.borrowApy, 'up')}%`)
+    await expect(row.getByText('can be frozen by its issuer')).toHaveCount(symbol === 'DAI' ? 0 : 1)
+  }
+  expect(initial[0]?.totalSupplyAssets).toBe(20_000n * 10n ** 18n)
+  expect(initial[0]?.oracleValid).toBe(true)
+  await expect(page.getByTestId('lend-total-supplied')).toHaveText('$20 000')
+  await expect(page.getByTestId('lend-total-borrowed')).toHaveText('$0')
+  await expect(page.getByTestId('lend-price')).toHaveText(`$${formatAmount(initial[0]?.collateralPriceE18 ?? 0n, 18, { maxFractionDigits: 2 })}`)
+  await expect(page.getByTestId('lend-borrow-limit')).toHaveText('50%')
+  await expect(page.getByText('Liquidation above 66.7% of the OXMR value')).toBeVisible()
+  const risk = page.getByTestId('lend-risk')
+  for (const phrase of ['Experimental, testnet only', 'falls on the suppliers of that market at once', 'can be manipulated', 'can take the whole position', 'unavailable for a while', 'USDC and USDT can be frozen']) await expect(risk).toContainText(phrase)
+
+  // Wallet 1 supplies 5,000 DAI: an approval, then the supply.
+  await page.getByTestId('open-DAI').click()
+  const panel = page.getByTestId('panel-DAI')
+  await panel.getByTestId('lend-loan-amount').fill('5000')
+  await expect(panel.getByTestId('review-amount')).toHaveText('5 000 DAI')
+  await expect(panel.getByTestId('review-approvals')).toContainText('An approval of DAI for the lending router')
+  await panel.getByTestId('lend-submit').click()
+  await expect(panel.getByTestId('tx-step-1')).toHaveText('Confirmed')
+  await expect(panel.locator('.tx-step')).toHaveCount(2)
+  expect((await position(ME)).supplyAssets).toBeGreaterThanOrEqual(5_000n * 10n ** 18n - 1n)
+  // what can be taken out is rounded down by the market (at most one base unit below what went in)
+  await expect(page.getByTestId('my-supplied-DAI')).toHaveText(`${formatAmount((await position(ME)).supplyAssets, 18, { maxFractionDigits: 2 })} supplied`)
+  await expect(page.getByTestId('supplied-DAI')).toHaveText('25 000')
+
+  // Wallet 2 locks 10 OXMR and borrows 700 DAI (the limit is 50% of the OXMR value).
+  await connectAs(page, '/lend', 2, '0x7099')
+  await page.getByTestId('open-DAI').click()
+  await panel.getByTestId('tab-borrow').click()
+  await panel.getByTestId('lend-oxmr-amount').fill('10')
+  await panel.getByTestId('lend-loan-amount').fill('700')
+  const price = initial[0]?.collateralPriceE18 ?? 0n
+  // health factor = 10 x price x 0.667 / 700, shown with two decimals rounded down
+  const health = formatAmount((10n * price * 667n) / (700n * 1000n), 18, { maxFractionDigits: 2 })
+  // liquidation price = 700 / (10 x 0.667), rounded up
+  await expect(panel.getByTestId('review-health')).toHaveText(`∞ → ${health} (safe)`)
+  await expect(panel.getByTestId('review-liq')).toHaveText('— → $104.95')
+  await expect(panel.getByTestId('review-debt')).toHaveText('700 DAI')
+  await expect(panel.getByTestId('review-approvals')).toContainText('An approval of OXMR for the lending router')
+  await expect(panel.getByTestId('review-approvals')).toContainText('A one-time authorisation of the lending router')
+  expect((await position(WALLET_2)).routerAuthorized).toBe(false)
+  const daiBefore = await balanceOf('DAI', WALLET_2)
+  await panel.getByTestId('lend-submit').click()
+  await expect(panel.getByText('Authorise the lending router (once)')).toBeVisible()
+  await expect(panel.locator('.tx-step')).toHaveCount(3)
+  await expect(panel.getByTestId('tx-step-2')).toHaveText('Confirmed')
+  expect((await balanceOf('DAI', WALLET_2)) - daiBefore).toBe(700n * 10n ** 18n)
+  const borrowed = await position(WALLET_2)
+  expect(borrowed.collateral).toBe(10n * 10n ** 12n)
+  expect(borrowed.routerAuthorized).toBe(true)
+  expect(await chain.readContract({ address: morpho, abi: morphoAbi, functionName: 'isAuthorized', args: [WALLET_2, router] })).toBe(true)
+  await expect(panel.getByTestId('pos-collateral')).toHaveText('10 OXMR')
+  await expect(panel.getByTestId('pos-debt')).toContainText('700')
+  await expect(panel.getByTestId('pos-health')).toHaveText(health)
+  await expect(panel.getByTestId('pos-liq')).toHaveText('$104.95')
+  await expect(panel.getByTestId('pos-summary')).toContainText('Safe. The XMR price can fall')
+  await expect(page.getByTestId('my-debt-DAI')).toContainText('owes 700')
+  await expect(page.getByTestId('lend-total-borrowed')).toContainText('$700')
+
+  if (process.env.E2E_SCREENSHOTS === '1') {
+    // Documentation screenshots (web/docs/screens): the borrower's position with the focused panel open.
+    // From the top of the page (the bar at the top is sticky), after the colour transition has ended.
+    const shot = async (name: string, width: number, colorScheme: 'light' | 'dark'): Promise<void> => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.emulateMedia({ colorScheme })
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await page.waitForTimeout(800)
+      await page.screenshot({ path: `docs/screens/${name}.png`, fullPage: true })
+    }
+    await shot('lend-desktop-light', 1440, 'light')
+    await shot('lend-desktop-dark', 1440, 'dark')
+    await shot('lend-mobile-light', 390, 'light')
+    await page.setViewportSize({ width: 1280, height: 720 })
+  }
+
+  // Above the borrow limit: refused before signing.
+  await panel.getByTestId('lend-loan-amount').fill('200')
+  await expect(panel.getByTestId('refusal-above-borrow-limit')).toBeVisible()
+  await expect(panel.getByTestId('lend-submit')).toBeDisabled()
+  // A second, smaller borrow needs no authorisation any more: one transaction.
+  await panel.getByTestId('lend-loan-amount').fill('50')
+  await expect(panel.getByTestId('review-approvals')).toHaveText('One transaction')
+  await panel.getByTestId('lend-submit').click()
+  await expect(panel.locator('.tx-step')).toHaveCount(1)
+  await expect.poll(async () => (await balanceOf('DAI', WALLET_2)) - daiBefore).toBe(750n * 10n ** 18n)
+  await expect(panel.getByTestId('pos-debt')).toContainText('750')
+
+  // An hour passes: the debt has grown by the interest. Repay everything and unlock everything.
+  await mock(page.request, '/_mock/time', { seconds: 3600 })
+  await expect.poll(async () => (await position(WALLET_2)).borrowAssets).toBeGreaterThan(750n * 10n ** 18n)
+  await panel.getByTestId('tab-repay').click()
+  await panel.getByRole('button', { name: 'Max' }).first().click()
+  await expect(panel.getByTestId('review-amount')).toContainText('the whole debt, with the interest up to the moment the transaction confirms')
+  await panel.getByRole('button', { name: 'Max' }).nth(1).click()
+  await expect(panel.getByTestId('review-unlock')).toHaveText('10 OXMR')
+  await expect(panel.getByTestId('review-health')).toContainText('→ ∞ (no debt)')
+  const oxmrBefore = await balanceOf('OXMR', WALLET_2)
+  await panel.getByTestId('lend-submit').click()
+  await expect.poll(async () => (await position(WALLET_2)).collateral, { timeout: 30_000 }).toBe(0n)
+  const closed = await position(WALLET_2)
+  expect(closed.borrowAssets).toBe(0n)
+  expect((await balanceOf('OXMR', WALLET_2)) - oxmrBefore).toBe(10n * 10n ** 12n)
+  // 750 DAI and a little interest went back; nothing more was taken
+  const paid = daiBefore + 750n * 10n ** 18n - (await balanceOf('DAI', WALLET_2))
+  expect(paid).toBeGreaterThan(750n * 10n ** 18n)
+  expect(paid).toBeLessThan(751n * 10n ** 18n)
+  await expect(panel.getByTestId('pos-debt')).toHaveText('0 DAI')
+  await expect(panel.getByTestId('pos-collateral')).toHaveText('0 OXMR')
+  await expect(panel.getByTestId('pos-health')).toHaveText('∞')
+
+  // The supplier takes everything out, with the interest the borrower paid.
+  await connectAs(page, '/lend', 1, '0xf39F')
+  await page.getByTestId('open-DAI').click()
+  await panel.getByTestId('tab-withdraw').click()
+  await panel.getByRole('button', { name: 'Max' }).first().click()
+  await expect(panel.getByTestId('review-amount')).toContainText('everything you supplied')
+  const supplierBefore = await balanceOf('DAI')
+  await panel.getByTestId('lend-submit').click()
+  await expect.poll(async () => (await position(ME)).supplyShares, { timeout: 30_000 }).toBe(0n)
+  expect((await balanceOf('DAI')) - supplierBefore).toBeGreaterThan(5_000n * 10n ** 18n)
+  await expect(panel.getByTestId('pos-supplied')).toHaveText('0 DAI')
+})
+
+test('pages whose contracts are absent are not offered: no Lend without lending contracts, and exactly the phase-1 pages with a phase-1 configuration', async ({ page, request }) => {
+  const full = (await (await request.get('/config.json')).json()) as Record<string, unknown> & { contracts: Record<string, string | null> }
+  const serve = async (config: unknown): Promise<void> => {
+    await page.unroute('**/config.json')
+    await page.route('**/config.json', (route) => route.fulfill({ json: config }))
+  }
+  const nav = async (): Promise<string[]> => {
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    return page.getByRole('navigation', { name: 'Main' }).getByRole('link').allTextContents()
+  }
+  const problems: string[] = []
+  page.on('pageerror', (error) => problems.push(error.message))
+
+  // No lending contracts: every other page stays, Lend is gone and its address leads to the first page.
+  const { morpho: _m, lendRouter: _r, lendLens: _l, lendIrm: _i, ...withoutLend } = full.contracts
+  await serve({ ...full, contracts: withoutLend, lend: null })
+  await page.goto('/lend')
+  expect(await nav()).toEqual(['Swap', 'Pools', 'Bridge', 'Orders', 'Vote', 'Borrow', 'Stats', 'Devnet'])
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Swap')
+  // The contracts are there but no market is configured: still no page.
+  await serve({ ...full, lend: { markets: [] } })
+  await page.goto('/')
+  expect(await nav()).not.toContain('Lend')
+
+  // Phase 1 (bridge, pools, proof of reserves): Swap, Pools, Bridge, Stats, and nothing else.
+  const c = full.contracts
+  const phase1 = { ...full, contracts: { bridge: c.bridge, oxmr: c.oxmr, factory: c.factory, router: c.router, weth: c.weth, limitOrders: null, depositSwapper: null, lpVotes: null, governor: null, timelock: null, ousd: null, cdpEngine: null, psm: null, oracle: null, morpho: null, lendIrm: null, lendRouter: null, lendLens: null }, lend: null, pools: [], depositSwap: null }
+  await serve({ ...phase1, devnet: null })
+  await page.goto('/')
+  expect(await nav()).toEqual(['Swap', 'Pools', 'Bridge', 'Stats'])
+  await serve(phase1)
+  await page.goto('/')
+  expect(await nav()).toEqual(['Swap', 'Pools', 'Bridge', 'Stats', 'Devnet'])
+  // Each of them renders, also with a wallet connected, and the hidden ones lead to the first page.
+  await page.getByRole('button', { name: 'Connect wallet' }).first().click()
+  await page.getByRole('button', { name: /Test wallet 1/ }).click()
+  for (const [path, title] of [['/swap', 'Swap'], ['/pools', 'Pools'], ['/bridge', 'Bridge'], ['/stats', 'Stats'], ['/orders', 'Swap'], ['/vote', 'Swap'], ['/borrow', 'Swap'], ['/lend', 'Swap']] as const) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+    await expect(page.getByText('This page hit an error')).toHaveCount(0)
+  }
+  await page.goto('/pools')
+  await expect(page.getByTestId('pool-USDC')).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('the OUSD/DAI pool: listed, liquidity can be added and removed, and swaps are routed through it', async ({ page }) => {
+  expect(cfg.pools).toHaveLength(1)
+  const pair = cfg.pools[0]?.pair as Address
+  // The third test wallet holds the OUSD that was left over when the pool was seeded.
+  await connectAs(page, '/pools', 3, '0x3C44')
+  const pool = await reserves('OUSD', 'DAI')
+  expect(pool.pair).toBe(pair)
+  await expect(page.getByTestId('reserves-OUSD-DAI')).toHaveText(`${formatAmount(pool.ra, 18)} OUSD + ${formatAmount(pool.rb, 18)} DAI`)
+  await expect(page.getByTestId('pool-OUSD-DAI').getByRole('heading')).toHaveText('OUSD / DAI')
+  // the OXMR pools are still there
+  await expect(page.getByTestId('pool-DAI')).toBeVisible()
+
+  const lpBefore = await balanceOf(pair, WALLET_3)
+  await page.getByTestId('add-OUSD-DAI').click()
+  await page.getByTestId('add-x-amount').fill('100')
+  await expect(page.getByTestId('add-y-amount')).not.toHaveValue('')
+  await page.getByTestId('add-submit').click()
+  await expect.poll(async () => (await reserves('OUSD', 'DAI')).ra - pool.ra, { timeout: 30_000 }).toBe(100n * 10n ** 18n)
+  const lpAdded = (await balanceOf(pair, WALLET_3)) - lpBefore
+  expect(lpAdded).toBeGreaterThan(0n)
+  await page.getByTestId('add-OUSD-DAI').click()
+  await page.getByTestId('remove-OUSD-DAI').click()
+  await page.getByTestId('pct-25').click()
+  const lpNow = await balanceOf(pair, WALLET_3)
+  await page.getByTestId('remove-submit').click()
+  await expect.poll(async () => lpNow - (await balanceOf(pair, WALLET_3)), { timeout: 30_000 }).toBe((lpNow * 25n) / 100n)
+
+  // OUSD -> DAI: one pool, directly.
+  await page.getByRole('link', { name: 'Swap' }).click()
+  await page.getByTestId('swap-from-token').selectOption({ label: 'OUSD' })
+  await page.getByTestId('swap-to-token').selectOption({ label: 'DAI' })
+  await page.getByTestId('swap-from-amount').fill('100')
+  await expect(page.getByTestId('swap-route')).toHaveText('OUSD → DAI')
+  const direct = await reserves('OUSD', 'DAI')
+  const daiOut = getAmountOut(100n * 10n ** 18n, direct.ra, direct.rb)
+  await expect(page.getByTestId('swap-to-amount')).toHaveValue(formatAmount(daiOut, 18, { maxFractionDigits: 8, group: false }))
+  const daiBefore = await balanceOf('DAI', WALLET_3)
+  const ousdBefore = await balanceOf('OUSD', WALLET_3)
+  await page.getByTestId('swap-submit').click()
+  await page.getByTestId('swap-confirm').click()
+  await expect.poll(async () => ousdBefore - (await balanceOf('OUSD', WALLET_3)), { timeout: 30_000 }).toBe(100n * 10n ** 18n)
+  expect((await balanceOf('DAI', WALLET_3)) - daiBefore).toBe(daiOut)
+
+  // OUSD -> OXMR: there is no OUSD/OXMR pool, so the swap goes OUSD -> DAI -> OXMR.
+  await page.getByTestId('swap-to-token').selectOption({ label: 'OXMR' })
+  await page.getByTestId('swap-from-amount').fill('50')
+  await expect(page.getByTestId('swap-route')).toHaveText('OUSD → DAI → OXMR')
+  const hop1 = await reserves('OUSD', 'DAI')
+  const hop2 = await reserves('DAI', 'OXMR')
+  const oxmrOut = getAmountOut(getAmountOut(50n * 10n ** 18n, hop1.ra, hop1.rb), hop2.ra, hop2.rb)
+  await expect(page.getByTestId('swap-to-amount')).toHaveValue(formatAmount(oxmrOut, 12, { maxFractionDigits: 8, group: false }))
+  const oxmrBefore = await balanceOf('OXMR', WALLET_3)
+  await page.getByTestId('swap-submit').click()
+  await page.getByTestId('swap-confirm').click()
+  await expect.poll(async () => (await balanceOf('OXMR', WALLET_3)) - oxmrBefore, { timeout: 30_000 }).toBe(oxmrOut)
+
+  // Three pools: OUSD -> DAI -> OXMR -> USDC.
+  await page.getByTestId('swap-to-token').selectOption({ label: 'USDC' })
+  await page.getByTestId('swap-from-amount').fill('10')
+  await expect(page.getByTestId('swap-route')).toHaveText('OUSD → DAI → OXMR → USDC')
+  await expect(page.getByTestId('swap-to-amount')).not.toHaveValue('')
+  await expect(page.getByTestId('swap-submit')).toHaveText('Review swap')
+})
+
+// Last on purpose: it moves the chain clock forward by more than a day.
+test('swap: an expired XMR-in address is taken off the screen, and a late deposit is swapped only by its owner at the price of the day', async ({ page, request }) => {
+  await connect(page, '/swap')
+  await page.getByTestId('swap-from-token').selectOption({ label: 'XMR' })
+  await page.getByTestId('swap-to-token').selectOption({ label: 'USDC' })
+  await page.getByTestId('swap-from-amount').fill('1')
+  await expect(page.getByTestId('swap-to-amount')).not.toHaveValue('')
+  await page.getByTestId('swap-submit').click()
+  await page.getByTestId('intent-confirm').click()
+  const status = page.getByTestId('intent-status')
+  await expect(status.getByTestId('deposit-address')).toBeVisible({ timeout: 30_000 })
+  const heading = (await status.getByRole('heading', { level: 2 }).textContent()) ?? ''
+  const route = Number(/route (\d+)/.exec(heading)?.[1])
+  const swapper = cfg.contracts.depositSwapper as Address
+  const intent = await chain.readContract({ address: swapper, abi: depositSwapperAbi, functionName: 'intents', args: [route] })
+
+  // One second past the expiry: the address is gone from the screen.
+  await mock(request, '/_mock/time', { seconds: Number(intent.validUntil - (await chainNow())) + 1 })
+  expect(await chainNow()).toBeGreaterThan(intent.validUntil)
+  await expect(status.getByTestId('intent-address-expired')).toContainText('Do not send XMR to this address any more', { timeout: 15_000 })
+  await expect(status.getByTestId('deposit-address')).toHaveCount(0)
+  await expect(status.getByTestId('intent-expiry')).toHaveText('expired: do not send XMR to this address any more')
+  await expect(status.getByTestId('intent-outcome')).toHaveText('Expired without a deposit')
+
+  // A deposit arrives anyway. Nobody can run the old intent, the owner included ...
+  await mock(request, '/_mock/deposit', { route, amount: String(10n ** 12n), confirmations: 10, state: 'attested' })
+  await mock(request, '/_mock/mint', { route })
+  await expect(status.getByTestId('intent-expired-pending')).toBeVisible({ timeout: 15_000 })
+  await expect(status.getByTestId('intent-who')).toContainText('nobody but you can swap this OXMR')
+  await expect(status.getByTestId('intent-execute')).toHaveCount(0)
+  for (const who of [ME, cfg.depositSwap.keeper, STRANGER]) {
+    expect(await chain.readContract({ address: swapper, abi: depositSwapperAbi, functionName: 'canExecute', args: [route, who] })).toBe(false)
+  }
+  // ... but the owner swaps it with a minimum taken from the pool now.
+  const pool = await reserves('OXMR', 'USDC')
+  const quote = getAmountOut(10n ** 12n, pool.ra, pool.rb)
+  await expect(status.getByTestId('intent-fresh-quote')).toHaveText(`${formatExact(quote, 6)} USDC`)
+  await expect(status.getByTestId('intent-fresh-min')).toContainText(`${formatExact(minimumReceived(quote, 50), 6)} USDC`)
+  const usdcBefore = await balanceOf('USDC')
+  await page.getByTestId('intent-execute-fresh').click()
+  await expect(status.getByTestId('intent-outcome')).toHaveText('Swapped', { timeout: 20_000 })
+  expect((await balanceOf('USDC')) - usdcBefore).toBe(quote)
+  expect(await chain.readContract({ address: swapper, abi: depositSwapperAbi, functionName: 'pending', args: [route] })).toBe(0n)
 })

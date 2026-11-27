@@ -61,20 +61,24 @@ DEVNET_SIGNERS=3 npm run devnet:up      # PowerShell: $env:DEVNET_SIGNERS='3'; n
 
 The signer count of a running devnet cannot be changed: run `devnet:down` first (`devnet:up` refuses otherwise).
 
-`devnet:up` goes through eight steps: chain layer (Monero regtest node, the dev faucet wallet RPC, Anvil), devtools,
+`devnet:up` goes through nine steps: chain layer (Monero regtest node, the dev faucet wallet RPC, Anvil), devtools,
 vault daemons and signers (the key ceremony: one local step with one signer, a distributed key generation with
-three), contract deployment phase 1 (with the vault keys the signers publish, the signer set and the threshold),
-keeper, liquidity bootstrap through a real regtest XMR deposit, stablecoin phase (deployment of the oracle, then the
-EVM clock is moved forward on the devnet so that the TWAP oracle gets its two windows, then the stablecoin
-contracts), and the web app. It stops with the name of the failing step if something goes wrong. It can be run
-again; finished steps are reused. Services, volumes and the signer-count settings: `infra/README.md`.
+three), contract deployment phase 1 and periphery (bridge, pools, limit orders, deposit swapper; with the vault keys
+the signers publish, the signer set and the threshold), keeper, liquidity bootstrap through a real regtest XMR
+deposit, stablecoin phase (deployment of the oracle, then the EVM clock is moved forward on the devnet so that the
+TWAP oracle gets its two windows, then the stablecoin contracts and the OUSD/DAI pair), then OUSD/DAI liquidity
+through the peg module, the governance phase (vote weights computed from the pools, the launch liquidity staked
+before the governor gets its roles, a cancel-only guardian) and the lending market, and the web app. It stops with
+the name of the failing step if something goes wrong. It can be run again; finished steps are reused. Services,
+volumes and the signer-count settings: `infra/README.md`. The deployment phases and what each refuses:
+`contracts/deploy/README.md`.
 
-Measured on one Windows machine with the Docker layers cached, one signer: `devnet:down` 8 s, `devnet:up` 308 s
-(chain layer 8 s, devtools 30 s, vault daemon and signer 13 s, contract deployment including the cached image build
-106 s, signer picks up the bridge and keeper 8 s, liquidity bootstrap 75 s, stablecoin phase 55 s, web 10 s). With
-three signers 321 s (the 2-of-3 key ceremony 24 s). The first run after source changes, which rebuilt the vault,
-signer, deployer and web images, took 452 s. A first run on a machine without any images also compiles the vault
-daemon (Rust) and the contracts and takes longer (not measured).
+Measured on one Windows machine with the Docker layers cached, one signer: `devnet:down` 8 s, `devnet:up` 454 s
+(chain layer 9 s, devtools 29 s, vault daemon and signer 14 s, phase 1 and periphery including the cached image build
+78 s, signer picks up the bridge and keeper 9 s, liquidity bootstrap 75 s, stablecoin phase 64 s, OUSD/DAI liquidity
+with the governance phase and the lending market 167 s, web 10 s). Three signers were not measured again after the
+governance and lending phases were added (before: 13 s more for the 2-of-3 key ceremony). A first run on a machine
+without any images also compiles the vault daemon (Rust) and the contracts and takes longer (not measured).
 
 `DEVNET_TEMP_VAULT=1 npm run devnet:up` is a debugging mode: it skips the signers, deploys with a fixed test vault
 key and skips the bootstrap and stablecoin steps. Deposits cannot work in it.
@@ -95,15 +99,20 @@ panel of the app offers test ETH and mock tokens (WBTC, USDT, USDC, DAI) for the
 XMR for an address, and mining (the devtools calls behind it are used by the e2e tests; the panel itself was only checked to load). All keys are the public Anvil test keys in `infra/devnet.env`; they are worth
 nothing and must never be used anywhere else.
 
-Initial pools: 1 XMR = 300 DAI = 300 USDC = 300 USDT = 0.1 WETH = 0.003 WBTC.
+Initial pools: 1 XMR = 300 DAI = 300 USDC = 300 USDT = 0.1 WETH = 0.003 WBTC, 10 XMR in each; and an OUSD/DAI
+pool with 3,000 of each (the OUSD comes from the peg module).
 
-### Vote weights
+### Vote weights and governance settings
 
-Votes in the LP-voting contract are comparable across pools: one vote unit is one piconero of pool value at the
-devnet prices. The weight per LP token is `2e12 * 1e18 / sqrt(1e12 * price * 10^decimals)`, where `price` is the
-quote token's amount per XMR (300 for the stablecoins, 0.1 for WETH, 0.003 for WBTC) and `decimals` the quote
-token's. The values in `infra/devnet.env` (`VOTE_WEIGHTS`) agree with this formula to at least ten significant
-digits (checked with exact integer arithmetic; the listed numbers keep a few more digits of the square root).
+Votes in the LP-voting contract are comparable across pools: one vote unit is one piconero of pool value. The
+governance phase computes the weight of each pool from its reserves when it runs (`VOTE_WEIGHTS=auto` in
+`infra/devnet.env`): `2 * reserveOXMR * 1e18 / LP supply`, which for a freshly seeded pool is
+`2e12 * 1e18 / sqrt(1e12 * price * 10^decimals)` (`price` the quote token's amount per XMR, `decimals` the quote
+token's); OUSD/DAI is valued in USD at the pools' XMR price. The devnet stakes the bootstrap liquidity (account 7)
+before the governor gets its roles, sets a quorum floor worth 500 USD and a proposal threshold worth 50 USD, and
+gives the timelock a cancel-only guardian (account 10). Its delays are a minute and five minutes; on any other chain
+the deployer refuses less than two days of timelock, one day of voting delay and four days of voting
+(`contracts/deploy/README.md`, "Governance rules").
 
 ## End-to-end tests
 
@@ -112,16 +121,20 @@ npm run e2e
 ```
 
 Waits until `devnet:up` has finished, builds the two local packages if needed, then runs the ten scenarios of
-SPEC 5.7 one after another and prints one result line per scenario: deposit, liquidity and swaps with the fee
-switch, withdrawal, queued large deposit, limit order executed by the keeper, pool governance, borrowing with
-liquidation and the PSM, deposit-swap intent, refund of an invalid address, and (last) a forged mint vetoed by the
+SPEC 5.7 and an eleventh for the lending market one after another and prints one result line per scenario: deposit,
+liquidity and swaps with the fee switch, withdrawal, queued large deposit, limit order executed by the keeper, pool
+governance (quorum floor, proposal threshold, proposer suffix, a stake after the snapshot has no vote, the guardian
+cancels a queued proposal), borrowing with liquidation and the PSM, deposit-swap intent (executed by the named
+keeper; a second intent shows the head start and the expiry), refund of an invalid address, the lending market
+(supply, borrow at the 50% limit and not above, interest, price drop and liquidation, full repay, the supplier ends
+with more than supplied), and (last) a forged mint vetoed by the
 signers with pause, then unpause by proposal, delay and execution, a queued mint that must wait after the unpause,
 a single-signer pause, and a proposal that needs threshold signatures. The scenarios read the signer set and the
 threshold from the bridge, so they run unchanged in both modes. With one signer, the "stolen keys" that sign the
 forged mint are that signer's own key used outside the signer process; the running signer must still cancel the
 mint and pause. An unpause proposal with fewer than threshold signatures (none with one signer, one with 2-of-3),
-or with one signature from a key outside the set, must be refused. Measured on a fresh devnet: all ten pass, twice in a row, in about 425 to 445 s per run with one signer and
-417 to 450 s with three. The scenarios move the EVM clock forward (devtools `/warp`) and leave the
+or with one signature from a key outside the set, must be refused. Measured on a fresh devnet with one signer: all eleven pass, twice in a row, in about 750 to 760 s per run (three
+signers: not measured again). The scenarios move the EVM clock forward (devtools `/warp`) and leave the
 bridge unpaused. They can be run again on the same devnet: each scenario computes the trades it needs from the
 current pool and oracle state (and deposits more XMR if a price drop needs more OXMR than its account holds), but
 each run leaves more OXMR, debt and pools behind, so reset with `devnet:down` and `devnet:up` now and then.
@@ -161,10 +174,10 @@ docker compose -p xmrdex-devnet exec signer1 node dist/cli.js admin execute <id>
 ```
 SPEC.md, TASKS.md     specification and task list
 research/             background research the spec rests on
-contracts/            Foundry projects (bridge, amm, periphery, gov, stable) and the TypeScript deployer
+contracts/            Foundry projects (bridge, amm, periphery, gov, stable, lend) and the TypeScript deployer
 packages/             abis (generated ABIs), xmr-utils (Monero addresses and subaddresses)
 signer/               the vault signer daemon
-keeper/               maintenance bot (limit orders, deposit swaps, TWAP oracle)
+keeper/               maintenance bot (limit orders, deposit swaps, TWAP oracle, optional liquidations)
 devtools/             devnet only: faucets, miner, liquidity bootstrap, clock control
 web/                  the web app (static build)
 infra/                compose file, devnet.env, scripts (devnet.mjs), Monero image, multisig notes

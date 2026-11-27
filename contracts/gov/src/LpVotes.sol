@@ -13,6 +13,7 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {Time} from "@openzeppelin/contracts/utils/types/Time.sol";
 
 import {ILpVotes} from "./interfaces/ILpVotes.sol";
+import {IPairFactory} from "./interfaces/IPairFactory.sol";
 
 /// @title LpVotes
 /// @notice Liquidity providers stake the LP tokens of registered AMM pairs here and get voting power for
@@ -22,9 +23,13 @@ import {ILpVotes} from "./interfaces/ILpVotes.sol";
 ///      `amount * weight[pair] / 1e18` at the moment of staking, recorded per (staker, pair), so that a
 ///      withdrawal removes the units the stake really holds whatever the pair's weight is by then.
 ///
-///      The owner (the timelock) can only set pair weights. Nobody, the owner included, can move staked LP
-///      tokens: the only function that sends tokens out is `unstake`, and it only pays the caller's own stake.
-///      There is no pause and `unstake` does not depend on the weight, so a stake can always be withdrawn.
+///      The owner (the timelock) can only set pair weights, and only for real pairs of the project's factory
+///      (`factory.getPair(token0, token1) == pair`): a token somebody can mint at will can never be listed.
+///      A weight change or de-listing reaches existing stakes through `resync(staker, pair)`, which anyone may
+///      call for any staker: it applies the weight governance voted for and gives the caller no discretion.
+///      Nobody, the owner included, can move staked LP tokens: the only function that sends tokens out is
+///      `unstake`, and it only pays the caller's own stake. There is no pause and `unstake` does not depend on
+///      the weight or on the units a resync left, so a stake can always be withdrawn.
 contract LpVotes is ILpVotes, Votes, Ownable2Step, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -43,6 +48,10 @@ contract LpVotes is ILpVotes, Votes, Ownable2Step, ReentrancyGuard {
     }
 
     /// @inheritdoc ILpVotes
+    // forge-lint: disable-next-line(screaming-snake-case-immutable)
+    address public immutable override factory;
+
+    /// @inheritdoc ILpVotes
     mapping(address pair => uint256) public override weight;
 
     /// @inheritdoc ILpVotes
@@ -56,12 +65,15 @@ contract LpVotes is ILpVotes, Votes, Ownable2Step, ReentrancyGuard {
     /// @dev Callable by anyone (deployment). The launch pairs must be given here: afterwards only the owner can
     ///      register pairs, the owner acts only on votes, and votes exist only once a pair is registered.
     /// @param initialOwner The timelock. It is the owner from the first block; the deployer gets no rights.
+    /// @param factory_ The project's AMM factory. Only its pairs can ever be registered.
     /// @param pairs LP tokens (AMM pairs) accepted from the start.
     /// @param weights Their weights, same order and length as `pairs`.
-    constructor(address initialOwner, address[] memory pairs, uint256[] memory weights)
+    constructor(address initialOwner, address factory_, address[] memory pairs, uint256[] memory weights)
         EIP712("LpVotes", "1")
         Ownable(initialOwner)
     {
+        if (factory_.code.length == 0) revert LpVotesInvalidFactory(factory_);
+        factory = factory_;
         if (pairs.length != weights.length) {
             revert LpVotesLengthMismatch(pairs.length, weights.length);
         }
@@ -118,7 +130,17 @@ contract LpVotes is ILpVotes, Votes, Ownable2Step, ReentrancyGuard {
 
     /// @inheritdoc ILpVotes
     function resync(address pair) external override nonReentrant {
-        address staker = _msgSender();
+        _resync(_msgSender(), pair);
+    }
+
+    /// @inheritdoc ILpVotes
+    function resync(address staker, address pair) external override nonReentrant {
+        _resync(staker, pair);
+    }
+
+    /// @dev Sets the units of one stake to `amount * weight / 1e18` at the current weight. It moves no tokens and
+    ///      does not touch `amount`, so `unstake` works the same before and after.
+    function _resync(address staker, address pair) private {
         Stake storage position = _stakes[staker][pair];
         uint256 staked = position.amount;
         if (staked == 0) revert LpVotesNothingStaked(staker, pair);
@@ -177,8 +199,29 @@ contract LpVotes is ILpVotes, Votes, Ownable2Step, ReentrancyGuard {
         return _votingUnits[account];
     }
 
+    /// @dev True when `pair` is the pair the factory itself created for the two tokens it reports. Virtual only
+    ///      so that the test suite can keep exercising hostile LP tokens (which can no longer be listed) as a
+    ///      second line of defence; nothing deployed overrides it.
+    function _isFactoryPair(address pair) internal view virtual returns (bool) {
+        if (pair.code.length == 0) return false;
+        (bool ok0, address token0) = _readAddress(pair, 0x0dfe1681); // token0()
+        (bool ok1, address token1) = _readAddress(pair, 0xd21220a7); // token1()
+        if (!ok0 || !ok1) return false;
+        return IPairFactory(factory).getPair(token0, token1) == pair;
+    }
+
+    /// @dev A static call that expects exactly one ABI-encoded address; anything else counts as a failure.
+    function _readAddress(address target, bytes4 selector) private view returns (bool ok, address value) {
+        (bool success, bytes memory data) = target.staticcall(abi.encodeWithSelector(selector));
+        if (!success || data.length != 32) return (false, address(0));
+        uint256 word = abi.decode(data, (uint256));
+        if (word > type(uint160).max) return (false, address(0));
+        // forge-lint: disable-next-line(unsafe-typecast)
+        return (true, address(uint160(word)));
+    }
+
     function _setPair(address pair, uint256 newWeight) private {
-        if (pair.code.length == 0) revert LpVotesInvalidPair(pair);
+        if (!_isFactoryPair(pair)) revert LpVotesInvalidPair(pair);
         if (newWeight > MAX_WEIGHT) revert LpVotesWeightTooHigh(newWeight, MAX_WEIGHT);
         uint256 oldWeight = weight[pair];
         weight[pair] = newWeight;

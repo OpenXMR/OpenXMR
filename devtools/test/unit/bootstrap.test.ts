@@ -30,7 +30,11 @@ const settings: BootstrapSettings = {
   depositConfirmations: 10,
   waitMs: 1000,
   pollMs: 100,
+  ousdDaiPerSide: '3000',
 };
+const OUSD = a(20);
+const PSM = a(21);
+const depWithStable: Deployments = { ...dep, ousd: OUSD, psm: PSM };
 const XMR = 10n ** 12n;
 
 interface World {
@@ -40,17 +44,38 @@ interface World {
 }
 
 /** A tiny fake world. `mintsAfterBlocks`: OXMR appears once this many blocks were mined after the send (null: never). */
-function world(opts: { pools?: string[]; oxmr?: bigint; ready?: Record<string, boolean>; mintsAfterBlocks?: number | null; route?: number | null; dep?: Deployments | null } = {}): World {
+function world(
+  opts: {
+    pools?: string[];
+    oxmr?: bigint;
+    ready?: Record<string, boolean>;
+    mintsAfterBlocks?: number | null;
+    route?: number | null;
+    dep?: Deployments | null;
+    /** The OUSD/DAI pair exists in the factory. */
+    ousdDaiPair?: boolean;
+    /** The OUSD/DAI pool already holds liquidity. */
+    ousdDaiFunded?: boolean;
+    /** PSM fee in basis points (taken from the OUSD paid out). */
+    psmFeeBps?: bigint;
+  } = {},
+): World {
   const calls: string[] = [];
   const w: World = { ports: undefined as unknown as BootstrapPorts, calls, oxmr: opts.oxmr ?? 0n };
   const withLiquidity = new Set(opts.pools ?? []);
   let clock = 0;
   let sent: bigint | null = null;
   let mined = 0;
+  let ousd = 0n;
   w.ports = {
     deployments: () => (opts.dep === undefined ? dep : opts.dep),
     lpAddress: LP,
-    pairHasLiquidity: async (_x, token) => withLiquidity.has(token),
+    pairHasLiquidity: async (x, token) => (x === OUSD ? opts.ousdDaiFunded === true : withLiquidity.has(token)),
+    pairExists: async (x, y) => opts.ousdDaiPair === true && x === OUSD && y === dep.tokens.DAI,
+    psmSwapDaiForOusd: async (psm, amount, to) => {
+      calls.push(`psm ${psm} ${amount} ${to}`);
+      ousd += amount - (amount * (opts.psmFeeBps ?? 10n)) / 10_000n;
+    },
     findRoute: async () => opts.route ?? null,
     registerRoute: async (r) => {
       calls.push(`registerRoute ${r}`);
@@ -72,7 +97,7 @@ function world(opts: { pools?: string[]; oxmr?: bigint; ready?: Record<string, b
         sent = null;
       }
     },
-    tokenBalance: async () => w.oxmr,
+    tokenBalance: async (token) => (token === OUSD ? ousd : w.oxmr),
     mintMockToken: async (t, to, v) => void calls.push(`mintMock ${t} ${to} ${v}`),
     approve: async (t, s, v) => void calls.push(`approve ${t} ${s} ${v}`),
     addLiquidity: async (x) => void calls.push(`addLiquidity ${x.tokenB} ${x.amountA} ${x.amountB}`),
@@ -122,6 +147,43 @@ describe('runBootstrap', () => {
     expect(w.calls).toContain(`addLiquidityEth ${10n * XMR} ${10n ** 18n}`);
     expect(w.calls).toContain(`approve ${dep.oxmr} ${dep.router} ${50n * XMR}`);
     expect(logs.some((l) => l.includes(expectedAddress))).toBe(true);
+  });
+
+  it('reports the OUSD/DAI pool as absent before the stablecoin phase, and when the pair does not exist', async () => {
+    const all = [dep.tokens.DAI, dep.tokens.USDC, dep.tokens.USDT, dep.weth, dep.tokens.WBTC];
+    expect((await runBootstrap(settings, world({ pools: all }).ports)).ousdDai).toBe('absent');
+    const noPair = world({ pools: all, dep: depWithStable });
+    expect((await runBootstrap(settings, noPair.ports)).ousdDai).toBe('absent');
+    expect(noPair.calls).toEqual([]);
+  });
+
+  it('seeds the OUSD/DAI pool through the PSM: DAI in, OUSD out, both into the pool at 1:1', async () => {
+    const all = [dep.tokens.DAI, dep.tokens.USDC, dep.tokens.USDT, dep.weth, dep.tokens.WBTC];
+    const w = world({ pools: all, dep: depWithStable, ousdDaiPair: true });
+    const logs: string[] = [];
+    const res = await runBootstrap(settings, w.ports, (m) => logs.push(m));
+    expect(res.seeded).toEqual([]); // the launch pools were already there
+    expect(res.ousdDai).toBe('seeded');
+    const E18 = 10n ** 18n;
+    expect(w.calls).toEqual([
+      `mintMock ${dep.tokens.DAI} ${LP} ${6030n * E18}`, // 3,030 for the PSM (1% margin) + 3,000 for the pool
+      `approve ${dep.tokens.DAI} ${PSM} ${3030n * E18}`,
+      `psm ${PSM} ${3030n * E18} ${LP}`,
+      `approve ${OUSD} ${dep.router} ${3000n * E18}`,
+      `approve ${dep.tokens.DAI} ${dep.router} ${3000n * E18}`,
+      `addLiquidity ${dep.tokens.DAI} ${3000n * E18} ${3000n * E18}`,
+    ]);
+    expect(logs.some((l) => l.includes('OUSD/DAI: added'))).toBe(true);
+  });
+
+  it('skips the OUSD/DAI pool when it has liquidity, and stops when the PSM pays too little', async () => {
+    const all = [dep.tokens.DAI, dep.tokens.USDC, dep.tokens.USDT, dep.weth, dep.tokens.WBTC];
+    const funded = world({ pools: all, dep: depWithStable, ousdDaiPair: true, ousdDaiFunded: true });
+    expect((await runBootstrap(settings, funded.ports)).ousdDai).toBe('skipped');
+    expect(funded.calls).toEqual([]);
+    const greedy = world({ pools: all, dep: depWithStable, ousdDaiPair: true, psmFeeBps: 200n });
+    await expect(runBootstrap(settings, greedy.ports)).rejects.toThrow(/the PSM paid .* OUSD/);
+    expect(greedy.calls.some((c) => c.startsWith('addLiquidity'))).toBe(false);
   });
 
   it('is idempotent: all pools funded means nothing happens', async () => {
@@ -178,7 +240,7 @@ describe('BootstrapRunner', () => {
     const runner = new BootstrapRunner(async (log) => {
       log('working');
       await gate;
-      return { seeded: [], skipped: [], depositTxid: null, routeIndex: null };
+      return { seeded: [], skipped: [], depositTxid: null, routeIndex: null, ousdDai: 'absent' as const };
     });
     expect(runner.trigger()).toBe(true);
     expect(runner.trigger()).toBe(false);

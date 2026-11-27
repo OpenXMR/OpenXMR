@@ -30,6 +30,23 @@ export interface DevnetConfig {
   testKeys: Hex[]
 }
 
+/** A pool that does not contain OXMR (OXMR pools are found through the factory). */
+export interface PoolConfig {
+  /** Token symbols as in `tokens`. */
+  tokenA: string
+  tokenB: string
+  pair: Address
+}
+
+/** One lending market the app may show. */
+export interface LendMarketConfig {
+  /** Symbol of the loan token, as in `tokens`. */
+  loanToken: string
+  /** The market id (32 bytes). */
+  id: Hex
+  oracle: Address
+}
+
 export interface AppConfig {
   chain: ChainConfig
   monero: { network: number; confirmations: number }
@@ -38,6 +55,12 @@ export interface AppConfig {
   tokens: TokenConfig[]
   signerApis: string[]
   devnet: DevnetConfig | null
+  /** Deposit swaps ("XMR in"): the keeper the app names in new intents, or `null` for none. */
+  depositSwap: { keeper: Address | null }
+  /** Pools without OXMR; empty when there is none. */
+  pools: PoolConfig[]
+  /** The lending markets; `null` when the lending market is not deployed. The app shows these ids and no others. */
+  lend: { markets: LendMarketConfig[] } | null
 }
 
 export class ConfigError extends Error {
@@ -74,6 +97,7 @@ function isUint(value: unknown, max = Number.MAX_SAFE_INTEGER): value is number 
 }
 
 const PRIVATE_KEY = /^0x[0-9a-fA-F]{64}$/
+const BYTES32 = /^0x[0-9a-fA-F]{64}$/
 
 /** Parses and validates the decoded JSON; throws {@link ConfigError} listing every problem. */
 export function parseConfig(input: unknown): AppConfig {
@@ -201,8 +225,89 @@ export function parseConfig(input: unknown): AppConfig {
     }
   }
 
+  // deposit swaps
+  const depositSwap: { keeper: Address | null } = { keeper: null }
+  const swapIn = input.depositSwap
+  if (swapIn !== null && swapIn !== undefined) {
+    if (!isObject(swapIn)) bad('depositSwap: must be an object or null')
+    else if (swapIn.keeper !== null && swapIn.keeper !== undefined) {
+      if (typeof swapIn.keeper !== 'string' || !isAddress(swapIn.keeper, { strict: false })) bad('depositSwap.keeper: must be a 0x address or null')
+      else if (/^0x0{40}$/.test(swapIn.keeper)) bad('depositSwap.keeper: must not be the zero address (use null for no keeper)')
+      else depositSwap.keeper = swapIn.keeper
+    }
+  }
+
+  // pools without OXMR
+  const symbols = new Set(tokens.map((t) => t.symbol))
+  const pools: PoolConfig[] = []
+  const poolsIn = input.pools
+  if (poolsIn !== null && poolsIn !== undefined) {
+    if (!Array.isArray(poolsIn)) bad('pools: must be an array')
+    else {
+      const seen = new Set<string>()
+      poolsIn.forEach((entry: unknown, index: number) => {
+        const where = `pools[${index}]`
+        if (!isObject(entry)) return bad(`${where}: not an object`)
+        let ok = true
+        for (const side of ['tokenA', 'tokenB'] as const) {
+          const symbol = entry[side]
+          if (!isNonEmptyString(symbol) || !symbols.has(symbol)) {
+            ok = false
+            bad(`${where}.${side}: must be the symbol of a token in tokens`)
+          }
+        }
+        if (typeof entry.pair !== 'string' || !isAddress(entry.pair, { strict: false })) {
+          ok = false
+          bad(`${where}.pair: must be a 0x address`)
+        }
+        if (!ok) return
+        const a = String(entry.tokenA)
+        const b = String(entry.tokenB)
+        if (a === b) return bad(`${where}: tokenA and tokenB are the same token`)
+        const key = [a, b].sort().join('/')
+        if (seen.has(key)) return bad(`${where}: the ${a}/${b} pool appears twice`)
+        seen.add(key)
+        pools.push({ tokenA: a, tokenB: b, pair: String(entry.pair) as Address })
+      })
+    }
+  }
+
+  // lending markets
+  let lend: AppConfig['lend'] = null
+  const lendIn = input.lend
+  if (lendIn !== null && lendIn !== undefined) {
+    if (!isObject(lendIn)) bad('lend: must be an object or null')
+    else if (!Array.isArray(lendIn.markets)) bad('lend.markets: must be an array')
+    else {
+      const markets: LendMarketConfig[] = []
+      const seenIds = new Set<string>()
+      const seenTokens = new Set<string>()
+      lendIn.markets.forEach((entry: unknown, index: number) => {
+        const where = `lend.markets[${index}]`
+        if (!isObject(entry)) return bad(`${where}: not an object`)
+        let ok = true
+        const fail = (message: string): void => {
+          ok = false
+          bad(`${where}.${message}`)
+        }
+        if (!isNonEmptyString(entry.loanToken) || !symbols.has(entry.loanToken)) fail('loanToken: must be the symbol of a token in tokens')
+        if (typeof entry.id !== 'string' || !BYTES32.test(entry.id)) fail('id: must be 32 bytes of 0x-prefixed hex')
+        if (typeof entry.oracle !== 'string' || !isAddress(entry.oracle, { strict: false })) fail('oracle: must be a 0x address')
+        if (!ok) return
+        const id = String(entry.id).toLowerCase()
+        const loanToken = String(entry.loanToken)
+        if (seenIds.has(id)) return bad(`${where}.id: appears twice`)
+        if (seenTokens.has(loanToken)) return bad(`${where}.loanToken: "${loanToken}" has two markets`)
+        seenIds.add(id)
+        seenTokens.add(loanToken)
+        markets.push({ loanToken, id: id as Hex, oracle: String(entry.oracle) as Address })
+      })
+      lend = { markets }
+    }
+  }
+
   if (problems.length > 0) throw new ConfigError(problems)
-  return { chain, monero, contracts, tokens, signerApis, devnet }
+  return { chain, monero, contracts, tokens, signerApis, devnet, depositSwap, pools, lend }
 }
 
 /** Address for a contract key, or `null` when absent. Pages use this to decide whether they exist. */

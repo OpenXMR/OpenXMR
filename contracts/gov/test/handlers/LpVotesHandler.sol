@@ -65,6 +65,16 @@ contract LpVotesHandler is Test {
         lpVotes.resync(address(pair));
     }
 
+    /// @dev Anybody re-rates anybody's stake (review finding G-2).
+    function resyncOther(uint256 actorSeed, uint256 callerSeed, uint256 pairSeed) external {
+        address actor = actors[actorSeed % 3];
+        IUniswapV2PairLike pair = pairs[pairSeed % 2];
+        (uint256 staked,) = lpVotes.stakeOf(actor, address(pair));
+        if (staked == 0) return;
+        vm.prank(address(uint160(bound(callerSeed, 1, type(uint160).max))));
+        lpVotes.resync(actor, address(pair));
+    }
+
     function delegate(uint256 actorSeed, uint256 toSeed) external {
         vm.prank(actors[actorSeed % 3]);
         lpVotes.delegate(actors[toSeed % 3]);

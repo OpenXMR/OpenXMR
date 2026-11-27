@@ -67,6 +67,8 @@ contract PoolGovernorTest is GovFixture {
         assertEq(governor.proposalThreshold(), THRESHOLD);
         assertEq(governor.quorumNumerator(), QUORUM_PERCENT);
         assertEq(governor.quorumDenominator(), 100);
+        assertEq(governor.quorumFloor(), 0);
+        assertEq(lpVotes.factory(), address(factory));
         assertEq(timelock.getMinDelay(), TIMELOCK_DELAY);
         assertEq(governor.name(), "PoolGovernor");
     }
@@ -86,9 +88,14 @@ contract PoolGovernorTest is GovFixture {
         bytes32 canceller = timelock.CANCELLER_ROLE();
         bytes32 executor = timelock.EXECUTOR_ROLE();
 
-        // The governor is the only proposer and canceller.
+        // The governor is the only proposer. The governor and the guardian are the cancellers; the guardian
+        // holds nothing else.
         assertTrue(timelock.hasRole(proposer, address(governor)));
         assertTrue(timelock.hasRole(canceller, address(governor)));
+        assertTrue(timelock.hasRole(canceller, guardian));
+        assertFalse(timelock.hasRole(proposer, guardian));
+        assertFalse(timelock.hasRole(executor, guardian));
+        assertFalse(timelock.hasRole(admin, guardian));
         // Anyone can execute (open executor role); nobody is a named executor.
         assertTrue(timelock.hasRole(executor, address(0)));
         assertFalse(timelock.hasRole(executor, address(governor)));
@@ -116,9 +123,9 @@ contract PoolGovernorTest is GovFixture {
         vm.expectRevert(
             abi.encodeWithSelector(GovernorVotesQuorumFraction.GovernorInvalidQuorumFraction.selector, 101, 100)
         );
-        new PoolGovernor(lpVotes, timelock, 1, 1, 0, 101);
+        new PoolGovernor(lpVotes, timelock, 1, 1, 0, 101, 0);
         vm.expectRevert(abi.encodeWithSelector(IGovernor.GovernorInvalidVotingPeriod.selector, 0));
-        new PoolGovernor(lpVotes, timelock, 1, 0, 0, 4);
+        new PoolGovernor(lpVotes, timelock, 1, 0, 0, 4, 0);
     }
 
     function test_wiring_interfaceMatchesTheDeployedContract() public {
@@ -140,6 +147,10 @@ contract PoolGovernorTest is GovFixture {
         g.updateQuorumNumerator(1);
         vm.expectRevert(onlyExecutor);
         g.updateTimelock(address(1));
+        vm.expectRevert(onlyExecutor);
+        g.setQuorumFloor(1);
+        assertEq(g.quorumFloor(), 0);
+        assertEq(g.quorumFloor(block.timestamp), 0);
         assertEq(ILpVotes(address(g.token())).CLOCK_MODE(), "mode=timestamp");
     }
 
@@ -602,9 +613,10 @@ contract PoolGovernorThresholdTest is GovFixture {
             abi.encodeWithSelector(IGovernor.GovernorInsufficientProposerVotes.selector, alice, 10e18 - 1, 10e18)
         );
         _propose(alice, p);
-        // No stake at all.
+        // No stake at all. (A fresh proposal: `_propose` wrote alice's proposer suffix into `p`.)
+        Proposal memory q = _proposal();
         vm.expectRevert(abi.encodeWithSelector(IGovernor.GovernorInsufficientProposerVotes.selector, bob, 0, 10e18));
-        _propose(bob, p);
+        _propose(bob, q);
     }
 
     function test_threshold_atItCanPropose() public {

@@ -22,6 +22,8 @@ const pages = [
   ['/orders', /order/i, 'Orders'],
   ['/vote', /propos/i, 'Vote'],
   ['/borrow', /Oracle price[^$]*\$\d+(\.\d+)? \(valid\)/, 'Borrow'],
+  // the lending market: the summary band with the router's 50% borrow limit, then one row per market
+  ['/lend', /Total supplied .*Borrow limit 50% .*Markets .*DAI .*USDC .*USDT/, 'Lend'],
   ['/stats', /Vault reserves/, 'Stats'],
   ['/devnet', /faucet|Devnet/i, 'Devnet'],
 ];

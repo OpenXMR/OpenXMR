@@ -38,6 +38,8 @@ export interface Config {
   xmrPerPool: string;
   /** Human-unit price of 1 XMR in each quote asset. */
   prices: Record<PoolQuote, string>;
+  /** Human-unit amount of OUSD and of DAI for the OUSD/DAI pool. */
+  ousdDaiPerSide: string;
   depositConfirmations: number;
   bootstrapWaitMs: number;
   devtoolsUrl: string;
@@ -131,6 +133,7 @@ export function loadConfig(env: Env = process.env): Config {
     ),
     xmrPerPool: dec(env, 'BOOTSTRAP_XMR_PER_POOL', '10'),
     prices: keyed(env, 'BOOTSTRAP_PRICES', POOL_QUOTES, { DAI: '300', USDC: '300', USDT: '300', WETH: '0.1', WBTC: '0.003' }),
+    ousdDaiPerSide: dec(env, 'BOOTSTRAP_OUSD_DAI', '3000'),
     depositConfirmations: int(env, 'DEPOSIT_CONFIRMATIONS', 10, 1, 1000),
     bootstrapWaitMs: int(env, 'BOOTSTRAP_WAIT_MS', 600_000, 1000),
     devtoolsUrl: url(env, 'DEVTOOLS_URL', 'http://localhost:7200'),

@@ -17,7 +17,11 @@ import {IERC5805} from "@openzeppelin/contracts/interfaces/IERC5805.sol";
 ///      period is therefore in seconds, and `proposalSnapshot`/`proposalDeadline` are timestamps.
 ///
 ///      Counting: `For`, `Against` and `Abstain`; `For` and `Abstain` count towards the quorum; a proposal
-///      succeeds when the quorum is reached and `For` is greater than `Against`.
+///      succeeds when the quorum is reached and `For` is greater than `Against`. The quorum is the larger of
+///      `quorumNumerator` percent of the voting units staked at the snapshot and the absolute `quorumFloor`.
+///
+///      Proposing: the description must end with `#proposer=0x<the caller's address>`; `propose` reverts with
+///      `GovernorRestrictedProposer` otherwise.
 ///
 ///      Setter functions are guarded by `onlyGovernance`: they can only be reached by a passed proposal that the
 ///      timelock executes, never by a direct call.
@@ -36,6 +40,9 @@ interface IPoolGovernor is IGovernor {
 
     /// @notice The timelock that executes proposals changed.
     event TimelockChange(address oldTimelock, address newTimelock);
+
+    /// @notice The quorum floor changed (voting units).
+    event QuorumFloorSet(uint256 oldQuorumFloor, uint256 newQuorumFloor);
 
     /// @notice The vote token (`LpVotes`) whose snapshots decide proposal outcomes.
     /// @dev View. Callable by anyone.
@@ -57,6 +64,21 @@ interface IPoolGovernor is IGovernor {
     /// @notice Denominator of the quorum fraction; constant 100.
     /// @dev View. Callable by anyone.
     function quorumDenominator() external view returns (uint256);
+
+    /// @notice The quorum floor in force now: the smallest quorum in voting units, whatever the share of the
+    ///         staked units works out to.
+    /// @dev View. Callable by anyone.
+    function quorumFloor() external view returns (uint256);
+
+    /// @notice The quorum floor that applied at `timepoint`.
+    /// @dev View. Callable by anyone.
+    /// @param timepoint A timestamp.
+    function quorumFloor(uint256 timepoint) external view returns (uint256);
+
+    /// @notice Change the quorum floor (voting units). Proposals whose snapshot is already taken keep theirs.
+    /// @dev Callable only through a proposal executed by the timelock. Emits `QuorumFloorSet`.
+    /// @param newQuorumFloor New floor in voting units.
+    function setQuorumFloor(uint256 newQuorumFloor) external;
 
     /// @notice Change the voting delay (seconds).
     /// @dev Callable only through a proposal executed by the timelock. Emits `VotingDelaySet`.

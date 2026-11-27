@@ -19,6 +19,15 @@ import { loadDeployments, loadWebConfig } from '@xmrdex/abis/node'; // Node only
 
 Exports: `xmrBridgeAbi oxmrAbi factoryAbi pairAbi routerAbi wethAbi mockWbtcAbi mockUsdtAbi mockUsdcAbi mockDaiAbi
 limitOrdersAbi depositSwapperAbi lpVotesAbi poolGovernorAbi timelockAbi ousdAbi cdpEngineAbi psmAbi twapOracleAbi
-oracleRouterAbi chainlinkOracleAbi erc20Abi erc20NoReturnAbi` (the last is for USDT-style tokens whose `transfer`,
-`transferFrom` and `approve` return nothing). `ousd`, `cdpEngine`, `psm` and `oracle` in a deployments file are `null`
-until the deployer's second phase has run.
+oracleRouterAbi chainlinkOracleAbi morphoAbi morphoEventsAbi kinkIrmAbi lendOracleAdapterAbi lendRouterAbi lendLensAbi
+erc20Abi erc20NoReturnAbi` (the last is for USDT-style tokens whose `transfer`, `transferFrom` and `approve` return
+nothing). Morpho emits its events through a library, so `morphoAbi` has none: decode Morpho logs with
+`morphoEventsAbi`.
+
+The deployment is split into phases (`contracts/deploy/README.md`). Only the phase-1 keys (`bridge oxmr factory
+router weth`, the tokens and the five launch pairs) are always addresses; every later-phase key (`limitOrders`,
+`depositSwapper`, `lpVotes`, `governor`, `timelock`, `ousd`, `cdpEngine`, `psm`, `oracle`, `morpho`, `lendIrm`,
+`lendRouter`, `lendLens`, `timelockGuardian`, `depositSwapKeeper`, `gov`, `lendMarkets`) is `null` until its phase
+has run, and an absent key reads as `null`. The key lists are exported (`PHASE1_CONTRACT_KEYS`,
+`PERIPHERY_CONTRACT_KEYS`, `GOV_CONTRACT_KEYS`, `STABLE_CONTRACT_KEYS`, `LEND_CONTRACT_KEYS`, `LEND_MARKET_KEYS`,
+`OPTIONAL_PAIR_KEYS`).

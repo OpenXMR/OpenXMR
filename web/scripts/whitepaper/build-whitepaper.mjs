@@ -25,14 +25,14 @@ function badge(text) {
 
 function inline(s) {
   const codes = [];
-  s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(`<code>${esc(c)}</code>`); return `\u0000${codes.length - 1}\u0000`; });
+  s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(`<code>${esc(c)}</code>`); return `${codes.length - 1}`; });
   s = esc(s);
   s = s.replace(/\*\*\[([^\]]+)\]\*\*/g, (_, t) => badge(t));
   s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => `<a href="${u}">${t}</a>`);
   s = s.replace(/(^|[\s(])(https:\/\/[^\s<)]+)/g, (_, p, u) => `${p}<a href="${u}">${u}</a>`);
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
-  s = s.replace(/\u0000(\d+)\u0000/g, (_, i) => codes[Number(i)]);
+  s = s.replace(/(\d+)/g, (_, i) => codes[Number(i)]);
   return s;
 }
 
@@ -62,7 +62,6 @@ function parseList(indent) {
   return `<${tag}>` + items.map((it) => `<li>${inline(it.text)}${it.children}</li>`).join('') + `</${tag}>`;
 }
 
-let skipContents = false;
 while (i < lines.length) {
   const line = lines[i];
   if (line.trim() === '') { i++; continue; }
@@ -83,7 +82,7 @@ while (i < lines.length) {
     const text = h[2];
     i++;
     if (level === 1) { title = text; continue; }
-    if (text === 'Contents') { skipContents = true; while (i < lines.length && !lines[i].startsWith('---')) i++; continue; }
+    if (text === 'Contents') { while (i < lines.length && !lines[i].startsWith('---')) i++; continue; }
     const id = slug(text);
     if (level <= 3) toc.push({ level, text, id });
     out.push(`<h${level} id="${id}">${inline(text)}</h${level}>`);
@@ -104,7 +103,7 @@ while (i < lines.length) {
     const cells = (r) => r.replace(/^\|/, '').replace(/\|\s*$/, '').split(/(?<!\\)\|/).map((c) => c.trim());
     const head = cells(rows[0]);
     const body = rows.slice(2).map(cells);
-    const label = (k) => esc((head[k] || '').replace(/[*`\[\]]/g, '')).replace(/"/g, '&quot;');
+    const label = (k) => esc((head[k] || '').replace(/[*`[\]]/g, '')).replace(/"/g, '&quot;');
     out.push(`<div class="table-wrap"><table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c, k) => `<td data-label="${label(k)}">${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
     continue;
   }

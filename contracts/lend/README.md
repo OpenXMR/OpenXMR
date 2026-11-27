@@ -227,8 +227,9 @@ experimental.
 
 ## Open points for the project
 
-- `SPEC.md` lists lending under "not in this build"; this folder is not yet in `SPEC.md` section 3/4,
-  `contracts/README.md`, `contracts/deploy`, `packages/abis` or `TASKS.md`.
+- The market is wired into the deployer as its own, last phase (`contracts/deploy`, command `deploy-lend`: refused
+  on Ethereum mainnet in code, SPEC D24), into `packages/abis`, the keeper (optional liquidations, off by default),
+  the web app (Lend page) and the devnet's end-to-end scenario 11. `SPEC.md` sections 3 to 5 do not describe it yet.
 - Decisions for the owner: borrow limit only in the router (or change the base and lose "unchanged"); no caps;
   interest parameters; fee on or off; timelock or no owner; whether to add a loan-token/USD feed; OUSD market
   (not recommended).

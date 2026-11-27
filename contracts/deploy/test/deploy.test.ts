@@ -1,4 +1,6 @@
-// Full deployment from nothing on a fresh Anvil, every address and role read back independently of the verify module.
+// Deployment from nothing on a fresh Anvil (phase 1, periphery, governance), every address and role read back
+// independently of the verify module. The stablecoin and lending phases are in smoke.test.ts; the phase rules and
+// guards in phases.test.ts.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,8 +11,8 @@ import { zeroAddress } from 'viem';
 import { loadConfig } from '../src/env.ts';
 import { connect } from '../src/chain.ts';
 import { verifyDeployment } from '../src/verify.ts';
-import { runDeploy, runVerify, type DeployOutcome } from '../src/run.ts';
-import { ACCOUNTS, baseEnv, pub, startAnvil, tmpOut, tx, view, type AnvilHandle } from './helpers.ts';
+import { runDeploy, runDeployGovernance, runDeployPeriphery, runVerify, type DeployOutcome } from '../src/run.ts';
+import { ACCOUNTS, GUARDIAN, baseEnv, full, pub, startAnvil, tmpOut, tx, view, type AnvilHandle } from './helpers.ts';
 
 let anvil: AnvilHandle;
 const out = tmpOut();
@@ -20,7 +22,11 @@ const A = (x: Address) => x.toLowerCase();
 
 beforeAll(async () => {
   anvil = await startAnvil();
-  o = await runDeploy(baseEnv(out.dir), silent);
+  const phase1 = await runDeploy(baseEnv(out.dir), silent);
+  expect(phase1.report.checks.filter((c) => !c.ok)).toEqual([]);
+  const periphery = await runDeployPeriphery(baseEnv(out.dir), silent);
+  expect(periphery.report.checks.filter((c) => !c.ok)).toEqual([]);
+  o = await runDeployGovernance(baseEnv(out.dir), silent);
 });
 afterAll(async () => {
   await anvil.stop();
@@ -37,8 +43,16 @@ describe('deployment from nothing', () => {
   it('writes deployments/31337.json in the shape of SPEC 4.6', () => {
     const raw = JSON.parse(readFileSync(join(out.dir, 'deployments', '31337.json'), 'utf8')) as Record<string, unknown>;
     expect(Object.keys(raw).sort()).toEqual(
-      ['adminDelay', 'bridge', 'cdpEngine', 'chainId', 'depositSwapper', 'factory', 'governor', 'limitOrders', 'lpVotes', 'oracle', 'ousd', 'oxmr', 'pairs', 'psm', 'recoveryDelay', 'router', 'timelock', 'tokens', 'weth'],
+      [
+        'adminDelay', 'bridge', 'cdpEngine', 'chainId', 'depositSwapKeeper', 'depositSwapper', 'factory', 'gov', 'governor', 'lendIrm', 'lendLens',
+        'lendMarkets', 'lendRouter', 'limitOrders', 'lpVotes', 'morpho', 'oracle', 'ousd', 'oxmr', 'pairs', 'psm', 'recoveryDelay', 'router', 'timelock',
+        'timelockGuardian', 'tokens', 'weth',
+      ],
     );
+    // the lending phase has not run either
+    expect([raw.morpho, raw.lendIrm, raw.lendRouter, raw.lendLens, raw.lendMarkets]).toEqual([null, null, null, null, null]);
+    expect(raw.timelockGuardian).toBe(ACCOUNTS[GUARDIAN]!.address);
+    expect(raw.gov).toMatchObject({ quorumFloor: '0', proposalThreshold: '0', bootstrapUnits: '0', xmrPriceUsdE18: '0' });
     expect(Object.keys(raw.pairs as object).sort()).toEqual(['OXMR/DAI', 'OXMR/USDC', 'OXMR/USDT', 'OXMR/WBTC', 'OXMR/WETH']);
     expect(Object.keys(raw.tokens as object).sort()).toEqual(['DAI', 'USDC', 'USDT', 'WBTC']);
     expect(parseDeployments(raw).chainId).toBe(31337);
@@ -63,11 +77,16 @@ describe('deployment from nothing', () => {
     expect(by.WBTC).toMatchObject({ decimals: 8, freezable: false });
     expect(by.WETH).toMatchObject({ role: 'weth' });
     expect(cfg.contracts.ousd).toBeNull();
+    expect(cfg.contracts.morpho).toBeNull();
+    expect(cfg.contracts.timelockGuardian).toBe(ACCOUNTS[GUARDIAN]!.address);
+    expect(cfg.pools).toEqual([]);
+    expect(cfg.lend).toBeNull();
+    expect(cfg.depositSwap).toEqual({ keeper: null });
     expect(text).not.toContain('\r');
   });
 
   it('every role is where it should be (independent reads)', async () => {
-    const d = o.file;
+    const d = full(o.file);
     const deployer = ACCOUNTS[0]!.address;
     const treasury = ACCOUNTS[4]!.address;
     expect(await view<Address>(d.factory, factoryAbi as Abi, 'pairCreator')).toBe(d.timelock);
@@ -87,6 +106,15 @@ describe('deployment from nothing', () => {
     }
     const prop = await view<`0x${string}`>(d.timelock, tl, 'PROPOSER_ROLE');
     expect(await view<boolean>(d.timelock, tl, 'hasRole', [prop, d.governor])).toBe(true);
+    // the guardian can cancel and nothing else
+    const guardian = ACCOUNTS[GUARDIAN]!.address;
+    const canc = await view<`0x${string}`>(d.timelock, tl, 'CANCELLER_ROLE');
+    expect(await view<boolean>(d.timelock, tl, 'hasRole', [canc, guardian])).toBe(true);
+    for (const role of ['PROPOSER_ROLE', 'EXECUTOR_ROLE', 'DEFAULT_ADMIN_ROLE']) {
+      const h = await view<`0x${string}`>(d.timelock, tl, role);
+      expect(await view<boolean>(d.timelock, tl, 'hasRole', [h, guardian]), `guardian holds ${role}`).toBe(false);
+    }
+    expect(await view<Address>(d.lpVotes, lpVotesAbi as Abi, 'factory')).toBe(d.factory);
     // factory: the deployer can no longer create pairs, set fees or move the setter
     for (const [fn, args] of [['createPair', [d.weth, d.tokens.DAI]], ['setPairCreator', [deployer]], ['setFeeTo', [deployer]], ['setFeeToSetter', [deployer]]] as const) {
       await expect(tx(0, d.factory, factoryAbi as Abi, fn, args as unknown as unknown[]), fn).rejects.toThrow();
@@ -96,7 +124,7 @@ describe('deployment from nothing', () => {
   });
 
   it('the five launch pairs exist, are registered in LpVotes with their weight, and are empty (no seeded liquidity)', async () => {
-    const d = o.file;
+    const d = full(o.file);
     for (const [key, pair] of Object.entries(d.pairs)) {
       expect(await view<bigint>(d.lpVotes, lpVotesAbi as Abi, 'weight', [pair]), key).toBe(10n ** 18n);
       const [r0, r1] = await view<readonly [bigint, bigint, number]>(pair, pairAbi as Abi, 'getReserves');
@@ -127,13 +155,23 @@ describe('deployment from nothing', () => {
     expect(names(await verifyWith({ FEE_SWITCH: 'off' }))).toContain('feeTo');
     expect(names(await verifyWith({ GOV_VOTING_PERIOD: '301' }))).toContain('votingPeriod');
     expect(names(await verifyWith({ VOTE_WEIGHTS: '1,1,1,1,1' }))).toContain('weight');
+    expect(names(await verifyWith({ GOV_GUARDIAN: ACCOUNTS[7]!.address }))).toContain('timelockGuardian');
+    expect(names(await verifyWith({ GOV_QUORUM_FLOOR_UNITS: '5' }))).toContain('quorumFloor');
+    expect(names(await verifyWith({ GOV_PROPOSAL_THRESHOLD: '5' }))).toContain('proposalThreshold');
+    expect(names(await verifyWith({ DEPOSIT_SWAP_HEAD_START: '601' }))).toContain('headStart');
+    expect(names(await verifyWith({ DEPOSIT_SWAP_KEEPER: ACCOUNTS[7]!.address }))).toContain('depositSwapKeeper');
     expect(names(await verifyWith({ VAULT_VIEW_PRIV: '0x0800000000000000000000000000000000000000000000000000000000000000' }))).toContain('vaultViewPriv');
     // a role holder that should not exist: pretend the governor is the deployer
-    expect(names(await verifyWith({ DEPLOYER_ADDRESS: o.file.governor }))).toContain('hasRole');
+    expect(names(await verifyWith({ DEPLOYER_ADDRESS: o.file.governor! }))).toContain('hasRole');
     // wrong address in the deployments file
     const cfg = loadConfig(baseEnv(out.dir, { DEPLOYER_KEY: undefined, DEPLOYER_ADDRESS: ACCOUNTS[0]!.address }), 'verify');
     const ctx = await connect(cfg, silent);
-    const swapped = await verifyDeployment(ctx, { ...o.file, router: o.file.limitOrders });
+    const swapped = await verifyDeployment(ctx, { ...o.file, router: o.file.limitOrders! });
+    // a guardian recorded in the file that holds no role, and one that holds more than the canceller role
+    const noGuardian = await verifyDeployment(ctx, { ...o.file, timelockGuardian: ACCOUNTS[7]!.address });
+    expect(names(noGuardian)).toContain('CANCELLER_ROLE');
+    const governorAsGuardian = await verifyDeployment(ctx, { ...o.file, timelockGuardian: o.file.governor });
+    expect(names(governorAsGuardian)).toContain('PROPOSER_ROLE guardian');
     expect(swapped.ok).toBe(false);
     expect(names(swapped)).toContain('bytecode router');
     const nonexistent = await verifyDeployment(ctx, { ...o.file, bridge: ACCOUNTS[7]!.address });
@@ -165,7 +203,7 @@ describe('deployment from nothing', () => {
   });
 
   it('verify notices a change made after the deployment (treasury changes the fee recipient)', async () => {
-    const d = o.file;
+    const d = full(o.file);
     await tx(4, d.factory, factoryAbi as Abi, 'setFeeTo', [zeroAddress]);
     const env = baseEnv(out.dir, { DEPLOYER_KEY: undefined, DEPLOYER_ADDRESS: ACCOUNTS[0]!.address });
     const r = (await runVerify(env, silent)).report;
@@ -176,7 +214,7 @@ describe('deployment from nothing', () => {
   });
 
   it('with existing token addresses in the environment, no mock token is deployed and nothing is seeded (DP-08)', async () => {
-    const d = o.file;
+    const d = full(o.file);
     const second = tmpOut();
     try {
       const nonceBefore = await pub.getTransactionCount({ address: ACCOUNTS[0]!.address });
@@ -194,9 +232,11 @@ describe('deployment from nothing', () => {
       expect(o2.file.tokens).toEqual(d.tokens);
       expect(o2.file.weth).toBe(d.weth);
       expect(o2.file.factory).not.toBe(d.factory);
-      // 1 bridge + factory + router + 5 pairs + 2 periphery + 3 gov + 3 gov calls + 3 factory calls (feeTo untouched: switch off) = 20 transactions
+      // phase 1 only: 1 bridge + factory + router + 5 pairs + setFeeToSetter (feeTo untouched: switch off; pairCreator
+      // stays with the deployer on the local chain) = 9 transactions
       const used = (await pub.getTransactionCount({ address: ACCOUNTS[0]!.address })) - nonceBefore;
-      expect(used).toBe(1 + 1 + 1 + 5 + 2 + 3 + 3 + 2);
+      expect(used).toBe(1 + 1 + 1 + 5 + 1);
+      expect([o2.file.limitOrders, o2.file.depositSwapper, o2.file.lpVotes, o2.file.governor, o2.file.timelock]).toEqual([null, null, null, null, null]);
       expect(await view<Address>(o2.file.factory, factoryAbi as Abi, 'feeTo')).toBe(zeroAddress);
       for (const pair of Object.values(o2.file.pairs)) expect((await view<readonly [bigint, bigint, number]>(pair, pairAbi as Abi, 'getReserves'))[0]).toBe(0n);
       expect(await view<number>(d.tokens.DAI, erc20Abi as Abi, 'decimals')).toBe(18);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { existsSync, readFileSync } from "node:fs";
-import { isAddress, type Address } from "viem";
+import { isAddress, isHex, type Address, type Hex } from "viem";
 import type { Config } from "./config.js";
 
 export interface Deployments {
@@ -15,6 +15,16 @@ export interface Deployments {
   ousd: Address;
   cdpEngine: Address;
   oracle: Address;
+  /** Lending market (present when that phase was deployed; needed only with LEND_LIQUIDATE=1). */
+  morpho: Address;
+  lendLens: Address;
+  /** Loan token symbol -> market id and its oracle adapter. */
+  lendMarkets: Record<string, LendMarket>;
+}
+
+export interface LendMarket {
+  id: Hex;
+  oracle: Address;
 }
 
 const FIELDS = [
@@ -28,15 +38,18 @@ const FIELDS = [
   "ousd",
   "cdpEngine",
   "oracle",
+  "morpho",
+  "lendLens",
 ] as const;
 
 /** Which deployment entries the enabled features need. Entries nobody needs may be missing. */
-export function neededFields(c: Pick<Config, "orders" | "intents" | "oracle" | "liquidate">): string[] {
+export function neededFields(c: Pick<Config, "orders" | "intents" | "oracle" | "liquidate" | "lendLiquidate">): string[] {
   const need = new Set<string>();
   if (c.orders) ["limitOrders", "router", "weth", "oxmr"].forEach((f) => need.add(f));
   if (c.intents) ["depositSwapper", "bridge"].forEach((f) => need.add(f));
   if (c.oracle) need.add("oracle");
   if (c.liquidate) ["cdpEngine", "ousd"].forEach((f) => need.add(f));
+  if (c.lendLiquidate) ["morpho", "lendLens", "lendMarkets"].forEach((f) => need.add(f));
   return [...need];
 }
 
@@ -58,6 +71,25 @@ export function parseDeployments(raw: string, need: string[]): Deployments {
       throw new Error(`deployments file: ${f} is missing or not an address`);
     }
     out[f] = v;
+  }
+  // The lending markets: read only when the feature needs them; otherwise the key may be null, absent or anything.
+  if (need.includes("lendMarkets")) {
+    const m = o.lendMarkets;
+    if (typeof m !== "object" || m === null || Array.isArray(m) || Object.keys(m).length === 0) {
+      throw new Error("deployments file: lendMarkets is missing or empty (the lending market is not deployed)");
+    }
+    const markets: Record<string, LendMarket> = {};
+    for (const [symbol, raw] of Object.entries(m as Record<string, unknown>)) {
+      const e = (raw ?? {}) as Record<string, unknown>;
+      if (typeof e.id !== "string" || !isHex(e.id, { strict: true }) || e.id.length !== 66) {
+        throw new Error(`deployments file: lendMarkets.${symbol}.id is not 32 bytes of hex`);
+      }
+      if (typeof e.oracle !== "string" || !isAddress(e.oracle, { strict: false })) {
+        throw new Error(`deployments file: lendMarkets.${symbol}.oracle is not an address`);
+      }
+      markets[symbol] = { id: e.id as Hex, oracle: e.oracle as Address };
+    }
+    out.lendMarkets = markets;
   }
   return out as unknown as Deployments;
 }

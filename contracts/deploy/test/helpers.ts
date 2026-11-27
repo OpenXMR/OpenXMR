@@ -16,6 +16,7 @@ import {
   type PublicClient,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import type { Deployments } from '@xmrdex/abis';
 
 export const PORT = 8565;
 export const RPC = `http://127.0.0.1:${PORT}`;
@@ -29,7 +30,11 @@ export const ANVIL_KEYS: Hex[] = [
   '0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba',
   '0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e',
   '0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356',
+  '0xdbda1821b80551c9d65939329250298aa3472ba22feea921c0cf5d620ea67b97',
+  '0x2a871d0798f97d79848a013d4936a73bf4cc922c825d33c1cf7073dff6d409c6',
 ];
+/** Account 8: the timelock's cancel-only guardian in the tests (on a real chain: a Safe). */
+export const GUARDIAN = 8;
 export const ACCOUNTS = ANVIL_KEYS.map((k) => privateKeyToAccount(k));
 
 /** Ed25519 base point: a valid point for the test vault key. */
@@ -82,7 +87,11 @@ export function tmpOut(): { dir: string; cleanup: () => void } {
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-/** A complete valid environment for a local test deployment. Accounts: 0 deployer, 1-3 signers, 4 treasury. */
+/**
+ * A complete valid environment for a local test deployment. Accounts: 0 deployer, 1-3 signers, 4 treasury, 8 guardian.
+ * The vote weights are explicit (1.0 each) because most tests deploy governance on empty pools, which only the local
+ * development chain allows; the smoke test overrides this with VOTE_WEIGHTS=auto on seeded pools.
+ */
 export function baseEnv(outDir: string, extra: Record<string, string | undefined> = {}): Record<string, string | undefined> {
   return {
     RPC_URL: RPC,
@@ -99,6 +108,8 @@ export function baseEnv(outDir: string, extra: Record<string, string | undefined
     SIGNER_APIS: 'http://localhost:7101,http://localhost:7102,http://localhost:7103',
     DEVNET_TOOLS_URL: 'http://localhost:7200',
     DEVNET_TEST_KEYS: ANVIL_KEYS.slice(0, 2).join(','),
+    VOTE_WEIGHTS: Array(5).fill('1000000000000000000').join(','),
+    GOV_GUARDIAN: ACCOUNTS[GUARDIAN]!.address,
     ...extra,
   };
 }
@@ -135,7 +146,10 @@ export async function tx(
   args: readonly unknown[] = [],
 ): Promise<Hex> {
   const w = walletFor(index);
-  const hash = await w.writeContract({ address, abi, functionName, args, chain: null } as never);
+  // Gas with a margin: a Uniswap pair writes its price accumulators only when a second has passed since its last
+  // update, so the estimate (made against the pending block) can be lower than what the mined block needs.
+  const estimate = await pub.estimateContractGas({ address, abi, functionName, args, account: ACCOUNTS[index]!.address } as never);
+  const hash = await w.writeContract({ address, abi, functionName, args, chain: null, gas: (estimate * 3n) / 2n } as never);
   const rc = await pub.waitForTransactionReceipt({ hash });
   if (rc.status !== 'success') throw new Error(`${functionName} reverted`);
   return hash;
@@ -188,4 +202,18 @@ export async function bridgeMint(bridge: Address, bridgeAbi: Abi, routeIndex: nu
     );
   }
   return tx(submitter, bridge, bridgeAbi, 'mint', [outPubKey, txid, routeIndex, amount, sigs]);
+}
+
+type LaterPhaseKey = 'limitOrders' | 'depositSwapper' | 'lpVotes' | 'governor' | 'timelock';
+export type WithPhases<K extends LaterPhaseKey> = Deployments & { [P in K]: NonNullable<Deployments[P]> };
+
+/** The deployments file with the named later-phase contracts known to exist (throws when one is null). */
+export function need<K extends LaterPhaseKey>(d: Deployments, ...keys: K[]): WithPhases<K> {
+  for (const k of keys) if (d[k] === null) throw new Error(`deployments: ${k} is null (that phase has not run)`);
+  return d as WithPhases<K>;
+}
+
+/** Periphery and governance deployed. */
+export function full(d: Deployments): WithPhases<LaterPhaseKey> {
+  return need(d, 'limitOrders', 'depositSwapper', 'lpVotes', 'governor', 'timelock');
 }

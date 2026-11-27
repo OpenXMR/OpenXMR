@@ -1,6 +1,6 @@
 # Contracts
 
-Five independent Foundry projects and a deployer. Each project has its own `foundry.toml`, `src/`,
+Six independent Foundry projects and a deployer. Each project has its own `foundry.toml`, `src/`,
 `test/`, `out/` and `cache/`, so they can be built and tested at the same time without touching each other.
 
 | Folder | What | Compiler |
@@ -10,7 +10,8 @@ Five independent Foundry projects and a deployer. Each project has its own `foun
 | `periphery/` | `LimitOrders`, `DepositSwapper` | 0.8.28 |
 | `gov/` | `LpVotes`, `PoolGovernor`, timelock wiring | 0.8.28 |
 | `stable/` | `OUSD`, `CdpEngine`, `PegStabilityModule`, oracles | 0.8.28 |
-| `deploy/` | TypeScript deployer: deploys the compiled artifacts of the five projects | — |
+| `lend/` | Lending market: vendored Morpho Blue, `KinkIrm`, `OracleAdapter`, `LendRouter`, `LendLens` (testnets only, SPEC D24) | 0.8.19 (Morpho, upstream settings) / 0.8.28 |
+| `deploy/` | TypeScript deployer: deploys the compiled artifacts of the six projects, in phases (`deploy/README.md`) | — |
 
 What each contract must do is in `../SPEC.md`, section 4.
 

@@ -10,9 +10,12 @@ export interface Stats {
   ordersLostRace: number;
   intentsExecuted: number;
   intentsRetried: number;
+  intentsNoticed: number;
+  intentsExpired: number;
   oracleSyncs: number;
   oracleUpdates: number;
   liquidations: number;
+  lendLiquidations: number;
   txReverted: number;
   skipped: number;
 }
@@ -23,9 +26,12 @@ export function emptyStats(): Stats {
     ordersLostRace: 0,
     intentsExecuted: 0,
     intentsRetried: 0,
+    intentsNoticed: 0,
+    intentsExpired: 0,
     oracleSyncs: 0,
     oracleUpdates: 0,
     liquidations: 0,
+    lendLiquidations: 0,
     txReverted: 0,
     skipped: 0,
   };

@@ -8,6 +8,7 @@ import { bridgeAbi } from './abi/bridge.js';
 import { erc20MockAbi } from './abi/erc20Mock.js';
 import { factoryAbi } from './abi/factory.js';
 import { pairAbi } from './abi/pair.js';
+import { psmAbi } from './abi/psm.js';
 import { routerAbi } from './abi/router.js';
 import type { BootstrapPorts } from './bootstrap.js';
 import { loadDeployments } from './evm.js';
@@ -56,6 +57,13 @@ export function createBootstrapPorts(o: PortsOptions): BootstrapPorts {
       const [r0, r1] = await pub.readContract({ address: pair, abi: pairAbi, functionName: 'getReserves' });
       return r0 > 0n && r1 > 0n;
     },
+
+    async pairExists(a, b) {
+      return (await pub.readContract({ address: dep().factory, abi: factoryAbi, functionName: 'getPair', args: [a, b] })) !== ZERO;
+    },
+
+    psmSwapDaiForOusd: (psm, daiAmount, to) =>
+      send(() => wallet.writeContract({ address: psm, abi: psmAbi, functionName: 'swapDaiForOusd', args: [daiAmount, getAddress(to)] })),
 
     async findRoute(recipient) {
       const logs = await pub.getContractEvents({

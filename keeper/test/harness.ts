@@ -217,8 +217,11 @@ export async function swap(e: Env, tokenIn: Address, tokenOut: Address, amountIn
   await send(trader, e.router, abis.router, "swapExactTokensForTokens", [amountIn, 0n, [tokenIn, tokenOut], trader.address, deadline]);
 }
 
-/** Deploys the AMM, the real bridge, pairs with liquidity (150 DAI per XMR), orders and intents. */
-export async function deployEnv(): Promise<Env> {
+/**
+ * Deploys the AMM, the real bridge, pairs with liquidity (150 DAI per XMR), orders and intents.
+ * `headStart`: seconds after a noticed mint in which only the beneficiary or the named keeper may execute an intent.
+ */
+export async function deployEnv(headStart = 600): Promise<Env> {
   const chainId = await pub.getChainId();
   const weth = await deploy("amm/out/WETH9.sol/WETH9.json");
   const factory = await deploy("amm/out/UniswapV2Factory.sol/UniswapV2Factory.json", [deployer.address, deployer.address]);
@@ -245,7 +248,7 @@ export async function deployEnv(): Promise<Env> {
   ]);
   const oxmr = (await pub.readContract({ address: bridge, abi: abis.bridge, functionName: "oxmr" })) as Address;
   const limitOrders = await deploy("periphery/out/LimitOrders.sol/LimitOrders.json", [router]);
-  const depositSwapper = await deploy("periphery/out/DepositSwapper.sol/DepositSwapper.json", [bridge, router]);
+  const depositSwapper = await deploy("periphery/out/DepositSwapper.sol/DepositSwapper.json", [bridge, router, headStart]);
 
   const e = { chainId, bridge, oxmr, factory, router, weth, limitOrders, depositSwapper, dai } as Env;
   await send(deployer, factory, abis.factory, "createPair", [oxmr, dai]);

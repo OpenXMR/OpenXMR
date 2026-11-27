@@ -26,8 +26,17 @@ describe('generated ABI modules', () => {
       'limitOrdersAbi', 'depositSwapperAbi', 'lpVotesAbi', 'poolGovernorAbi', 'timelockAbi', 'ousdAbi',
       'cdpEngineAbi', 'psmAbi', 'twapOracleAbi', 'oracleRouterAbi', 'chainlinkOracleAbi',
       'mockWbtcAbi', 'mockUsdtAbi', 'mockUsdcAbi', 'mockDaiAbi',
+      'morphoAbi', 'morphoEventsAbi', 'kinkIrmAbi', 'lendOracleAdapterAbi', 'lendRouterAbi', 'lendLensAbi',
     ]) {
       expect(Array.isArray((abis as Record<string, unknown>)[n]), n).toBe(true);
+    }
+  });
+
+  it('the Morpho events are exported separately (the contract ABI has none: they come from a library)', () => {
+    expect(abis.morphoAbi.filter((i) => (i.type as string) === 'event')).toEqual([]);
+    const names = new Set(abis.morphoEventsAbi.filter((i) => i.type === 'event').map((i) => i.name));
+    for (const n of ['Supply', 'Withdraw', 'Borrow', 'Repay', 'SupplyCollateral', 'WithdrawCollateral', 'Liquidate', 'AccrueInterest', 'SetAuthorization', 'CreateMarket', 'SetOwner']) {
+      expect(names.has(n as never), n).toBe(true);
     }
   });
 
@@ -70,6 +79,35 @@ describe('deployments loader', () => {
     const s = { ...sampleDeployments(), ousd: null, cdpEngine: null, psm: null, oracle: null };
     expect(parseDeployments(s).ousd).toBeNull();
   });
+  it('a phase-1 file: every later phase is null or absent, and absent reads as null', () => {
+    const { limitOrders: _l, depositSwapper: _d, lpVotes: _v, governor: _g, timelock: _t, ousd: _o, cdpEngine: _c, psm: _p, oracle: _r, ...phase1 } = sampleDeployments();
+    const d = parseDeployments(phase1);
+    for (const k of ['limitOrders', 'depositSwapper', 'lpVotes', 'governor', 'timelock', 'timelockGuardian', 'depositSwapKeeper', 'ousd', 'cdpEngine', 'psm', 'oracle', 'morpho', 'lendIrm', 'lendRouter', 'lendLens'] as const) {
+      expect(d[k], k).toBeNull();
+    }
+    expect(d.gov).toBeNull();
+    expect(d.lendMarkets).toBeNull();
+    expect(d.pairs['OUSD/DAI']).toBeUndefined();
+  });
+  it('accepts the governance numbers, the OUSD/DAI pair and the lending markets; rejects malformed ones', () => {
+    const full = {
+      ...sampleDeployments(),
+      timelockGuardian: A(40), depositSwapKeeper: A(41), morpho: A(42), lendIrm: A(43), lendRouter: A(44), lendLens: A(45),
+      pairs: { ...sampleDeployments().pairs, 'OUSD/DAI': A(46) },
+      gov: { xmrPriceUsdE18: '300000000000000000000', quorumFloor: '166666666666666', proposalThreshold: '3333333333333', weights: { 'OXMR/DAI': '115470053837925', 'OUSD/DAI': '6666' }, bootstrapUnits: '99999999999999' },
+      lendMarkets: { DAI: { id: `0x${'ab'.repeat(32)}`, oracle: A(47) } },
+    };
+    const d = parseDeployments(full);
+    expect(d.pairs['OUSD/DAI']).toBe(A(46));
+    expect(d.gov?.weights['OXMR/DAI']).toBe('115470053837925');
+    expect(d.lendMarkets?.DAI?.oracle).toBe(A(47));
+    expect(d.timelockGuardian).toBe(A(40));
+    expect(() => parseDeployments({ ...full, gov: { ...full.gov, quorumFloor: 5 } })).toThrow(/gov.quorumFloor/);
+    expect(() => parseDeployments({ ...full, gov: { ...full.gov, weights: { 'A/B': '1' } } })).toThrow(/gov.weights/);
+    expect(() => parseDeployments({ ...full, lendMarkets: { DAI: { id: '0x12', oracle: A(47) } } })).toThrow(/lendMarkets.DAI.id/);
+    expect(() => parseDeployments({ ...full, lendMarkets: { WBTC: { id: `0x${'ab'.repeat(32)}`, oracle: A(47) } } })).toThrow(/WBTC/);
+    expect(() => parseDeployments({ ...full, morpho: 'x' })).toThrow(/morpho/);
+  });
   it('rejects a missing key, a malformed address and a missing pair', () => {
     const { bridge: _b, ...rest } = sampleDeployments();
     expect(() => parseDeployments(rest)).toThrow(/bridge/);
@@ -92,6 +130,36 @@ describe('web config validator', () => {
   it('accepts a good config and devnet null', () => {
     expect(parseWebConfig(cfg()).tokens[0]?.decimals).toBe(12);
     expect(parseWebConfig({ ...cfg(), devnet: null }).devnet).toBeNull();
+  });
+  it('phase 1 only: optional contracts are null, no extra pools, no deposit swap, no lending', () => {
+    const c = cfg();
+    const phase1 = { bridge: A(1), oxmr: A(2), factory: A(3), router: A(4), weth: A(5) };
+    const parsed = parseWebConfig({ ...c, contracts: phase1 });
+    expect(parsed.contracts.limitOrders).toBeNull();
+    expect(parsed.contracts.governor).toBeNull();
+    expect(parsed.contracts.morpho).toBeNull();
+    expect(parsed.pools).toEqual([]);
+    expect(parsed.depositSwap).toBeNull();
+    expect(parsed.lend).toBeNull();
+  });
+  it('accepts extra pools, the deposit-swap keeper and lending markets; they must name known tokens', () => {
+    const c = cfg();
+    const tokens = [...c.tokens, { symbol: 'DAI', name: 'Dai', address: A(23), decimals: 18, freezable: false, role: 'dai' }, { symbol: 'OUSD', name: 'Open USD', address: A(11), decimals: 18, freezable: false, role: 'ousd' }];
+    const extra = {
+      ...c,
+      tokens,
+      pools: [{ tokenA: 'OUSD', tokenB: 'DAI', pair: A(46) }],
+      depositSwap: { keeper: A(41) },
+      lend: { markets: [{ loanToken: 'DAI', id: `0x${'cd'.repeat(32)}`, oracle: A(47) }] },
+    };
+    const parsed = parseWebConfig(extra);
+    expect(parsed.pools[0]).toEqual({ tokenA: 'OUSD', tokenB: 'DAI', pair: A(46) });
+    expect(parsed.depositSwap).toEqual({ keeper: A(41) });
+    expect(parsed.lend?.markets[0]?.loanToken).toBe('DAI');
+    expect(parseWebConfig({ ...extra, depositSwap: { keeper: null } }).depositSwap).toEqual({ keeper: null });
+    expect(() => parseWebConfig({ ...extra, pools: [{ tokenA: 'NOPE', tokenB: 'DAI', pair: A(46) }] })).toThrow(/pools\[0\].tokenA/);
+    expect(() => parseWebConfig({ ...extra, lend: { markets: [{ loanToken: 'USDT', id: `0x${'cd'.repeat(32)}`, oracle: A(47) }] } })).toThrow(/loanToken/);
+    expect(() => parseWebConfig({ ...extra, lend: { markets: [{ loanToken: 'DAI', id: '0x1', oracle: A(47) }] } })).toThrow(/id/);
   });
   it('rejects a bad role and a bad network', () => {
     const c = cfg();

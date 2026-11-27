@@ -35,7 +35,7 @@ contract Sandwicher {
 contract LimitOrdersAttacksTest is LimitOrdersFixture {
     bytes4 internal constant REENTRANT = 0x3ee5aeb5; // ReentrancyGuardReentrantCall()
 
-    function setUp() public {
+    function setUp() public virtual {
         _deployLimitOrders();
     }
 

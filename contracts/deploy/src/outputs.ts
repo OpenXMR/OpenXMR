@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Abi, Address } from 'viem';
-import { erc20Abi, parseDeployments, parseWebConfig, type WebConfig, type WebToken } from '@xmrdex/abis';
+import { LEND_MARKET_KEYS, erc20Abi, parseDeployments, parseWebConfig, type WebConfig, type WebLendMarket, type WebPool, type WebToken } from '@xmrdex/abis';
 import { read, type Ctx } from './chain.ts';
 import type { DeploymentFile } from './model.ts';
 
@@ -60,12 +60,28 @@ export async function buildWebConfig(ctx: Ctx, d: DeploymentFile): Promise<WebCo
     const m = await tokenMeta(ctx, e.address, e.key);
     tokens.push({ symbol: m.symbol, name: m.name, address: e.address, decimals: m.decimals, freezable: e.freezable, role: e.role });
   }
-  const { chainId: _chainId, tokens: _t, pairs: _p, ...contracts } = d;
+  const { chainId: _chainId, adminDelay: _a, recoveryDelay: _r, tokens: _t, pairs: _p, gov: _g, lendMarkets: _l, ...contracts } = d;
+  const symbolOf = (address: Address): string => tokens.find((t) => t.address.toLowerCase() === address.toLowerCase())?.symbol ?? '';
+  // Pools without OXMR: the app finds OXMR pools through the factory, these it has to be told about.
+  const pools: WebPool[] = [];
+  if (d.pairs['OUSD/DAI'] !== undefined && d.ousd !== null) pools.push({ tokenA: symbolOf(d.ousd), tokenB: symbolOf(d.tokens.DAI), pair: d.pairs['OUSD/DAI'] });
+  let lend: WebConfig['lend'] = null;
+  if (d.morpho !== null && d.lendMarkets !== null) {
+    const markets: WebLendMarket[] = [];
+    for (const k of LEND_MARKET_KEYS) {
+      const m = d.lendMarkets[k];
+      if (m !== undefined) markets.push({ loanToken: symbolOf(d.tokens[k]), id: m.id, oracle: m.oracle });
+    }
+    lend = { markets };
+  }
   const cfg: WebConfig = {
     chain: { id: d.chainId, name: w.chainName, rpcUrl: w.publicRpcUrl, explorerUrl: w.explorerUrl, nativeSymbol: w.nativeSymbol },
     monero: { network: ctx.cfg.moneroNetwork, confirmations: w.moneroConfirmations },
     contracts,
     tokens,
+    pools,
+    depositSwap: d.depositSwapper === null ? null : { keeper: d.depositSwapKeeper },
+    lend,
     signerApis: w.signerApis,
     devnet: w.devnetToolsUrl === null ? null : { toolsUrl: w.devnetToolsUrl, testKeys: w.devnetTestKeys },
   };

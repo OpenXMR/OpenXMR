@@ -11,6 +11,11 @@ export const lpVotesAbi = [
         "internalType": "address"
       },
       {
+        "name": "factory_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
         "name": "pairs",
         "type": "address[]",
         "internalType": "address[]"
@@ -197,6 +202,19 @@ export const lpVotesAbi = [
   },
   {
     "type": "function",
+    "name": "factory",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "getPastTotalSupply",
     "inputs": [
       {
@@ -306,6 +324,24 @@ export const lpVotesAbi = [
     "type": "function",
     "name": "renounceOwnership",
     "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "resync",
+    "inputs": [
+      {
+        "name": "staker",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "pair",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
     "outputs": [],
     "stateMutability": "nonpayable"
   },
@@ -802,6 +838,17 @@ export const lpVotesAbi = [
   },
   {
     "type": "error",
+    "name": "LpVotesInvalidFactory",
+    "inputs": [
+      {
+        "name": "factory",
+        "type": "address",
+        "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "LpVotesInvalidPair",
     "inputs": [
       {
@@ -1005,6 +1052,11 @@ export const poolGovernorAbi = [
       },
       {
         "name": "quorumNumeratorValue",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "initialQuorumFloor",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1855,7 +1907,7 @@ export const poolGovernorAbi = [
     "name": "quorum",
     "inputs": [
       {
-        "name": "blockNumber",
+        "name": "timepoint",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1873,6 +1925,38 @@ export const poolGovernorAbi = [
     "type": "function",
     "name": "quorumDenominator",
     "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "quorumFloor",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "quorumFloor",
+    "inputs": [
+      {
+        "name": "timepoint",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
     "outputs": [
       {
         "name": "",
@@ -1943,6 +2027,19 @@ export const poolGovernorAbi = [
     "inputs": [
       {
         "name": "newProposalThreshold",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setQuorumFloor",
+    "inputs": [
+      {
+        "name": "newQuorumFloor",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -2229,6 +2326,25 @@ export const poolGovernorAbi = [
       },
       {
         "name": "newProposalThreshold",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "QuorumFloorSet",
+    "inputs": [
+      {
+        "name": "oldQuorumFloor",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "newQuorumFloor",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"

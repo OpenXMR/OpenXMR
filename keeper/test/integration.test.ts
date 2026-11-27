@@ -137,8 +137,9 @@ describe("limit orders (KP-01)", () => {
 });
 
 describe("deposit-swap intents (KP-02)", () => {
-  async function newIntent(e: Env, minOutPerXmr: bigint): Promise<number> {
-    const args = [maker.address, e.dai, minOutPerXmr, false] as const;
+  /** An intent for the maker, valid for `validFor` seconds, naming `keeper` (default: the keeper under test). */
+  async function newIntent(e: Env, minOutPerXmr: bigint, keeper: Address = keeperAccount.address, validFor = 86_400n): Promise<number> {
+    const args = [maker.address, e.dai, minOutPerXmr, false, (await blockTime()) + validFor, keeper] as const;
     const { result } = await pub.simulateContract({
       account: maker,
       address: e.depositSwapper,
@@ -187,6 +188,130 @@ describe("deposit-swap intents (KP-02)", () => {
     expect(k.calls).toEqual(["execute", "execute"]);
     expect(k.ctx.stats.intentsExecuted).toBe(1);
     expect((await balanceOf(e.dai, maker.address)) - before).toBeGreaterThanOrEqual(200n * E18);
+  });
+});
+
+describe("deposit-swap intents: head start and expiry (review findings M-1, L-1)", () => {
+  const ZERO = "0x0000000000000000000000000000000000000000" as Address;
+  async function newIntent(e: Env, keeper: Address, validFor = 86_400n): Promise<number> {
+    const args = [maker.address, e.dai, 140n * E18, false, (await blockTime()) + validFor, keeper] as const;
+    const { result } = await pub.simulateContract({ account: maker, address: e.depositSwapper, abi: abis.swapper, functionName: "createIntent", args });
+    await send(maker, e.depositSwapper, abis.swapper, "createIntent", args);
+    return result as number;
+  }
+  const swapperRead = (e: Env, fn: string, args: readonly unknown[]) =>
+    pub.readContract({ address: e.depositSwapper, abi: abis.swapper, functionName: fn, args }) as Promise<unknown>;
+
+  it("the named keeper executes inside the head start, without a notice", async () => {
+    const e = await deployEnv(600);
+    const route = await newIntent(e, keeperAccount.address);
+    await mintOxmr(e, route, 1n * XMR);
+    // a stranger could not: the head start is running and nothing was announced
+    expect(await swapperRead(e, "canExecute", [route, trader.address])).toBe(false);
+    const k = makeKeeper(e, { ORACLE: "0", ORDERS: "0" });
+    const before = await balanceOf(e.dai, maker.address);
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual(["execute"]);
+    expect(k.ctx.stats.intentsExecuted).toBe(1);
+    expect(k.ctx.stats.intentsNoticed).toBe(0);
+    expect((await balanceOf(e.dai, maker.address)) - before).toBeGreaterThanOrEqual(140n * E18);
+    expect(await swapperRead(e, "noticedAt", [route])).toBe(0n);
+  });
+
+  it("a keeper that is not named announces the mint, waits, and executes only after the head start", async () => {
+    const e = await deployEnv(600);
+    const route = await newIntent(e, ZERO);
+    await mintOxmr(e, route, 1n * XMR);
+    const k = makeKeeper(e, { ORACLE: "0", ORDERS: "0" });
+    const before = await balanceOf(e.dai, maker.address);
+
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual(["notice"]);
+    expect(k.ctx.stats.intentsNoticed).toBe(1);
+    const publicFrom = (await swapperRead(e, "publicExecutionTime", [route])) as bigint;
+    expect(publicFrom).toBe(((await swapperRead(e, "noticedAt", [route])) as bigint) + 600n);
+
+    // inside the head start: several runs, no further call of any kind, nothing swapped
+    await k.keeper.runOnce();
+    await warp(300);
+    await k.keeper.runOnce();
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual(["notice"]);
+    expect(k.sender.sent).toBe(1);
+    expect(k.ctx.stats.intentsRetried).toBe(0);
+    expect(await balanceOf(e.dai, maker.address)).toBe(before);
+    expect(await swapperRead(e, "pending", [route])).toBe(1n * XMR);
+
+    await warp(301);
+    expect(await blockTime()).toBeGreaterThanOrEqual(publicFrom);
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual(["notice", "execute"]);
+    expect(k.ctx.stats.intentsExecuted).toBe(1);
+    expect((await balanceOf(e.dai, maker.address)) - before).toBeGreaterThanOrEqual(140n * E18);
+    expect(await swapperRead(e, "pending", [route])).toBe(0n);
+  });
+
+  it("with INTENTS_NOTICE=0 a keeper that is not named sends nothing until somebody else announced the mint", async () => {
+    const e = await deployEnv(600);
+    const route = await newIntent(e, ZERO);
+    await mintOxmr(e, route, 1n * XMR);
+    const k = makeKeeper(e, { ORACLE: "0", ORDERS: "0", INTENTS_NOTICE: "0" });
+    await k.keeper.runOnce();
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual([]);
+    await send(trader, e.depositSwapper, abis.swapper, "notice", [route]);
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual([]);
+    await warp(601);
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual(["execute"]);
+    expect(k.ctx.stats.intentsExecuted).toBe(1);
+  });
+
+  it("a second mint on the route restarts the wait for a keeper that is not named", async () => {
+    const e = await deployEnv(600);
+    const route = await newIntent(e, ZERO);
+    await mintOxmr(e, route, 1n * XMR);
+    const k = makeKeeper(e, { ORACLE: "0", ORDERS: "0" });
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual(["notice"]);
+    await warp(500);
+    // a second deposit arrives 100 s before the public may execute: the first notice no longer covers it
+    await mintOxmr(e, route, 2n * XMR);
+    await warp(200); // past the first head start
+    expect(await swapperRead(e, "canExecute", [route, keeperAccount.address])).toBe(false);
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual(["notice", "notice"]);
+    await k.keeper.runOnce();
+    await warp(400);
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual(["notice", "notice"]); // still inside the second head start
+    expect(await swapperRead(e, "pending", [route])).toBe(3n * XMR);
+    await warp(201);
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual(["notice", "notice", "execute"]);
+    expect(await swapperRead(e, "pending", [route])).toBe(0n);
+    expect(k.ctx.stats.intentsNoticed).toBe(2);
+  });
+
+  it("an expired intent is never executed and is dropped, for the named keeper too", async () => {
+    const e = await deployEnv(600);
+    const route = await newIntent(e, keeperAccount.address, 1_000n);
+    await warp(1_001);
+    await mintOxmr(e, route, 1n * XMR); // a late deposit to the old address
+    const k = makeKeeper(e, { ORACLE: "0", ORDERS: "0" });
+    const before = await balanceOf(e.dai, maker.address);
+    expect(await k.keeper.runOnce()).toBe(true);
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual([]);
+    expect(k.sender.sent).toBe(0);
+    expect(k.ctx.stats.intentsExpired).toBe(1);
+    expect(k.keeper.status().tasks.intents?.tracked).toBe(0);
+    expect(await balanceOf(e.dai, maker.address)).toBe(before);
+    // the OXMR waits for the beneficiary, who can still take it
+    expect(await swapperRead(e, "pending", [route])).toBe(1n * XMR);
+    await send(maker, e.depositSwapper, abis.swapper, "withdrawUnswapped", [route]);
+    expect(await swapperRead(e, "pending", [route])).toBe(0n);
   });
 });
 

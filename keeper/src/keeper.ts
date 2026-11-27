@@ -2,18 +2,21 @@
 import { backoffDelay } from "./backoff.js";
 import type { Ctx, Task, TaskReport } from "./context.js";
 import { IntentsTask } from "./tasks/intents.js";
+import { LendLiquidationTask } from "./tasks/lendLiquidate.js";
 import { LiquidationTask } from "./tasks/liquidate.js";
 import { OracleTask } from "./tasks/oracle.js";
 import { OrdersTask } from "./tasks/orders.js";
 
 /**
  * Work order inside one run: oracle first (freshness is the most time-critical duty and liquidations
- * depend on it), then liquidations, then limit orders, then deposit-swap intents.
+ * depend on it), then liquidations (stablecoin, then lending market), then limit orders, then deposit-swap
+ * intents. The two liquidation tasks exist only when their flag is set.
  */
 export function buildTasks(cfg: Ctx["cfg"]): Task[] {
   const tasks: Task[] = [];
   if (cfg.oracle) tasks.push(new OracleTask());
   if (cfg.liquidate) tasks.push(new LiquidationTask(cfg.startBlock, cfg.logChunk));
+  if (cfg.lendLiquidate) tasks.push(new LendLiquidationTask(cfg.startBlock, cfg.logChunk));
   if (cfg.orders) tasks.push(new OrdersTask(cfg.startBlock, cfg.logChunk));
   if (cfg.intents) tasks.push(new IntentsTask(cfg.startBlock, cfg.logChunk, cfg.retryBaseMs, cfg.retryMaxMs));
   return tasks;
@@ -136,7 +139,7 @@ export class Keeper {
       consecutiveErrors: this.consecutiveErrors,
       nextDelayMs: this.nextDelayMs,
       ...(this.lastError ? { lastError: this.lastError } : {}),
-      features: { orders: cfg.orders, intents: cfg.intents, oracle: cfg.oracle, liquidate: cfg.liquidate },
+      features: { orders: cfg.orders, intents: cfg.intents, oracle: cfg.oracle, liquidate: cfg.liquidate, lendLiquidate: cfg.lendLiquidate },
       counts: { ...stats, txSent: sender.sent },
       tasks: { ...this.reports },
     };

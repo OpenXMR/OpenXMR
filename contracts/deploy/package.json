@@ -2,7 +2,7 @@
   "name": "@xmrdex/deploy",
   "version": "0.1.0",
   "private": true,
-  "description": "Deploys the compiled contracts of the five Foundry projects, wires the roles, verifies the result by reading it back",
+  "description": "Deploys the compiled contracts of the six Foundry projects in phases, wires the roles, verifies the result by reading it back",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "engines": {
@@ -12,7 +12,10 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "deploy": "npm run build --silent && node dist/cli.js deploy",
+    "deploy:periphery": "npm run build --silent && node dist/cli.js deploy-periphery",
     "deploy:stable": "npm run build --silent && node dist/cli.js deploy-stable",
+    "deploy:governance": "npm run build --silent && node dist/cli.js deploy-governance",
+    "deploy:lend": "npm run build --silent && node dist/cli.js deploy-lend",
     "verify": "npm run build --silent && node dist/cli.js verify",
     "export-abis": "npm --prefix ../../packages/abis run export-abis",
     "test": "vitest run"

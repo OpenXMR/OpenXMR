@@ -21,6 +21,9 @@ const jobs = [
   { out: 'cdpEngine', name: 'cdpEngineAbi', file: out('stable', 'CdpEngine') },
   { out: 'pegStabilityModule', name: 'pegStabilityModuleAbi', file: out('stable', 'PegStabilityModule') },
   { out: 'twapOracle', name: 'twapOracleAbi', file: out('stable', 'TwapOracle', 'TwapOracle') },
+  { out: 'morpho', name: 'morphoAbi', file: out('lend', 'Morpho') },
+  { out: 'lendRouter', name: 'lendRouterAbi', file: out('lend', 'LendRouter') },
+  { out: 'lendLens', name: 'lendLensAbi', file: out('lend', 'LendLens') },
 ]
 mkdirSync(join(root, 'src', 'abi'), { recursive: true })
 for (const job of jobs) {

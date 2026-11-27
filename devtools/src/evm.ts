@@ -17,6 +17,9 @@ export interface Deployments {
   factory: Address;
   router: Address;
   weth: Address;
+  /** Set once the stablecoin phase has run. */
+  ousd?: Address;
+  psm?: Address;
   tokens: Record<TokenSymbol, Address>;
 }
 
@@ -33,6 +36,13 @@ export function parseDeployments(text: string): Deployments {
   const out: Record<string, unknown> = { chainId: 31337 };
   for (const k of DEPLOYMENT_ADDRESS_KEYS) {
     const v = j[k];
+    if (typeof v !== 'string' || !isAddress(v)) bad(`"${k}" is not an address`);
+    out[k] = getAddress(v as string);
+  }
+  // Later phases: absent or null until they have run.
+  for (const k of ['ousd', 'psm'] as const) {
+    const v = j[k];
+    if (v === undefined || v === null) continue;
     if (typeof v !== 'string' || !isAddress(v)) bad(`"${k}" is not an address`);
     out[k] = getAddress(v as string);
   }

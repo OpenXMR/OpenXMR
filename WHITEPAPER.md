@@ -62,13 +62,14 @@ vault daemon is not reviewed, see section 4).
   less value than if they had held the two tokens. **[Built, tested, reviewed]**
 - **Place limit orders** that are filled by anyone or executed against a pool by a keeper.
   **[Built, tested, reviewed]**
-- **Send XMR and receive another token** in one step (a deposit-swap intent). **[Built, tested, reviewed]**
-- **Vote**, as a staker of pool shares, on which new pools are created. **[Built, tested, reviewed]**, with
-  an open High finding (section 9).
+- **Send XMR and receive another token** in one step (a deposit-swap intent). **[Built, tested, reviewed]**; the
+  fixes for the review findings are built and tested but not yet read by a second reviewer (section 9).
+- **Vote**, as a staker of pool shares, on which new pools are created. **[Built, tested, reviewed]**; the
+  fixes for the review findings are built and tested but not yet read by a second reviewer (section 9).
 - **Borrow OUSD** ("Open USD"), a stablecoin, against OXMR. Experimental. Interest accrues over time (3% a year).
   **[Built, tested, not reviewed]**
 - **Borrow DAI, USDC or USDT** that other users supply, against OXMR, in a lending market. Testnet only.
-  **[Built, tested, not reviewed]**
+  **[Built, tested, not reviewed]** (contracts, deployment phase and the Lend page of the app).
 - **Check the reserves**: the vault's private view key is published in the bridge contract, so anyone with
   a Monero node can see what the vault received (section 8).
 
@@ -165,11 +166,11 @@ The same diagram is drawn in `web/public/whitepaper.html`.
 |---|---|---|
 | **Bridge** (`contracts/bridge`): `XmrBridge`, `OXMR` | `OXMR` is ERC-20 + permit, 12 decimals; only the bridge can mint and burn. `XmrBridge` registers deposit routes, mints against threshold signatures, burns for withdrawal requests, records payouts and refunds, and holds the signer set, the vault keys, the limits and the pause flag. No owner, no proxy, no rescue function. 218 tests, 100% line and branch coverage reported. | **[Built, tested, reviewed]** (v2 answers every finding of the v1 review; v2 itself has not had a second full review) |
 | **Pools** (`contracts/amm`): Uniswap v2 core and periphery, WETH9 | Vendored byte for byte from the npm packages `@uniswap/v2-core` 1.0.1, `@uniswap/v2-periphery` 1.1.0-beta.0 and `@uniswap/lib` 1.1.1, with **exactly three changes**: (1) `createPair` may only be called by `pairCreator` (the governance timelock), with `setPairCreator`; (2) the pool share token is named `OPEN XMR LP`, symbol `OXD-LP`; (3) the init-code hash in `UniswapV2Library.pairFor` is the hash of the pair compiled here. 17 files identical to upstream, 3 differing only by these lines, checked by `scripts/check-upstream.mjs`. 90 tests including a differential test against the canonical bytecode. | **[Built, tested, reviewed]** (the diff was checked independently in the internal review of the periphery contracts) |
-| **Limit orders, deposit-swapper** (`contracts/periphery`) | `LimitOrders`: escrowed orders, filled at exactly the limit price by anyone or executed against the pool by a keeper for a fee of at most 1%. `DepositSwapper`: registers a bridge route whose recipient is itself; OXMR minted to that route is swapped to the beneficiary's chosen token with a minimum price. 148 tests. | **[Built, tested, reviewed]**, one Medium open (section 9) |
-| **Pool voting** (`contracts/gov`): `LpVotes`, `PoolGovernor`, OpenZeppelin `TimelockController` | Liquidity providers stake pool shares in `LpVotes` for voting units (`amount × weight / 1e18`, timestamp clock, snapshot at proposal time + voting delay). `PoolGovernor` is plain OpenZeppelin Governor. The timelock is the only address that can create pools. 153 tests. | **[Built, tested, reviewed]**, one High and three Medium open (section 9) |
+| **Limit orders, deposit-swapper** (`contracts/periphery`) | `LimitOrders`: escrowed orders, filled at exactly the limit price by anyone or executed against the pool by a keeper for a fee of at most 1%. `DepositSwapper`: registers a bridge route whose recipient is itself; OXMR minted to that route is swapped to the beneficiary's chosen token with a minimum price. An intent is valid for a limited time (at most 7 days); after that only the beneficiary can swap or withdraw. 326 tests. | **[Built, tested, reviewed]**; fixes for the findings built and tested, not re-reviewed (section 9) |
+| **Pool voting** (`contracts/gov`): `LpVotes`, `PoolGovernor`, OpenZeppelin `TimelockController` | Liquidity providers stake pool shares in `LpVotes` for voting units (`amount × weight / 1e18`, timestamp clock, snapshot at proposal time + voting delay). `PoolGovernor` is plain OpenZeppelin Governor. Quorum is the larger of a percentage and an absolute floor; a proposal needs a minimum stake; a cancel-only guardian can stop a queued proposal; only real pools of this factory can be listed. The timelock is the only address that can create pools. 233 tests. | **[Built, tested, reviewed]**; fixes for the findings built and tested, not re-reviewed (section 9) |
 | **Stablecoin** (`contracts/stable`): `OUSD`, `CdpEngine`, `PegStabilityModule`, `TwapOracle`, `ChainlinkOracle`, `OracleRouter` | Over-collateralised debt positions in OXMR, fixed-bonus liquidations, a DAI peg module, a price from a pool TWAP (and Chainlink where a feed exists). | Interest accrues over time on a global index. 253 tests. | **[Built, tested, not reviewed]** |
 | **Lending market** (`contracts/lend`) | Morpho Blue at commit `f8631a27`, vendored unchanged, plus four contracts written here: `OracleAdapter`, `KinkIrm` (interest-rate model), `LendRouter` (enforces the 50% borrow limit for app users), `LendLens` (read-only views). 101 tests. Not yet wired into the deployer or the web app. | **[Built, tested, not reviewed]**; testnet only |
-| **Deployer** (`contracts/deploy`) | Deploys the compiled artifacts the tests ran against, wires roles, reads every role back from the chain, and leaves the deployer key with no role. | **[Built, tested, not reviewed]** |
+| **Deployer** (`contracts/deploy`) | Deploys the compiled artifacts the tests ran against, in separate phases (core, periphery, stablecoin, governance, lending), wires roles, reads every role back from the chain, and leaves the deployer key with no role. On a public chain it refuses a governance deployment with a zero quorum floor, a zero proposal threshold, no guardian or delays under the decided values; it refuses the lending phase on Ethereum mainnet. | **[Built, tested, not reviewed]** |
 
 ### 3.3 Off-chain parts
 
@@ -177,7 +178,7 @@ The same diagram is drawn in `web/public/whitepaper.html`.
 |---|---|---|
 | **Vault daemon** (`vault/`, Rust) | Holds one signer's share of the vault's Monero spend key, scans the chain with the view key through the signer's own `monerod`, builds and threshold-signs payouts (FROSTLASS, from the `monero-oxide` libraries), broadcasts. Listens only for its own signer process. | **[Built, tested, not reviewed]** |
 | **Signer** (`signer/`, TypeScript) | One per signer machine. Watches deposits and signs `Mint` messages, relays signatures to the bridge, processes withdrawals with the other signers, refunds unpayable requests, vetoes queued mints it cannot confirm, pauses the bridge on a solvency failure, serves a public read API. 220 unit tests; integration suites on a regtest chain. | **[Built, tested, reviewed]** for the money paths on the older wallet-RPC backend; the oxide backend glue is **not reviewed** |
-| **Keeper** (`keeper/`, TypeScript) | Stateless bot with its own low-value key: executes limit orders and deposit-swap intents, updates the TWAP oracle once per period, optionally liquidates. Sends only permissionless calls. | **[Built, tested, not reviewed]** |
+| **Keeper** (`keeper/`, TypeScript) | Stateless bot with its own low-value key: executes limit orders and deposit-swap intents, updates the TWAP oracle once per period, optionally liquidates (OUSD positions, and lending positions when switched on). Sends only permissionless calls. | **[Built, tested, not reviewed]** |
 | **Web app** (`web/`, React, static build) | All configuration from `/config.json`; derives deposit addresses in the browser; no analytics, no external fonts or scripts; requests only to the configured Ethereum RPC and signer APIs (checked by a browser test); a Content-Security-Policy is served. Pages whose contracts are absent are hidden. | **[Built, tested, not reviewed]** |
 
 ---
@@ -198,7 +199,7 @@ key.
 |---|---|
 | 1-of-1 (one signer), end to end on a regtest chain with the real bridge | **[Built, tested, not reviewed]** (`signer/test/oxide/single.itest.ts`, 16 tests; `flow.itest.ts`) |
 | 2-of-3 with all three online, and 3-of-5, on regtest | **[Built, tested, not reviewed]** (`signer/test/oxide/threshold.itest.ts`, 13 tests: key generation and its refusals, key-image share exchange with forged shares, payout by two with the third offline, restarts between signing rounds) |
-| Devnet default | One signer (1-of-1); `DEVNET_SIGNERS=3` runs 2-of-3. Ten end-to-end scenarios pass in both modes. |
+| Devnet default | One signer (1-of-1); `DEVNET_SIGNERS=3` runs 2-of-3. Eleven end-to-end scenarios pass with one signer; the 2-of-3 mode was last run with ten. |
 
 ### 4.2 The planned topology: two machines online, one key offline
 
@@ -472,7 +473,7 @@ Launch pools (D6, D16):
 | USDT / XMR | USDT | **freeze risk**: the issuer can blacklist an address, including the pool. A test (`contracts/amm`, AM-22) shows that a blacklisted pool can no longer swap or withdraw, and the OXMR side is locked with it. Listed, not encouraged. |
 | USDC / XMR | USDC | **freeze risk**, as above. In 2026 the USDC issuer froze a contract address for about two days (research report 06). |
 | DAI / XMR | DAI | no freeze function in the token contract (research report 06) |
-| OUSD / DAI | | **[Decided, not built]** (planned) |
+| OUSD / DAI | created by the stablecoin deployment phase | **[Built, tested, not reviewed]** |
 
 ### 7.2 OUSD (stablecoin)
 
@@ -526,12 +527,12 @@ oracle may declare itself invalid and block liquidations for up to a period, whi
 
 | Parameter | Devnet | Mainnet (D26) | Status |
 |---|---|---|---|
-| Timelock delay | 60 s | 2 days | values settable at deployment: **[Built]**; mainnet values **[Decided, not built]** |
+| Timelock delay | 60 s | 2 days | **[Built, tested]**: set at deployment; on a public chain the deployer refuses less than the mainnet value |
 | Voting delay | 60 s | 1 day | as above |
 | Voting period | 300 s | 4 days | as above |
-| Quorum | 4% of staked voting units | absolute minimum worth 50,000 USD of pool value | **[Decided, not built]**: the code has only a percentage quorum |
-| Proposal threshold | 0 | worth 1,000 USD | the parameter exists; converting "worth USD" into units depends on the vote weights (an open review finding) |
-| Cancel-only guardian | none | a separate 2-of-3 Safe with hardware wallets, never the bridge's keys, renounceable | **[Decided, not built]** |
+| Quorum | the larger of 4% of staked units and a floor worth 500 USD | the larger of 4% and a floor worth 50,000 USD of pool value | **[Built, tested, not re-reviewed]**: the floor is a constructor value, changed only by a passed proposal |
+| Proposal threshold | worth 50 USD | worth 1,000 USD | **[Built, tested, not re-reviewed]**: one voting unit is one piconero of pool value; the deployer computes the weights from the pool reserves at deployment, so they are exact on that day only |
+| Cancel-only guardian | a test account | a separate 2-of-3 Safe with hardware wallets, never the bridge's keys, renounceable | **[Built, tested, not re-reviewed]** in the contracts and deployer; the Safe itself is created by the operator before phase 2. The guardian can cancel any queued proposal, including one that removes it; it cannot move funds or make the timelock act |
 | Snapshot of voting power before voting opens | yes | yes | **[Built, tested, reviewed]** |
 
 **What a passed proposal can touch** (from the internal review): the timelock's own roles and delay;
@@ -588,12 +589,13 @@ audit is complete. The public testnet waits only for green unit and invariant te
 |---|---|---|---|
 | Bridge v1 (`contracts/bridge/REVIEW.md`) | internal, independent reviewer; 15 proof-of-concept tests; 35 mutations | 0 Critical, 1 High, 2 Medium, 8 Low, 7 Informational. H-1: limits, queue, veto and pause could be lifted by the same threshold signatures in one transaction. | Bridge v2 answers H-1 (delayed, cancellable loosening), M-1, M-2, L-1, L-5 and the test gaps; L-2, L-3, L-4, I-5, I-6 accepted with reasons. 31 of the 35 mutations are caught by deterministic tests; the other 4 remove `nonReentrant` where nothing can call back. **v2 has not had a second full review.** |
 | Signer (`signer/REVIEW.md`) | internal, independent; 3 proofs of concept; 25 mutations | 0 Critical, 2 High, 4 Medium, 4 Low, 3 Informational. Verdict: fine for a public testnet with test funds, not for real funds until S-1 and S-2 are fixed. | S-1 (payout marked paid after one confirmation): fixed. S-2 (no return path for a deposit that cannot be minted): mitigated, still open. S-3 (never-pay-twice per signer): open. S-4: mitigated. S-5, S-6, S-7: fixed. S-8, S-9, S-10 (duplicate-key rule unconfirmed on a real wallet), S-11, S-13: open. The review covered the wallet-RPC backend; the oxide backend glue is not reviewed. |
-| Governance (`contracts/gov`) | internal, independent; 4 proofs of concept | 0 Critical, **1 High**, 3 Medium, 1 Low, 2 Informational | **All open.** The High finding concerns control of governance right after launch and, through governance, the stablecoin's settings. The fixes are being built (an absolute minimum quorum, a proposal threshold, a cancel-only guardian, longer delays, pool listing limited to real pools, computed vote weights). The full report and its proof-of-concept tests are published together with the fixes. Until then the voting contracts in this repository must not be deployed with value behind them. |
-| Limit orders, deposit-swapper, AMM diff (`contracts/periphery`) | internal, independent; 3 proofs of concept | 0 Critical, 0 High, 1 Medium, 2 Low, 4 Informational; no finding in the limit orders; the AMM differs from upstream by exactly the three documented changes | **Open:** the Medium and both Low findings are in the deposit-swapper (how long a deposit-swap intent's price limit stays valid). The full report is published together with the fixes. |
+| Governance (`contracts/gov/REVIEW.md`) | internal, independent; 4 proofs of concept | 0 Critical, **1 High**, 3 Medium, 1 Low, 2 Informational | **Fixed in code, fixes not re-reviewed.** G-1 (High: control of governance with a tiny stake right after launch): absolute quorum floor, proposal threshold, cancel-only guardian, launch stake made before the governor receives its roles. G-2: only real pools of the factory can be listed, anyone can resync a stake. G-3: a proposal names its proposer. G-4: vote weights computed from pool value. G-5: closed by the threshold. The proof-of-concept tests now assert that each attack fails (`test/review/`). Known and accepted: the guardian is a permanent veto; with less staked than the floor nothing can pass; a separate veto on the stablecoin engine's own oracle delay is not built. |
+| Limit orders, deposit-swapper, AMM diff (`contracts/periphery/REVIEW.md`) | internal, independent; 3 proofs of concept | 0 Critical, 0 High, 1 Medium, 2 Low, 4 Informational; no finding in the limit orders; the AMM differs from upstream by exactly the three documented changes | **M-1 fixed** (intents expire; fix not re-reviewed). **L-1 partly fixed:** a head start for the beneficiary or a named keeper; a keeper transaction in the public mempool can still be sandwiched down to the user's own price limit. **L-2 not fixable in the contract:** the app only uses routes it can prove were registered; documented. |
 | Stablecoin, lending adapters, vault daemon, keeper, web app, deployer, address library, infrastructure | **not reviewed** | | tasks ST-13, BM-33, DP-09, KP-06, WB-18, PK-06, IN-11 |
 | Outside audit | **none** | | tasks BM-01, BM-02 |
 
-Before phase 2 on mainnet the governance findings and a second XMR price source must be closed (D25).
+Before phase 2 on mainnet the governance fixes must be read by an independent reviewer and audited, and a
+second XMR price source must exist (D25).
 
 ---
 
@@ -678,7 +680,7 @@ sh vault/scripts/cargo.sh test             # Rust unit tests, inside a pinned im
 
 ```
 npm run devnet:up                  # one signer; DEVNET_SIGNERS=3 for 2-of-3
-npm run e2e                        # ten end-to-end scenarios
+npm run e2e                        # eleven end-to-end scenarios
 node e2e/scripts/browser-check.mjs # every page in a headless browser, reserves equal supply
 npm run devnet:down
 ```

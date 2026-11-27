@@ -10,10 +10,12 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { getContractAddress, parseUnits, zeroAddress } from 'viem'
+import { encodeAbiParameters, getContractAddress, keccak256, parseUnits, zeroAddress } from 'viem'
 import type { Address, Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { erc20Abi } from '../src/abi/erc20.ts'
+import { morphoAbi } from '../src/abi/morpho.ts'
+import { pegStabilityModuleAbi } from '../src/abi/pegStabilityModule.ts'
 import { timelockControllerAbi } from '../src/abi/timelockController.ts'
 import { twapOracleAbi } from '../src/abi/twapOracle.ts'
 import { uniswapV2FactoryAbi } from '../src/abi/uniswapV2Factory.ts'
@@ -27,6 +29,15 @@ const here = dirname(fileURLToPath(import.meta.url))
 
 /** The public Anvil test keys of accounts 0 to 2 (users). Never use them with real funds. */
 export const USER_KEYS: Hex[] = [anvilKey(0), anvilKey(1), anvilKey(2)]
+/** DEV ONLY (public Anvil test key, account 4): the keeper the app names in deposit-swap intents. */
+export const DEV_KEEPER_KEY: Hex = anvilKey(4)
+/** DEV ONLY (public Anvil test key, account 8): the cancel-only guardian of the governance timelock. */
+export const DEV_GUARDIAN_KEY: Hex = anvilKey(8)
+/** Seconds in which only the beneficiary and the named keeper may run a deposit swap on the dev chain. */
+export const DEV_HEAD_START = 120
+/** Dev governance: votes are pool-token units (every weight is 1). Small, non-zero, and reachable by the seeded account. */
+export const DEV_PROPOSAL_THRESHOLD = 10n ** 12n
+export const DEV_QUORUM_FLOOR = 10n ** 18n
 
 export interface DevDeployment {
   config: Record<string, unknown>
@@ -123,22 +134,38 @@ export async function deployDevnet(options: DeployOptions): Promise<DevDeploymen
   const pairs: Record<string, Address> = {}
   for (const [other] of pools) pairs[other] = await pairOf(oxmr, addrs[other] as Address)
 
-  // Governance: timelock, LP votes, governor; the timelock becomes the factory's pair creator.
+  // Governance, in the order of contracts/gov/test/utils/GovDeployer.sol: timelock, LP votes (only pairs of the
+  // factory can be listed), governor with a quorum floor and a proposal threshold, the bootstrap stake BEFORE the
+  // governor has any role, then the roles (governor: proposer and canceller; guardian: canceller only).
   const timelock = await deploy(c, deployer, foundryArtifact('gov', 'TimelockController'), [60n, [], [zeroAddress], me])
-  const lpVotes = await deploy(c, deployer, foundryArtifact('gov', 'LpVotes'), [timelock, Object.values(pairs), Object.values(pairs).map(() => 10n ** 18n)])
-  const governor = await deploy(c, deployer, foundryArtifact('gov', 'PoolGovernor'), [lpVotes, timelock, 60, 300, 0n, 4n])
+  const lpVotesArtifact = foundryArtifact('gov', 'LpVotes')
+  const lpVotes = await deploy(c, deployer, lpVotesArtifact, [timelock, factory, Object.values(pairs), Object.values(pairs).map(() => 10n ** 18n)])
+  const governor = await deploy(c, deployer, foundryArtifact('gov', 'PoolGovernor'), [lpVotes, timelock, 60, 300, DEV_PROPOSAL_THRESHOLD, 4n, DEV_QUORUM_FLOOR])
+  const guardian = privateKeyToAccount(DEV_GUARDIAN_KEY).address
+  if (seed) {
+    // Bootstrap stake: half of the seeding account's OXMR/DAI pool tokens, delegated to itself.
+    const stake = ((await c.pub.readContract({ address: pairs.DAI as Address, abi: tokenAbi, functionName: 'balanceOf', args: [me] })) as bigint) / 2n
+    if (stake < DEV_QUORUM_FLOOR) throw new Error('the dev bootstrap stake is below the quorum floor')
+    await send(c, deployer, { address: pairs.DAI as Address, abi: tokenAbi, functionName: 'approve', args: [lpVotes, stake] })
+    await send(c, deployer, { address: lpVotes, abi: lpVotesArtifact.abi, functionName: 'stake', args: [pairs.DAI, stake] })
+    await send(c, deployer, { address: lpVotes, abi: lpVotesArtifact.abi, functionName: 'delegate', args: [me] })
+    const units = (await c.pub.readContract({ address: lpVotes, abi: lpVotesArtifact.abi, functionName: 'totalVotingUnits' })) as bigint
+    if (units === 0n) throw new Error('no voting units before the governor gets its roles')
+  }
   const roleAbi = timelockControllerAbi
   for (const role of ['PROPOSER_ROLE', 'CANCELLER_ROLE'] as const) {
     const id = await c.pub.readContract({ address: timelock, abi: roleAbi, functionName: role })
     await send(c, deployer, { address: timelock, abi: roleAbi, functionName: 'grantRole', args: [id, governor] })
+    if (role === 'CANCELLER_ROLE') await send(c, deployer, { address: timelock, abi: roleAbi, functionName: 'grantRole', args: [id, guardian] })
   }
   const admin = await c.pub.readContract({ address: timelock, abi: roleAbi, functionName: 'DEFAULT_ADMIN_ROLE' })
   await send(c, deployer, { address: timelock, abi: roleAbi, functionName: 'renounceRole', args: [admin, me] })
-  await send(c, deployer, { address: factory, abi: uniswapV2FactoryAbi, functionName: 'setPairCreator', args: [timelock] })
+  // The factory's pair creator is handed to the timelock at the very end, after the OUSD/DAI pool exists.
 
   // Periphery.
   const limitOrders = await deploy(c, deployer, foundryArtifact('periphery', 'LimitOrders'), [router])
-  const depositSwapper = await deploy(c, deployer, foundryArtifact('periphery', 'DepositSwapper'), [bridge, router])
+  const depositSwapper = await deploy(c, deployer, foundryArtifact('periphery', 'DepositSwapper'), [bridge, router, DEV_HEAD_START])
+  const keeper = privateKeyToAccount(DEV_KEEPER_KEY).address
 
   // Stablecoin: TWAP oracle on OXMR/DAI with a short period, then OUSD, engine and PSM in consecutive transactions.
   const period = 600n
@@ -161,6 +188,56 @@ export async function deployDevnet(options: DeployOptions): Promise<DevDeploymen
   await deploy(c, deployer, foundryArtifact('stable', 'CdpEngine'), [ousdAddress, oxmr, pairs.DAI, oracle, me, me, treasury, parseUnits('1000000', 18)])
   await deploy(c, deployer, foundryArtifact('stable', 'PegStabilityModule'), [ousdAddress, addrs.DAI, treasury, me, 10n, parseUnits('1000000', 18)])
 
+  // The OUSD/DAI pool: created while the deployer may still create pairs, seeded with OUSD that comes out of the
+  // peg module (DAI -> OUSD), as on the devnet. Then the factory goes to the timelock.
+  await send(c, deployer, { address: factory, abi: uniswapV2FactoryAbi, functionName: 'createPair', args: [ousdAddress, addrs.DAI] })
+  const ousdDaiPair = await pairOf(ousdAddress, addrs.DAI as Address)
+  if (seed) {
+    const daiIn = parseUnits('60000', 18)
+    const each = parseUnits('40000', 18)
+    await send(c, deployer, { address: addrs.DAI as Address, abi: tokenAbi, functionName: 'approve', args: [psmAddress, daiIn] })
+    await send(c, deployer, { address: psmAddress, abi: pegStabilityModuleAbi, functionName: 'swapDaiForOusd', args: [daiIn, me] })
+    await send(c, deployer, { address: ousdAddress, abi: tokenAbi, functionName: 'approve', args: [router, each] })
+    await send(c, deployer, { address: addrs.DAI as Address, abi: tokenAbi, functionName: 'approve', args: [router, each] })
+    const block = await c.pub.getBlock()
+    await send(c, deployer, { address: router, abi: uniswapV2Router02Abi, functionName: 'addLiquidity', args: [ousdAddress, addrs.DAI, each, each, 0n, 0n, me, block.timestamp + 3600n] })
+    // The OUSD that is left over goes to the third test account: the first two start without OUSD.
+    const rest = (await c.pub.readContract({ address: ousdAddress, abi: tokenAbi, functionName: 'balanceOf', args: [me] })) as bigint
+    await send(c, deployer, { address: ousdAddress, abi: tokenAbi, functionName: 'transfer', args: [user(2), rest] })
+  }
+  await send(c, deployer, { address: factory, abi: uniswapV2FactoryAbi, functionName: 'setPairCreator', args: [timelock] })
+
+  // Lending market, in the order of contracts/lend/README.md ("For the deployer"): the vendored Morpho from its
+  // artifact, the rate model (1% a year at 0% use, 7% at the 80% kink, 100% at full use), LLTV 66.7%, one oracle
+  // adapter and one market per loan token against OXMR, owner -> timelock, router and lens with the 50% limit.
+  const E16 = 10n ** 16n
+  const LLTV = 667n * 10n ** 15n
+  const BORROW_LTV = 50n * E16
+  const morpho = await deploy(c, deployer, foundryArtifact('lend', 'Morpho'), [me])
+  const lendIrm = await deploy(c, deployer, foundryArtifact('lend', 'KinkIrm'), [80n * E16, 1n * E16, 7n * E16, 100n * E16])
+  await send(c, deployer, { address: morpho, abi: morphoAbi, functionName: 'enableIrm', args: [lendIrm] })
+  await send(c, deployer, { address: morpho, abi: morphoAbi, functionName: 'enableLltv', args: [LLTV] })
+  const lendMarkets: { loanToken: string; id: Hex; oracle: Address }[] = []
+  const marketParams: Record<string, { loanToken: Address; collateralToken: Address; oracle: Address; irm: Address; lltv: bigint }> = {}
+  for (const symbol of ['DAI', 'USDC', 'USDT']) {
+    const adapter = await deploy(c, deployer, foundryArtifact('lend', 'OracleAdapter'), [oracle, oxmr, addrs[symbol]])
+    const params = { loanToken: addrs[symbol] as Address, collateralToken: oxmr, oracle: adapter, irm: lendIrm, lltv: LLTV }
+    await send(c, deployer, { address: morpho, abi: morphoAbi, functionName: 'createMarket', args: [params] })
+    const id = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'address' }, { type: 'address' }, { type: 'uint256' }], [params.loanToken, params.collateralToken, params.oracle, params.irm, params.lltv]))
+    lendMarkets.push({ loanToken: symbol, id, oracle: adapter })
+    marketParams[symbol] = params
+  }
+  await send(c, deployer, { address: morpho, abi: morphoAbi, functionName: 'setOwner', args: [timelock] })
+  const lendRouter = await deploy(c, deployer, foundryArtifact('lend', 'LendRouter'), [morpho, BORROW_LTV])
+  const lendLens = await deploy(c, deployer, foundryArtifact('lend', 'LendLens'), [morpho, BORROW_LTV])
+  if (seed) {
+    // Some supply in the DAI market from the third test account, so that the page has numbers from the start.
+    const supplier = c.wallet(USER_KEYS[2] as Hex)
+    const amount = parseUnits('20000', 18)
+    await send(c, supplier, { address: addrs.DAI as Address, abi: tokenAbi, functionName: 'approve', args: [morpho, amount] })
+    await send(c, supplier, { address: morpho, abi: morphoAbi, functionName: 'supply', args: [marketParams.DAI, amount, 0n, user(2), '0x'] })
+  }
+
   const token = (symbol: string, name: string, role: string | null, freezable: boolean): Record<string, unknown> => ({
     symbol,
     name,
@@ -172,7 +249,7 @@ export async function deployDevnet(options: DeployOptions): Promise<DevDeploymen
   const config = {
     chain: { id: c.chain.id, name: 'Local devnet', rpcUrl: options.rpcUrl, explorerUrl: null, nativeSymbol: 'ETH' },
     monero: { network: 0, confirmations: 10 },
-    contracts: { bridge, oxmr, factory, router, weth, limitOrders, depositSwapper, lpVotes, governor, timelock, ousd: ousdAddress, cdpEngine: engineAddress, psm: psmAddress, oracle },
+    contracts: { bridge, oxmr, factory, router, weth, limitOrders, depositSwapper, lpVotes, governor, timelock, timelockGuardian: guardian, ousd: ousdAddress, cdpEngine: engineAddress, psm: psmAddress, oracle, morpho, lendIrm, lendRouter, lendLens },
     tokens: [
       token('OXMR', 'Open Monero', 'oxmr', false),
       token('WETH', 'Wrapped Ether', 'weth', false),
@@ -183,8 +260,11 @@ export async function deployDevnet(options: DeployOptions): Promise<DevDeploymen
       token('OUSD', 'Open USD', 'ousd', false),
     ],
     signerApis: options.signerApis ?? [],
+    depositSwap: { keeper },
+    pools: [{ tokenA: 'OUSD', tokenB: 'DAI', pair: ousdDaiPair }],
+    lend: { markets: lendMarkets },
     // Public Anvil test keys: development only.
     devnet: { toolsUrl: options.toolsUrl ?? null, testKeys: USER_KEYS },
   }
-  return { config, clients: c, addresses: { ...addrs, bridge, factory, router, limitOrders, depositSwapper, lpVotes, governor, timelock, ousd: ousdAddress, cdpEngine: engineAddress, psm: psmAddress, oracle, ...Object.fromEntries(Object.entries(pairs).map(([k, v]) => [`pair${k}`, v])) } }
+  return { config, clients: c, addresses: { ...addrs, bridge, factory, router, limitOrders, depositSwapper, lpVotes, governor, timelock, timelockGuardian: guardian, depositSwapKeeper: keeper, ousd: ousdAddress, cdpEngine: engineAddress, psm: psmAddress, oracle, morpho, lendIrm, lendRouter, lendLens, pairOUSDDAI: ousdDaiPair, ...Object.fromEntries(Object.entries(pairs).map(([k, v]) => [`pair${k}`, v])) } }
 }

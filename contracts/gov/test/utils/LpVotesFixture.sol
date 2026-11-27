@@ -22,7 +22,12 @@ abstract contract LpVotesFixture is PairFixture {
         uint256[] memory weights = new uint256[](2);
         weights[0] = WEIGHT_DAI;
         weights[1] = WEIGHT_BTC;
-        lpVotes = new LpVotes(owner, pairs, weights);
+        lpVotes = _newLpVotes(pairs, weights);
+    }
+
+    /// @dev Overridden by the adversarial suite, which needs hostile tokens registered (see `LpVotesAnyToken`).
+    function _newLpVotes(address[] memory pairs, uint256[] memory weights) internal virtual returns (LpVotes) {
+        return new LpVotes(owner, address(factory), pairs, weights);
     }
 
     /// @dev Gives `staker` the LP tokens and stakes them.

@@ -28,6 +28,10 @@ export interface WebConfig {
   contracts: Record<string, Address | null>;
   tokens: { symbol: string; address: Address; decimals: number; role: string | null }[];
   signerApis: string[];
+  /** The keeper the app names in new deposit-swap intents. */
+  depositSwap?: { keeper: Address | null } | null;
+  /** The lending markets (loan token symbol, Morpho market id, oracle adapter). */
+  lend?: { markets: { loanToken: string; id: Hex; oracle: Address }[] } | null;
 }
 
 // Public Anvil test keys of the devnet signers 1..3 (see infra/devnet.env). Which of them are signers of the
@@ -375,4 +379,44 @@ export function signerAdmin(n: number, args: string[], timeoutMs = 180_000): Pro
       resolve({ code: code ?? 1, out });
     });
   });
+}
+
+// ---- governance (SPEC D26) ----
+// PUBLIC Anvil test keys, devnet only (infra/devnet.env): account 7 provides the launch liquidity and is the
+// bootstrap staker of the governance phase; account 10 is the timelock's cancel-only guardian.
+export const LP_KEY: Hex = '0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356';
+export const GUARDIAN_KEY: Hex = '0xf214f2b2cd398c806f84e317254e0f0b801d0643303237d97a22a48e01628897';
+
+/** `description` with the proposer suffix the governor requires (review finding G-3). */
+export function withProposer(description: string, proposer: Address): string {
+  return `${description}#proposer=${proposer}`;
+}
+
+/** The timelock operation id of a queued governor proposal (salt = governor address xor description hash). */
+export function timelockSalt(governor: Address, descriptionHash: Hex): Hex {
+  const salt = (BigInt(governor) << 96n) ^ BigInt(descriptionHash);
+  return `0x${salt.toString(16).padStart(64, '0')}`;
+}
+
+/** The text of a call that must revert (simulated, nothing is sent); throws when it would succeed. */
+export async function revertReason(
+  who: Address,
+  call: { address: Address; abi: Abi | readonly unknown[]; functionName: string; args?: readonly unknown[] },
+): Promise<string> {
+  try {
+    await pub.simulateContract({ address: call.address, abi: call.abi as Abi, functionName: call.functionName, args: call.args as unknown[], account: who });
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+  throw new Error(`${call.functionName} did not revert`);
+}
+
+/** Brings a stale TWAP oracle back (two fresh windows), as after a long jump of the devnet clock. */
+export async function restoreOracle(cfg: WebConfig, who: Actor): Promise<void> {
+  for (let i = 0; i < 10 && !(await oracleValid(cfg)); i++) {
+    await refreshOracle(cfg, who);
+    await warp(650);
+    await refreshOracle(cfg, who);
+  }
+  if (!(await oracleValid(cfg))) throw new Error('the TWAP oracle did not become valid again');
 }

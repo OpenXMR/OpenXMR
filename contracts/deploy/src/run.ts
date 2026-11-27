@@ -1,8 +1,18 @@
-// The three commands as functions, so the CLI and the tests run exactly the same code.
+// The commands as functions, so the CLI and the tests run exactly the same code.
+//
+// Phases (each is its own command and deploys on its own; a later phase reads deployments/<chainId>.json):
+//   deploy             phase 1: bridge, AMM, the five launch pairs. Nothing else (SPEC D25).
+//   deploy-periphery   LimitOrders, DepositSwapper
+//   deploy-stable      oracle, OUSD, CdpEngine, PSM, OUSD/DAI pool (deploys the timelock if governance has not run)
+//   deploy-governance  LpVotes, bootstrap stake, PoolGovernor, guardian, roles, pairCreator -> timelock
+//   deploy-lend        the lending market; refused on Ethereum mainnet (SPEC D24)
 import { connect, jsonLogger, type Ctx, type Logger } from './chain.ts';
 import { deployCore, preflight } from './core.ts';
 import { loadConfig, resolveVaultKeys, type Config } from './env.ts';
+import { deployGovernance, type GovernanceResult } from './governance.ts';
+import { assertLendAllowed, deployLend } from './lend.ts';
 import { readDeployments, writeDeployments, writeOutputs } from './outputs.ts';
+import { deployPeriphery } from './periphery.ts';
 import { deployStable, type StableResult } from './stable.ts';
 import { formatReport, verifyDeployment, type VerifyReport } from './verify.ts';
 import type { DeploymentFile } from './model.ts';
@@ -21,6 +31,7 @@ export interface DeployOutcome {
   ctx: Ctx;
 }
 
+/** Phase 1 only. */
 export async function runDeploy(env: Env, log: Logger = jsonLogger): Promise<DeployOutcome> {
   const cfg = await prepare(env, 'deploy');
   const ctx = await connect(cfg, log);
@@ -31,6 +42,44 @@ export async function runDeploy(env: Env, log: Logger = jsonLogger): Promise<Dep
   const report = await verifyDeployment(ctx, file);
   log('verified', { ok: report.ok, checks: report.checks.length, endBlock: endBlock.toString() });
   return { file, report, paths, ctx };
+}
+
+/** A later phase: reads the deployments file, runs `phase`, writes both output files, verifies. */
+async function runPhase(env: Env, log: Logger, phase: (ctx: Ctx, start: DeploymentFile, save: (f: DeploymentFile) => void) => Promise<DeploymentFile>, guard?: (ctx: Ctx) => void): Promise<DeployOutcome> {
+  const cfg = await prepare(env, 'deploy');
+  const ctx = await connect(cfg, log);
+  guard?.(ctx); // refusals that depend only on the chain come before anything else is read
+  await preflight(ctx, { needsCore: false });
+  const start = readDeployments(cfg.outDir, ctx.chainId);
+  const file = await phase(ctx, start, (f) => {
+    writeDeployments(cfg.outDir, f);
+  });
+  const paths = await writeOutputs(ctx, file);
+  log('written', paths);
+  const report = await verifyDeployment(ctx, file);
+  log('verified', { ok: report.ok, checks: report.checks.length });
+  return { file, report, paths, ctx };
+}
+
+export function runDeployPeriphery(env: Env, log: Logger = jsonLogger): Promise<DeployOutcome> {
+  return runPhase(env, log, (ctx, start) => deployPeriphery(ctx, start));
+}
+
+export interface GovernanceOutcome extends DeployOutcome {
+  governance: GovernanceResult;
+}
+
+export async function runDeployGovernance(env: Env, log: Logger = jsonLogger): Promise<GovernanceOutcome> {
+  let governance: GovernanceResult | null = null;
+  const o = await runPhase(env, log, async (ctx, start, save) => {
+    governance = await deployGovernance(ctx, start, save);
+    return governance.file;
+  });
+  return { ...o, governance: governance! };
+}
+
+export function runDeployLend(env: Env, log: Logger = jsonLogger): Promise<DeployOutcome> {
+  return runPhase(env, log, (ctx, start, save) => deployLend(ctx, start, save), (ctx) => assertLendAllowed(ctx.cfg, ctx.chainId));
 }
 
 export interface StableOutcome {

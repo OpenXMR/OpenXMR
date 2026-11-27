@@ -13,8 +13,14 @@ remappings = [
   "forge-std/=../lib/forge-std/src/",
   "@openzeppelin/contracts/=../node_modules/@openzeppelin/contracts/",
 ]
-# Tests deploy the canonical Uniswap v2 bytecode published in the @uniswap npm packages (read-only).
-fs_permissions = [{ access = "read", path = "../node_modules/@uniswap" }]
+# Read-only access for the tests:
+# - the canonical Uniswap v2 bytecode published in the @uniswap npm packages,
+# - the AMM project's build output: the `*.realAmm.t.sol` suites run against the gated factory and the
+#   project's own router, and are skipped when `../amm/out` does not exist.
+fs_permissions = [
+  { access = "read", path = "../node_modules/@uniswap" },
+  { access = "read", path = "../amm/out" },
+]
 
 [fuzz]
 runs = 1000

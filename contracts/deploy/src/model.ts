@@ -27,6 +27,11 @@ const ABI_BY_CONTRACT: Record<ContractName, Abi> = {
   TwapOracle: abis.twapOracleAbi as Abi,
   OracleRouter: abis.oracleRouterAbi as Abi,
   ChainlinkOracle: abis.chainlinkOracleAbi as Abi,
+  Morpho: abis.morphoAbi as Abi,
+  KinkIrm: abis.kinkIrmAbi as Abi,
+  OracleAdapter: abis.lendOracleAdapterAbi as Abi,
+  LendRouter: abis.lendRouterAbi as Abi,
+  LendLens: abis.lendLensAbi as Abi,
 };
 
 /** ABI of a contract, from the generated @xmrdex/abis package (checked against the build output by its tests). */

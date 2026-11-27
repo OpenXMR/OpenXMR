@@ -224,7 +224,7 @@ async function up() {
     }, { timeoutMs: 600_000 });
   });
 
-  add('deployer phase 1 (contracts, config.json)', async () => {
+  add('deployer phase 1 and periphery (contracts, config.json)', async () => {
     // `compose run` never rebuilds: build here so that the contracts are always the current ones (cached after the first time)
     const built = await compose(['build', 'deployer'], { profiles: ['init'] });
     if (built.code !== 0) throw new Error(tail(built.err));
@@ -233,11 +233,15 @@ async function up() {
       if (!(await chainHasCode(state.deployments.bridge))) {
         throw new Error('the deployments volume is from an earlier run but the chain is new: run "npm run devnet:down" first');
       }
-      console.log('    (already deployed, reusing)');
-      return;
+      if (state.deployments.limitOrders) {
+        console.log('    (already deployed, reusing)');
+        return;
+      }
     }
     const vaultEnv = await vaultEnvArgs();
-    const r = await compose(['run', '--rm', '-T', ...vaultEnv, 'deployer', 'deploy'], { profiles: ['init'] });
+    // Phase 1 is bridge + AMM + pairs only; the keeper and the Orders page of the app need the periphery too.
+    const phases = state.deployments ? ['deploy-periphery'] : ['deploy', 'deploy-periphery'];
+    const r = await compose(['run', '--rm', '-T', ...vaultEnv, 'deployer', ...phases], { profiles: ['init'] });
     if (r.code !== 0) throw new Error(tail(r.err || r.out));
     state.deployments = await readDeployments();
     if (!state.deployments) throw new Error('deployer finished but deployments/31337.json is missing');
@@ -293,6 +297,32 @@ async function up() {
     // The oracle exists now: switch the keeper's oracle duty on.
     const r = await compose(['up', '-d', '--wait', 'keeper'], { env: { KEEPER_ORACLE: '1' } });
     if (r.code !== 0) throw new Error(tail(r.err));
+  });
+
+  // Governance comes after the pools are seeded: the vote weights are computed from the reserves, and the launch
+  // liquidity is staked before the governor gets its roles (SPEC D26). The lending market (testnets only) is last.
+  add(hasSigner ? 'OUSD/DAI liquidity, governance phase, lending market' : 'governance and lending (SKIPPED: temp vault key)', async () => {
+    if (!hasSigner) return;
+    state.deployments = await readDeployments();
+    if (!state.deployments?.governor) {
+      const start = await http('POST', `${URLS.devtools}/bootstrap`);
+      if (!start.ok && start.status !== 409) throw new Error(`POST /bootstrap: ${start.text}`);
+      await waitFor('the OUSD/DAI pool to be seeded', async () => {
+        const j = (await http('GET', `${URLS.devtools}/bootstrap`)).json;
+        if (j?.state === 'failed') throw Object.assign(new Error(`bootstrap failed: ${j.error}\n${(j.log ?? []).slice(-8).join('\n')}`), { fatal: true });
+        if (j?.state !== 'done') return null;
+        if (j.result?.ousdDai === 'absent') throw Object.assign(new Error('the stablecoin phase did not create the OUSD/DAI pair'), { fatal: true });
+        return j;
+      }, { timeoutMs: 300_000, everyMs: 3000 });
+      const g = await compose(['run', '--rm', '-T', ...(await vaultEnvArgs()), 'deployer', 'deploy-governance'], { profiles: ['init'] });
+      if (g.code !== 0) throw new Error(tail(g.err || g.out));
+      state.deployments = await readDeployments();
+    }
+    if (!state.deployments?.morpho) {
+      const l = await compose(['run', '--rm', '-T', ...(await vaultEnvArgs()), 'deployer', 'deploy-lend'], { profiles: ['init'] });
+      if (l.code !== 0) throw new Error(tail(l.err || l.out));
+      state.deployments = await readDeployments();
+    }
   });
 
   add('web (http://localhost:8080)', async () => {
@@ -351,6 +381,8 @@ async function initState() {
     const c = await http('GET', `${URLS.web}/config.json`);
     if (!c.ok || !c.json?.contracts) return { finished: false, why: 'web not serving config.json' };
     if (!c.json.contracts.ousd) return { finished: false, why: 'stablecoin phase not done' };
+    if (!c.json.contracts.governor) return { finished: false, why: 'governance phase not done' };
+    if (!c.json.contracts.morpho) return { finished: false, why: 'lending market not deployed' };
     const b = await http('GET', `${URLS.devtools}/bootstrap`);
     if (b.json?.state !== 'done') return { finished: false, why: `bootstrap ${b.json?.state ?? 'unknown'}` };
     return { finished: true, why: '' };

@@ -8,6 +8,7 @@ const jobs = [
   ['router', '../contracts/amm/out/IUniswapV2Router02.sol/IUniswapV2Router02.json', ['factory', 'WETH', 'addLiquidity', 'addLiquidityETH']],
   ['factory', '../contracts/amm/out/IUniswapV2Factory.sol/IUniswapV2Factory.0.5.16.json', ['getPair']],
   ['pair', '../contracts/amm/out/IUniswapV2Pair.sol/IUniswapV2Pair.0.5.16.json', ['getReserves', 'token0']],
+  ['psm', '../contracts/stable/out/PegStabilityModule.sol/PegStabilityModule.json', ['swapDaiForOusd']],
 ];
 for (const [name, file, keep] of jobs) {
   const abi = JSON.parse(readFileSync(file, 'utf8')).abi.filter((x) => keep.includes(x.name));

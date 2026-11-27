@@ -10,15 +10,18 @@ function are in `SECURITY.md`.
 | `src/LimitOrders.sol`, `src/DepositSwapper.sol` | the contracts |
 | `src/interfaces/ILimitOrders.sol`, `IDepositSwapper.sol` | complete NatSpec interfaces (events, errors, rounding rules) |
 | `src/interfaces/IXmrBridge.sol`, `IUniswapV2Router02.sol`, `IUniswapV2Factory.sol` | minimal interfaces written from SPEC 4.1 and Uniswap v2 |
-| `test/*.t.sol` | unit, fuzz, attack and invariant tests |
+| `test/*.t.sol` | unit, fuzz, attack and invariant tests; `DepositSwapper.headstart.t.sol` covers expiry, the head start and the griefing paths of the new rules |
+| `test/*.realAmm.t.sol` | the unit and attack suites again on the AMM built by `contracts/amm` (gated factory, the project's router and init-code hash); needs `forge build` in `../amm`, skipped when `../amm/out` is missing |
+| `test/review/ReviewPoC.t.sol` | the review's attacks, now asserting that they fail (`REVIEW.md`, section Fixes) |
 | `test/mocks/` | `MockBridge` (+ 12-decimal OXMR), `MockERC20`, `MockUSDT` (no return value), `FeeToken`, `HookToken`, `Actors` |
-| `test/utils/` | fixtures that deploy the canonical Uniswap v2 factory/pair/router/WETH9 bytecode from `../node_modules/@uniswap/*/build/` (needs `contracts/node_modules`) |
+| `test/utils/` | fixtures that deploy the canonical Uniswap v2 factory/pair/router/WETH9 bytecode from `../node_modules/@uniswap/*/build/` (needs `contracts/node_modules`); `RealAmm.sol` deploys the `../amm/out` artifacts instead |
 
 ## Commands
 
 ```
 forge build
-forge test                 # 148 tests, all pass (fuzz 1000 runs, invariants 256 runs x depth 64)
+forge test                 # 326 tests in 12 suites, all pass, none skipped when ../amm is built
+                           # (fuzz 1000 runs, invariants 256 runs x depth 64)
 forge fmt --check
 ```
 
@@ -32,9 +35,12 @@ Source files only (`src/`), line / statement / branch / function:
 | File | Lines | Statements | Branches | Functions |
 |---|---|---|---|---|
 | `src/LimitOrders.sol` | 100% (106/106) | 100% (147/147) | 100% (25/25) | 100% (12/12) |
-| `src/DepositSwapper.sol` | 100% (46/46) | 100% (63/63) | 100% (11/11) | 100% (7/7) |
+| `src/DepositSwapper.sol` | not re-measured after the review fixes (see below) | | | |
 
-There are no uncovered branches. Note on the tool: on Windows `forge coverage` 1.5.1 fails inside this folder
+The `LimitOrders` row is unchanged code. `DepositSwapper` changed after the review (expiry, head start,
+`executeAsBeneficiary`); `forge coverage` does not run on the Windows machine the fixes were made on, so its
+row is open until someone runs `forge coverage --report summary` on Linux. Every new function, branch and
+revert has a named test in `DepositSwapper.headstart.t.sol`. Note on the tool: on Windows `forge coverage` 1.5.1 fails inside this folder
 (its parser cannot resolve relative imports below `../node_modules`). The numbers above were measured on a
 copy of `src/` and `test/` with the libraries copied next to them and the remappings changed to local paths;
 nothing else differed. On Linux, run `forge coverage --report summary` here.
@@ -76,6 +82,22 @@ DepositSwapper
    `swapExactTokensForETH` if `unwrapEth`). `settled` is raised before the external call; a failed swap reverts
    everything.
 6. **Withdraw.** `withdrawUnswapped` is for the beneficiary only (not the creator) and pays everything pending.
+   It works at any time, also after the intent has expired.
+7. **Expiry (review M-1).** `createIntent` takes `validUntil` (later than now, at most `MAX_VALIDITY` = 7 days
+   ahead). `execute` works up to and including that second and reverts with `IntentExpired` afterwards, for every
+   caller, the beneficiary included: the stored limit is never used again. After expiry the beneficiary swaps
+   with a minimum chosen then (`executeAsBeneficiary(route, minAmountOut)`, a minimum for the whole pending
+   amount) or withdraws. `executeAsBeneficiary` also works before expiry (it is the beneficiary's own money).
+   A deposit address is for one use; the app must say so and show the expiry.
+8. **Head start (review L-1).** Constructor parameter `headStart` (seconds, at most `MAX_HEAD_START` = 1 hour;
+   0 switches the rule off). During it only the beneficiary and the `keeper` address named in `createIntent`
+   (zero for none) may call `execute`. The bridge exposes no mint time, only the cumulative `mintedByRoute`, so
+   the contract cannot measure "since the mint" by itself: anyone may call `notice(route)`, which records the
+   minted amount and the time, and anyone may call `execute` once `headStart` seconds have passed since a notice
+   that covers everything minted so far. A notice without a new mint is a no-op; a further mint needs a further
+   notice and starts a new head start for the public only. Views for apps and keepers: `canExecute(route,
+   caller)`, `publicExecutionTime(route)`, `noticedMinted`, `noticedAt`.
+9. **The keeper gets one right**: to call `execute` early. Path, recipient and limit are the intent's.
 
 ## Spec issues
 
@@ -86,13 +108,20 @@ DepositSwapper
   only when the OXMR is actually minted (not when a large mint is queued). If the bridge counted a queued mint,
   `execute` would revert on a missing balance (no loss) until the mint is executed.
 - Anyone can register a bridge route with `DepositSwapper` as recipient (`registerRoute` is permissionless and
-  the swapper has no say). OXMR minted on such a route cannot be recovered, because it belongs to no intent.
-  Apps must use `createIntent` only. Adding a sweep would need an owner, which A5 forbids.
-- Sandwich protection of both contracts is limited to the price limit chosen by the user (documented in the
-  interfaces and `SECURITY.md`).
+  the swapper has no say). OXMR minted on such a route cannot be recovered, because it belongs to no intent
+  (review L-2; not fixable in this contract: the bridge does not store who registered a route, so there is no
+  safe owner to pay back, and a sweep would need an owner, which A5 forbids). The rule for every app and every
+  user: **never send XMR to a deposit address that was not derived from a route with an `IntentCreated` event of
+  this contract.** An app derives the address only after it has seen that event for the route index.
+- Sandwich protection of `LimitOrders` is limited to the price limit chosen by the user. `DepositSwapper` adds
+  the head start, which removes the risk-free variant (front-run, `execute`, back-run in one transaction by
+  anyone). It does not protect a keeper transaction that waits in a public mempool: that can still be sandwiched
+  down to the limit, so the keeper should submit privately where it matters, and the app should keep the
+  slippage tight. If neither the beneficiary nor the keeper acts within the head start, `execute` is public again.
 
 ## Not done
 
 - No gas snapshot or gas optimisation pass; no formal verification; no test against a real bridge (only
   `MockBridge`), because other folders' sources must not be imported. A cross-project test belongs in `e2e`.
+  The AMM is the real build in the `*.realAmm.t.sol` suites (review I-3).
 - No multi-hop routing, no native-ether `LimitOrders`.

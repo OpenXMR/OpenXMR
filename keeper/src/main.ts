@@ -33,7 +33,7 @@ async function main(): Promise<void> {
     address: sender.address,
     chainId,
     port: cfg.statusPort,
-    features: { orders: cfg.orders, intents: cfg.intents, oracle: cfg.oracle, liquidate: cfg.liquidate },
+    features: { orders: cfg.orders, intents: cfg.intents, oracle: cfg.oracle, liquidate: cfg.liquidate, lendLiquidate: cfg.lendLiquidate },
   });
   keeper.start();
 

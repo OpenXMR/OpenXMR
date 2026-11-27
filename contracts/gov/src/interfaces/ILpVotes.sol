@@ -32,7 +32,8 @@ interface ILpVotes is IERC5267, IERC5805 {
     /// @notice `staker` withdrew `amount` LP tokens of `pair`; `units` voting units were removed.
     event Unstaked(address indexed staker, address indexed pair, uint256 amount, uint256 units);
 
-    /// @notice `staker` re-rated its stake in `pair` to the current weight.
+    /// @notice The stake of `staker` in `pair` was re-rated to the pair's current weight (by the staker or by
+    ///         anybody else).
     event Resynced(address indexed staker, address indexed pair, uint256 oldUnits, uint256 newUnits);
 
     /// @notice The amount is zero.
@@ -41,8 +42,12 @@ interface ILpVotes is IERC5267, IERC5805 {
     /// @notice `pair` has weight 0 (never registered, or de-listed): it is not accepted for new stakes.
     error LpVotesPairNotAccepted(address pair);
 
-    /// @notice `pair` is not a contract (this includes the zero address).
+    /// @notice `pair` is not a pair of the project's factory: it has no code (this includes the zero address), it
+    ///         does not answer `token0()`/`token1()`, or `factory.getPair(token0, token1)` is another address.
     error LpVotesInvalidPair(address pair);
+
+    /// @notice The factory given to the constructor is not a contract.
+    error LpVotesInvalidFactory(address factory);
 
     /// @notice The weight is above `MAX_WEIGHT`.
     error LpVotesWeightTooHigh(uint256 weight, uint256 maxWeight);
@@ -66,6 +71,10 @@ interface ILpVotes is IERC5267, IERC5805 {
     /// @notice Largest weight that `setPair` accepts.
     /// @dev View. Callable by anyone.
     function MAX_WEIGHT() external view returns (uint256);
+
+    /// @notice The AMM factory whose pairs are the only LP tokens that can be registered.
+    /// @dev View. Callable by anyone. Immutable.
+    function factory() external view returns (address);
 
     /// @notice Current weight of `pair`; 0 means the pair is not accepted for new stakes.
     /// @dev View. Callable by anyone.
@@ -119,10 +128,22 @@ interface ILpVotes is IERC5267, IERC5805 {
     /// @param pair LP token (AMM pair) of the stake.
     function resync(address pair) external;
 
+    /// @notice Re-rate the stake of `staker` in `pair` to the pair's current weight:
+    ///         `units = stakedAmount * weight(pair) / WEIGHT_SCALE` (rounded down).
+    /// @dev Callable by anyone, for any staker. The caller decides nothing: the result depends only on the stake
+    ///      and on the weight the owner set, so after a weight cut or a de-listing anybody can remove the votes
+    ///      the stake no longer deserves (and after a raise anybody can add them). It moves no tokens; the staker
+    ///      can withdraw all LP tokens before and after. The change counts for proposals whose snapshot is taken
+    ///      after the call; votes at earlier snapshots stay as they were. Reverts if `staker` has nothing staked
+    ///      in `pair`. Emits `Resynced`.
+    /// @param staker Account whose stake is re-rated.
+    /// @param pair LP token (AMM pair) of the stake.
+    function resync(address staker, address pair) external;
+
     /// @notice Register `pair`, change its weight, or de-list it (weight 0).
     /// @dev Callable only by the owner (the timelock). A new weight applies to stakes made from now on; existing
-    ///      stakes keep their units until their staker calls `resync`, and can always be withdrawn. Reverts if
-    ///      `pair` is not a contract or the weight is above `MAX_WEIGHT`. Emits `PairSet`.
+    ///      stakes keep their units until somebody calls `resync` for them, and can always be withdrawn. Reverts
+    ///      if `pair` is not a pair of `factory()` or the weight is above `MAX_WEIGHT`. Emits `PairSet`.
     /// @param pair LP token (AMM pair) address.
     /// @param newWeight Voting units per LP token unit, scaled by `WEIGHT_SCALE`.
     function setPair(address pair, uint256 newWeight) external;

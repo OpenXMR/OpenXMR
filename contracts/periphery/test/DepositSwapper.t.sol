@@ -14,7 +14,7 @@ import {IDepositSwapper} from "../src/interfaces/IDepositSwapper.sol";
 contract DepositSwapperTest is DepositSwapperFixture {
     bytes4 internal constant REENTRANT = 0x3ee5aeb5; // ReentrancyGuardReentrantCall()
 
-    function setUp() public {
+    function setUp() public virtual {
         _deploySwapper();
     }
 
@@ -29,9 +29,9 @@ contract DepositSwapperTest is DepositSwapperFixture {
 
     function test_constructor_revertsOnZeroBridgeOrRouter() public {
         vm.expectRevert(IDepositSwapper.ZeroAddress.selector);
-        new DepositSwapper(address(0), address(router));
+        new DepositSwapper(address(0), address(router), HEAD_START);
         vm.expectRevert(IDepositSwapper.ZeroAddress.selector);
-        new DepositSwapper(address(bridge), address(0));
+        new DepositSwapper(address(bridge), address(0), HEAD_START);
     }
 
     // ---------------------------------------------------------------- createIntent
@@ -51,7 +51,9 @@ contract DepositSwapperTest is DepositSwapperFixture {
 
     function test_createIntent_emitsIntentCreated() public {
         vm.expectEmit(address(swapper));
-        emit IDepositSwapper.IntentCreated(2, beneficiary, address(weth), 0.04e18, true, depositor);
+        emit IDepositSwapper.IntentCreated(
+            2, beneficiary, address(weth), 0.04e18, true, _validUntil(), keeper, depositor
+        );
         _intent(beneficiary, address(weth), 0.04e18, true);
     }
 
@@ -70,27 +72,27 @@ contract DepositSwapperTest is DepositSwapperFixture {
 
     function test_createIntent_revertsOnZeroBeneficiary() public {
         vm.expectRevert(IDepositSwapper.ZeroAddress.selector);
-        swapper.createIntent(address(0), address(dai), 1, false);
+        swapper.createIntent(address(0), address(dai), 1, false, _validUntil(), keeper);
     }
 
     function test_createIntent_revertsOnZeroTokenOut() public {
         vm.expectRevert(IDepositSwapper.ZeroAddress.selector);
-        swapper.createIntent(beneficiary, address(0), 1, false);
+        swapper.createIntent(beneficiary, address(0), 1, false, _validUntil(), keeper);
     }
 
     function test_createIntent_revertsOnZeroMinOut() public {
         vm.expectRevert(IDepositSwapper.ZeroMinOut.selector);
-        swapper.createIntent(beneficiary, address(dai), 0, false);
+        swapper.createIntent(beneficiary, address(dai), 0, false, _validUntil(), keeper);
     }
 
     function test_createIntent_revertsWhenTokenOutIsOxmr() public {
         vm.expectRevert(IDepositSwapper.TokenOutIsOxmr.selector);
-        swapper.createIntent(beneficiary, address(oxmr), 1, false);
+        swapper.createIntent(beneficiary, address(oxmr), 1, false, _validUntil(), keeper);
     }
 
     function test_createIntent_revertsWhenUnwrapIsAskedForANonWethToken() public {
         vm.expectRevert(abi.encodeWithSelector(IDepositSwapper.NotWeth.selector, address(dai)));
-        swapper.createIntent(beneficiary, address(dai), 1, true);
+        swapper.createIntent(beneficiary, address(dai), 1, true, _validUntil(), keeper);
     }
 
     function test_createIntent_revertsWhenTheBridgeHandsOutRouteZero() public {
@@ -103,7 +105,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         uint32 route = _intent(beneficiary, address(dai), 140e18, false);
         bridge.setForcedRouteIndex(route);
         vm.expectRevert(abi.encodeWithSelector(IDepositSwapper.InvalidRoute.selector, route));
-        swapper.createIntent(stranger, address(usdc), 1, false);
+        swapper.createIntent(stranger, address(usdc), 1, false, _validUntil(), keeper);
         assertEq(swapper.intents(route).beneficiary, beneficiary, "intents are immutable");
         assertEq(swapper.intents(route).tokenOut, address(dai));
     }
@@ -111,7 +113,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
     function test_createIntent_anIntentCannotBeChangedByAnyFunction() public {
         uint32 route = _intent(beneficiary, address(dai), 140e18, false);
         _deposit(route, 1e12);
-        swapper.execute(route);
+        _exec(route);
         IDepositSwapper.Intent memory intent = swapper.intents(route);
         assertEq(intent.beneficiary, beneficiary);
         assertEq(intent.minOutPerXmr, 140e18);
@@ -151,11 +153,11 @@ contract DepositSwapperTest is DepositSwapperFixture {
     function test_execute_swapsOnlyWhatWasMintedSinceTheLastExecution() public {
         uint32 route = _intent(beneficiary, address(dai), 140e18, false);
         _deposit(route, 1e12);
-        swapper.execute(route);
+        _exec(route);
         uint256 balanceAfterFirst = dai.balanceOf(beneficiary);
         _deposit(route, 3e12);
         assertEq(swapper.pending(route), 3e12);
-        (uint256 amountIn,) = swapper.execute(route);
+        (uint256 amountIn,) = _exec(route);
         assertEq(amountIn, 3e12);
         assertEq(swapper.settled(route), 4e12);
         assertGt(dai.balanceOf(beneficiary), balanceAfterFirst);
@@ -166,11 +168,11 @@ contract DepositSwapperTest is DepositSwapperFixture {
         uint32 b = _intent(stranger, address(usdc), 140e6, false);
         _deposit(a, 1e12);
         _deposit(b, 5e12);
-        swapper.execute(a);
+        _exec(a);
         assertEq(swapper.pending(b), 5e12);
         assertEq(oxmr.balanceOf(address(swapper)), 5e12);
         assertEq(usdc.balanceOf(stranger), 0);
-        swapper.execute(b);
+        _exec(b);
         assertGt(usdc.balanceOf(stranger), 0);
     }
 
@@ -179,7 +181,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         _deposit(route, 2e12);
         uint256 quote = _quote(address(weth), 2e12);
         uint256 before_ = beneficiary.balance;
-        swapper.execute(route);
+        _exec(route);
         assertEq(beneficiary.balance - before_, quote);
         assertEq(weth.balanceOf(beneficiary), 0);
         assertEq(address(swapper).balance, 0);
@@ -189,7 +191,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         uint32 route = _intent(beneficiary, address(weth), 0.04e18, false);
         _deposit(route, 2e12);
         uint256 quote = _quote(address(weth), 2e12);
-        swapper.execute(route);
+        _exec(route);
         assertEq(weth.balanceOf(beneficiary), quote);
         assertEq(beneficiary.balance, 0);
     }
@@ -200,7 +202,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         for (uint256 i; i < outs.length; ++i) {
             uint32 route = _intent(beneficiary, outs[i], mins[i], false);
             _deposit(route, 1e12);
-            swapper.execute(route);
+            _exec(route);
             assertGt(_balance(outs[i], beneficiary), 0);
         }
     }
@@ -211,7 +213,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         uint256 perXmr = quote / 2;
         uint32 route = _intent(beneficiary, address(dai), perXmr, false);
         _deposit(route, 2e12);
-        swapper.execute(route);
+        _exec(route);
         assertGe(dai.balanceOf(beneficiary), 2 * perXmr);
     }
 
@@ -235,25 +237,25 @@ contract DepositSwapperTest is DepositSwapperFixture {
         uint32 route = _intent(beneficiary, address(tkn12), perXmr, false);
         _deposit(route, 3);
         vm.expectRevert(bytes("UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT"));
-        swapper.execute(route);
+        _exec(route);
     }
 
     function test_execute_revertsOnAnUnknownRoute() public {
         vm.expectRevert(abi.encodeWithSelector(IDepositSwapper.UnknownRoute.selector, uint32(99)));
-        swapper.execute(99);
+        _exec(99);
         vm.expectRevert(abi.encodeWithSelector(IDepositSwapper.UnknownRoute.selector, uint32(0)));
-        swapper.execute(0);
+        _exec(0);
     }
 
     function test_execute_revertsWhenNothingIsPending() public {
         uint32 route = _intent(beneficiary, address(dai), 140e18, false);
         vm.expectRevert(abi.encodeWithSelector(IDepositSwapper.NothingPending.selector, route));
-        swapper.execute(route);
+        _exec(route);
 
         _deposit(route, 1e12);
-        swapper.execute(route);
+        _exec(route);
         vm.expectRevert(abi.encodeWithSelector(IDepositSwapper.NothingPending.selector, route));
-        swapper.execute(route);
+        _exec(route);
     }
 
     function test_execute_revertsWhenThePairDoesNotExist() public {
@@ -261,7 +263,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         uint32 route = _intent(beneficiary, address(lonely), 1, false);
         _deposit(route, 1e12);
         vm.expectRevert();
-        swapper.execute(route);
+        _exec(route);
         vm.prank(beneficiary);
         assertEq(swapper.withdrawUnswapped(route), 1e12);
     }
@@ -284,7 +286,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
     function test_withdrawUnswapped_onlyPaysWhatIsLeftAfterAnExecution() public {
         uint32 route = _intent(beneficiary, address(dai), 140e18, false);
         _deposit(route, 1e12);
-        swapper.execute(route);
+        _exec(route);
         _deposit(route, 2e12);
         vm.prank(beneficiary);
         assertEq(swapper.withdrawUnswapped(route), 2e12);
@@ -327,7 +329,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         vm.prank(beneficiary);
         swapper.withdrawUnswapped(route);
         vm.expectRevert(abi.encodeWithSelector(IDepositSwapper.NothingPending.selector, route));
-        swapper.execute(route);
+        _exec(route);
     }
 
     // ---------------------------------------------------------------- views
@@ -386,7 +388,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         uint256 quote = _quote(address(weth), amount);
         uint32 route = _intent(beneficiary, address(weth), 1, true);
         _deposit(route, amount);
-        swapper.execute(route);
+        _exec(route);
         assertEq(beneficiary.balance, quote);
     }
 
@@ -398,7 +400,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
             _deposit(route, amount);
             minted += amount;
             if (mask & (uint256(1) << i) != 0) {
-                swapper.execute(route);
+                _exec(route);
             } else if (mask & (uint256(1) << (i + 4)) != 0) {
                 vm.prank(beneficiary);
                 swapper.withdrawUnswapped(route);
@@ -419,7 +421,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         uint32 other = bridge.registerRoute(stranger);
         _deposit(other, 5e12);
         vm.expectRevert(abi.encodeWithSelector(IDepositSwapper.UnknownRoute.selector, other));
-        swapper.execute(other);
+        _exec(other);
         vm.prank(stranger);
         vm.expectRevert(abi.encodeWithSelector(IDepositSwapper.UnknownRoute.selector, other));
         swapper.withdrawUnswapped(other);
@@ -445,7 +447,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         uint32 mine = _intent(stranger, address(dai), 1, false);
         _deposit(victim, 10e12);
         _deposit(mine, 1e12);
-        swapper.execute(mine);
+        _exec(mine);
         assertEq(oxmr.balanceOf(address(swapper)), 10e12);
         assertEq(swapper.pending(victim), 10e12);
         vm.prank(stranger);
@@ -465,10 +467,10 @@ contract DepositSwapperTest is DepositSwapperFixture {
         _deposit(good, 2e12);
 
         vm.expectRevert();
-        swapper.execute(bad);
+        _exec(bad);
         assertEq(swapper.pending(bad), 2e12, "the failed execution settled nothing");
 
-        swapper.execute(good); // not affected
+        _exec(good); // not affected
         assertGt(beneficiary.balance, 0);
 
         // the rejecting beneficiary recovers its OXMR
@@ -482,7 +484,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         uint32 route = _intent(address(acceptor), address(weth), 0.04e18, true);
         _deposit(route, 2e12);
         uint256 quote = _quote(address(weth), 2e12);
-        swapper.execute(route);
+        _exec(route);
         assertEq(address(acceptor).balance, quote);
     }
 
@@ -508,7 +510,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         _deposit(route, 1e12);
         _swapIn(address(oxmr), address(dai), 300e12);
         vm.expectRevert();
-        swapper.execute(route);
+        _exec(route);
         vm.prank(beneficiary);
         assertEq(swapper.withdrawUnswapped(route), 1e12);
     }
@@ -525,7 +527,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         _deposit(route, 1e12); // two deposits; the callback tries to run the second part again
         attacker.arm(address(swapper), abi.encodeCall(IDepositSwapper.execute, (route)), false, true);
 
-        swapper.execute(route);
+        _exec(route);
 
         assertTrue(attacker.hookFired());
         assertFalse(attacker.hookCallSucceeded());
@@ -542,7 +544,7 @@ contract DepositSwapperTest is DepositSwapperFixture {
         uint32 route = _intent(address(attacker), address(hook), 1, false);
         _deposit(route, 2e12);
         attacker.arm(address(swapper), abi.encodeCall(IDepositSwapper.withdrawUnswapped, (route)), false, true);
-        swapper.execute(route);
+        _exec(route);
         assertFalse(attacker.hookCallSucceeded());
         assertEq(oxmr.balanceOf(address(attacker)), 0);
     }
@@ -550,10 +552,10 @@ contract DepositSwapperTest is DepositSwapperFixture {
     function test_attack_rerunningExecuteAfterPartialMintOnlySwapsTheNewPart() public {
         uint32 route = _intent(beneficiary, address(dai), 1, false);
         _deposit(route, 1e12);
-        swapper.execute(route);
+        _exec(route);
         uint256 first = dai.balanceOf(beneficiary);
         _deposit(route, 1e12);
-        swapper.execute(route);
+        _exec(route);
         assertEq(swapper.settled(route), 2e12);
         assertGt(dai.balanceOf(beneficiary), first);
         assertEq(oxmr.balanceOf(address(swapper)), 0);
@@ -564,8 +566,8 @@ contract DepositSwapperTest is DepositSwapperFixture {
 contract ZeroRouteBridgeCaller {
     function run() external {
         ZeroRouteBridge b = new ZeroRouteBridge();
-        DepositSwapper s = new DepositSwapper(address(b), address(b.router()));
-        s.createIntent(address(1), address(2), 1, false);
+        DepositSwapper s = new DepositSwapper(address(b), address(b.router()), 0);
+        s.createIntent(address(1), address(2), 1, false, uint64(block.timestamp + 1), address(0));
     }
 }
 

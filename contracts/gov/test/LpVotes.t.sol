@@ -35,11 +35,11 @@ contract LpVotesTest is LpVotesFixture {
         emit ILpVotes.PairSet(address(pairDai), 0, 3e18);
         vm.expectEmit();
         emit ILpVotes.PairSet(address(pairBtc), 0, 4e18);
-        new LpVotes(owner, pairs, weights);
+        new LpVotes(owner, address(factory), pairs, weights);
     }
 
     function test_constructor_acceptsNoLaunchPairs() public {
-        LpVotes empty = new LpVotes(owner, new address[](0), new uint256[](0));
+        LpVotes empty = new LpVotes(owner, address(factory), new address[](0), new uint256[](0));
         assertEq(empty.weight(address(pairDai)), 0);
     }
 
@@ -49,7 +49,7 @@ contract LpVotesTest is LpVotesFixture {
         pairs[1] = address(pairBtc);
 
         vm.expectRevert(abi.encodeWithSelector(ILpVotes.LpVotesLengthMismatch.selector, 2, 1));
-        new LpVotes(owner, pairs, new uint256[](1));
+        new LpVotes(owner, address(factory), pairs, new uint256[](1));
     }
 
     function test_constructor_revertsOnAPairWithoutCode() public {
@@ -59,7 +59,7 @@ contract LpVotesTest is LpVotesFixture {
         weights[0] = 1e18;
 
         vm.expectRevert(abi.encodeWithSelector(ILpVotes.LpVotesInvalidPair.selector, alice));
-        new LpVotes(owner, pairs, weights);
+        new LpVotes(owner, address(factory), pairs, weights);
     }
 
     function test_constructor_revertsOnAWeightAboveTheMaximum() public {
@@ -69,12 +69,12 @@ contract LpVotesTest is LpVotesFixture {
         weights[0] = 1e36 + 1;
 
         vm.expectRevert(abi.encodeWithSelector(ILpVotes.LpVotesWeightTooHigh.selector, 1e36 + 1, 1e36));
-        new LpVotes(owner, pairs, weights);
+        new LpVotes(owner, address(factory), pairs, weights);
     }
 
     function test_constructor_revertsOnZeroOwner() public {
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableInvalidOwner.selector, address(0)));
-        new LpVotes(address(0), new address[](0), new uint256[](0));
+        new LpVotes(address(0), address(factory), new address[](0), new uint256[](0));
     }
 
     function test_constants() public view {

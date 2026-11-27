@@ -17,8 +17,12 @@ export interface Config {
   pollIntervalMs: number;
   orders: boolean;
   intents: boolean;
+  /** Intents: announce a mint (`notice`) when this keeper is not the one named in the intent. */
+  intentsNotice: boolean;
   oracle: boolean;
   liquidate: boolean;
+  /** Optional: liquidate unhealthy positions of the lending market (contracts/lend). Off by default. */
+  lendLiquidate: boolean;
   /** Upper bound for maxFeePerGas (wei). Nothing is sent when the network asks for more. */
   maxFeePerGas: bigint;
   maxGasLimit: bigint;
@@ -28,6 +32,8 @@ export interface Config {
   minProfitWei: bigint;
   /** Liquidations: required profit in OUSD base units (18 decimals). */
   liqMinProfitOusd: bigint;
+  /** Lending liquidations: required profit in 1/10000 of the repaid loan tokens (the profit must also be above 0). */
+  lendLiqMinProfitBps: bigint;
   startBlock: bigint;
   logChunk: bigint;
   retryBaseMs: number;
@@ -108,13 +114,16 @@ export function parseConfig(env: Env, readFile: (p: string) => string = (p) => r
     pollIntervalMs: int("POLL_INTERVAL_MS", 5_000, 100),
     orders: flag("ORDERS", true),
     intents: flag("INTENTS", true),
+    intentsNotice: flag("INTENTS_NOTICE", true),
     oracle: flag("ORACLE", true),
     liquidate: flag("LIQUIDATE", false),
+    lendLiquidate: flag("LEND_LIQUIDATE", false),
     maxFeePerGas: big("MAX_FEE_PER_GAS", 100_000_000_000n, 1n),
     maxGasLimit: big("MAX_GAS_LIMIT", 1_500_000n, 21_000n),
     gasMarginBps: big("GAS_MARGIN_BPS", 12_000n, 10_000n),
     minProfitWei: big("MIN_PROFIT_WEI", 0n),
     liqMinProfitOusd: big("LIQ_MIN_PROFIT_OUSD", 0n),
+    lendLiqMinProfitBps: big("LEND_LIQ_MIN_PROFIT_BPS", 0n),
     startBlock: big("START_BLOCK", 0n),
     logChunk: big("LOG_CHUNK", 5_000n, 1n),
     retryBaseMs: int("RETRY_BASE_MS", 10_000, 1),
@@ -125,7 +134,7 @@ export function parseConfig(env: Env, readFile: (p: string) => string = (p) => r
     statusPort: int("STATUS_PORT", 7300, 1, 65_535),
     statusHost: text("STATUS_HOST") ?? "0.0.0.0",
   };
-  if (!cfg.orders && !cfg.intents && !cfg.oracle && !cfg.liquidate) problems.push("every feature is switched off");
+  if (!cfg.orders && !cfg.intents && !cfg.oracle && !cfg.liquidate && !cfg.lendLiquidate) problems.push("every feature is switched off");
   if (cfg.retryMaxMs < cfg.retryBaseMs) problems.push("RETRY_MAX_MS must be >= RETRY_BASE_MS");
   if (cfg.rpcBackoffMaxMs < cfg.rpcBackoffBaseMs) problems.push("RPC_BACKOFF_MAX_MS must be >= RPC_BACKOFF_BASE_MS");
   if (problems.length > 0) throw new ConfigError(problems);

@@ -19,12 +19,20 @@ import {
     ReentrantToken
 } from "./mocks/MaliciousTokens.sol";
 import {ILpVotes} from "../src/interfaces/ILpVotes.sol";
+import {LpVotes} from "../src/LpVotes.sol";
+import {LpVotesAnyToken} from "./utils/LpVotesAnyToken.sol";
 
 /// @notice What a hostile or broken "LP token" and an absurd weight can and cannot do.
 /// @dev Registering a token is a governance decision (`setPair` is owner-only). These tests assume governance
 ///      got it wrong and show that the damage stays inside the wrong token: the LP tokens of the other pairs
 ///      stay fully backed and withdrawable.
 contract LpVotesAdversarialTest is LpVotesFixture {
+    /// @dev The real `LpVotes` refuses these tokens at `setPair` (see `LpVotesFactoryCheckTest`); the harness
+    ///      registers them anyway so that the tests below keep proving the damage would stay inside the token.
+    function _newLpVotes(address[] memory pairs, uint256[] memory weights) internal override returns (LpVotes) {
+        return new LpVotesAnyToken(owner, address(factory), pairs, weights);
+    }
+
     function _register(address token, uint256 weight) internal {
         vm.prank(owner);
         lpVotes.setPair(token, weight);
@@ -200,10 +208,11 @@ contract LpVotesAdversarialTest is LpVotesFixture {
         _register(address(token), 1e18);
         token.stakeOwn(100e18);
 
-        bytes[3] memory nestedCalls = [
+        bytes[4] memory nestedCalls = [
             abi.encodeCall(ILpVotes.stake, (address(token), 1e18)),
             abi.encodeCall(ILpVotes.unstake, (address(token), 1e18)),
-            abi.encodeCall(ILpVotes.resync, (address(token)))
+            abi.encodeWithSignature("resync(address)", address(token)),
+            abi.encodeWithSignature("resync(address,address)", address(token), address(token))
         ];
         for (uint256 i = 0; i < nestedCalls.length; ++i) {
             // From inside the `transferFrom` of a stake ...

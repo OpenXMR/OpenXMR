@@ -9,6 +9,11 @@ export const lpVotesAbi = [
         "internalType": "address"
       },
       {
+        "name": "factory_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
         "name": "pairs",
         "type": "address[]",
         "internalType": "address[]"
@@ -195,6 +200,19 @@ export const lpVotesAbi = [
   },
   {
     "type": "function",
+    "name": "factory",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "getPastTotalSupply",
     "inputs": [
       {
@@ -304,6 +322,24 @@ export const lpVotesAbi = [
     "type": "function",
     "name": "renounceOwnership",
     "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "resync",
+    "inputs": [
+      {
+        "name": "staker",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "pair",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
     "outputs": [],
     "stateMutability": "nonpayable"
   },
@@ -795,6 +831,17 @@ export const lpVotesAbi = [
         "name": "requested",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "LpVotesInvalidFactory",
+    "inputs": [
+      {
+        "name": "factory",
+        "type": "address",
+        "internalType": "address"
       }
     ]
   },

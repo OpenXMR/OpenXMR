@@ -32,6 +32,11 @@ export const poolGovernorAbi = [
         "name": "quorumNumeratorValue",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "initialQuorumFloor",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "nonpayable"
@@ -880,7 +885,7 @@ export const poolGovernorAbi = [
     "name": "quorum",
     "inputs": [
       {
-        "name": "blockNumber",
+        "name": "timepoint",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -898,6 +903,38 @@ export const poolGovernorAbi = [
     "type": "function",
     "name": "quorumDenominator",
     "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "quorumFloor",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "quorumFloor",
+    "inputs": [
+      {
+        "name": "timepoint",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
     "outputs": [
       {
         "name": "",
@@ -968,6 +1005,19 @@ export const poolGovernorAbi = [
     "inputs": [
       {
         "name": "newProposalThreshold",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setQuorumFloor",
+    "inputs": [
+      {
+        "name": "newQuorumFloor",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1254,6 +1304,25 @@ export const poolGovernorAbi = [
       },
       {
         "name": "newProposalThreshold",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "QuorumFloorSet",
+    "inputs": [
+      {
+        "name": "oldQuorumFloor",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "newQuorumFloor",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"

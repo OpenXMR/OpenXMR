@@ -4,12 +4,12 @@ import { getBlock } from 'wagmi/actions'
 import type { Address } from 'viem'
 import { uniswapV2Router02Abi } from '../abi/uniswapV2Router02'
 import { xmrBridgeAbi } from '../abi/xmrBridge'
-import { useAmmAddresses, usePool, useTokenBalance } from '../chain/hooks'
+import { useAmmAddresses, useExistingPairs, usePool, useTokenBalance } from '../chain/hooks'
 import { readLimits } from '../chain/bridge'
 import { useContract, useRead } from '../chain/read'
 import { hopReserves, readTokenBalance } from '../chain/reads'
 import type { PoolInfo } from '../chain/reads'
-import { routeTokens } from '../chain/tokens'
+import { findRoute, routeTokens } from '../chain/tokens'
 import type { UiToken } from '../chain/tokens'
 import { planApproval, sendContractCall, useTxFlow } from '../chain/tx'
 import type { TxStepSpec } from '../chain/tx'
@@ -67,11 +67,17 @@ export function SwapPage() {
   const to = tokens.byKey.get(toKey) as UiToken
   const xmrIn = from.isXmr === true
   const xmrOut = to.isXmr === true
-  const route = routeTokens(from, to, tokens.oxmr)
+  // Which tokens have a pool with OXMR: together with the configured pools without OXMR this is the map a
+  // swap is routed over. XMR in keeps its own rule (the intent swaps OXMR directly for the chosen token).
+  const hubCandidates = useMemo(() => tokens.list.filter((t) => !t.isNative && t.key !== tokens.oxmr.key), [tokens])
+  const oxmrPairs = useExistingPairs(tokens.oxmr, hubCandidates)
+  const oxmrPairKeys = useMemo(() => (oxmrPairs.data ? new Set(oxmrPairs.data) : null), [oxmrPairs.data])
+  const route = xmrIn ? routeTokens(from, to, tokens.oxmr) : findRoute(from, to, tokens.oxmr, tokens.list, tokens.pools, oxmrPairKeys)
   const xmrCheck = xmrOut ? (xmrAddress.trim() === '' ? null : checkXmrAddress(xmrAddress, config.monero.network)) : null
   const limits = useRead(['bridge-limits', bridge], (w) => readLimits(w, bridge as Address), { enabled: xmrOut && bridge !== null })
   const pool1 = usePool(route?.[0]?.pathAddress ?? null, route?.[1]?.pathAddress ?? null)
   const pool2 = usePool(route?.[1]?.pathAddress ?? null, route?.[2]?.pathAddress ?? null)
+  const pool3 = usePool(route?.[2]?.pathAddress ?? null, route?.[3]?.pathAddress ?? null)
   const fromBalance = useTokenBalance(xmrIn ? null : from)
   const toBalance = useTokenBalance(xmrOut ? null : to)
 
@@ -79,8 +85,8 @@ export function SwapPage() {
   const parsed = typed === '' ? null : parseUnits(typed, typedToken.decimals)
   const typedValue = parsed?.ok ? parsed.value : 0n
 
-  const pools = route === null ? [] : route.length === 2 ? [pool1.data] : [pool1.data, pool2.data]
-  const poolsLoading = route !== null && (pool1.isPending || (route.length === 3 && pool2.isPending))
+  const pools = route === null ? [] : [pool1.data, pool2.data, pool3.data].slice(0, route.length - 1)
+  const poolsLoading = route !== null && (pool1.isPending || (route.length >= 3 && pool2.isPending) || (route.length >= 4 && pool3.isPending))
   const missingPool = route !== null && !poolsLoading && pools.some((p) => p === null || p === undefined)
 
   const quoteResult = useMemo(() => {
@@ -92,7 +98,7 @@ export function SwapPage() {
       if (error instanceof AmmError) return { quote: null, error: ERROR_TEXT[error.code] ?? error.code }
       throw error
     }
-  }, [route, typedValue, missingPool, poolsLoading, pool1.data, pool2.data, mode, settings.slippageBps])
+  }, [route, typedValue, missingPool, poolsLoading, pool1.data, pool2.data, pool3.data, mode, settings.slippageBps])
   const quote = quoteResult?.quote ?? null
 
   const fromText = mode === 'exactIn' ? typed : quote ? formatAmount(quote.amountIn, from.decimals, { maxFractionDigits: 8, rounding: 'up', group: false }) : ''
@@ -282,7 +288,7 @@ export function SwapPage() {
               </div>
               <div>
                 <dt>Route</dt>
-                <dd>{routeText}</dd>
+                <dd data-testid="swap-route">{routeText}</dd>
               </div>
               <div>
                 <dt>Slippage tolerance</dt>

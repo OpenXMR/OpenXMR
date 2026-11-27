@@ -12,11 +12,11 @@ import { planApproval, contractStep, useTxFlow } from '../chain/tx'
 import type { UiToken } from '../chain/tokens'
 import { useSettings } from '../settings'
 import { useTokens } from '../config/context'
-import { PROPOSAL_STATES, VOTE_SUPPORT, poolProposal, quorumVotes } from '../lib/governance'
+import { PROPOSAL_STATES, VOTE_SUPPORT, poolProposal, quorumVotes, stripProposer } from '../lib/governance'
 import type { ProposalStateName } from '../lib/governance'
 import { formatAmount, formatExact, formatPercent, formatSignificant, parseUnits } from '../lib/units'
 import { formatDuration } from '../lib/bridge'
-import { ActionButton, AmountInput, Notice, Review, Rows, TextInput } from '../ui/common'
+import { ActionButton, AmountInput, Notice, Review, Rows, TextInput, shortHash } from '../ui/common'
 import { Band, Empty, Figure, Meter, PageHead } from '../ui/layout'
 import { PairMark } from '../ui/TokenMark'
 import { TxPanel } from '../ui/forms'
@@ -33,6 +33,7 @@ export function VotePage() {
     const states = await Promise.all((proposals.data ?? []).map((p) => rd<number>(w, governor, poolGovernorAbi, 'state', [p.proposalId])))
     return states.map((n) => PROPOSAL_STATES[n] as ProposalStateName)
   }, { enabled: proposals.data !== undefined })
+  const guardian = useContract('timelockGuardian')
   const share = myVotes.data !== undefined && total.data !== undefined && total.data > 0n ? formatPercent(myVotes.data, total.data, 2) : null
   return (
     <div className="page">
@@ -49,6 +50,11 @@ export function VotePage() {
       <Notice>
         Staked tokens can be withdrawn at any time. Votes follow the stake as it was when a vote started, so staking after a proposal is created does not count for it.
       </Notice>
+      {guardian ? (
+        <p className="secondary small" data-testid="guardian-note">
+          A guardian (<span className="mono" style={{ overflowWrap: 'anywhere' }}>{guardian}</span>) can cancel a queued proposal during the delay; it can do nothing else.
+        </p>
+      ) : null}
       <Stake />
       <div className="split">
         <Proposals />
@@ -235,11 +241,12 @@ function ProposalItem({ p }: { p: ProposalArgs }) {
   const descriptionHash = (): Promise<Hex> => Promise.resolve(keccak256(toBytes(p.description)))
   const cast = d ? d.forVotes + d.against + d.abstain : 0n
   const part = (v: bigint): number => (cast === 0n ? 0 : Number((v * 10_000n) / cast) / 10_000)
+  const shown = stripProposer(p.description)
   const stateTag = d ? (d.state === 'Active' ? 'tag-accent' : d.state === 'Executed' || d.state === 'Succeeded' || d.state === 'Queued' ? 'tag-ok' : d.state === 'Defeated' ? 'tag-bad' : '') : ''
   return (
     <li className="deposit-item" data-testid="proposal-item">
       <div className="row-between">
-        <h3>{p.description}</h3>
+        <h3 data-testid="proposal-title">{shown.text === '' ? 'Untitled proposal' : shown.text}</h3>
         <span className={`tag ${stateTag}`} data-testid="proposal-state">
           {d?.state ?? '—'}
         </span>
@@ -261,6 +268,7 @@ function ProposalItem({ p }: { p: ProposalArgs }) {
       </div>
       <Rows
         rows={[
+          ['Proposed by', <span key="p" className="mono" title={p.proposer}>{shortHash(p.proposer)}</span>, 'proposal-proposer'],
           ['Quorum (for + abstain)', d ? (d.quorum === null ? 'fixed when voting starts' : formatExact(d.quorum, 18)) : '—'],
           ['Voting ends', d ? new Date(Number(d.deadline) * 1000).toLocaleString() : '—'],
         ]}
@@ -282,6 +290,7 @@ function ProposalItem({ p }: { p: ProposalArgs }) {
           <ActionButton label="Execute" testId="proposal-execute" busy={flow.state.running} onClick={() => void descriptionHash().then((h) => act('Execute proposal', 'execute', [...proposalArgs, h]))} />
         </>
       ) : null}
+      {d?.state === 'Canceled' ? <p className="secondary small">Cancelled: by its proposer before voting started, or by the guardian while it was queued.</p> : null}
       {d?.state === 'Defeated' ? <p className="secondary small">Defeated: not enough votes in favour, or quorum was not reached.</p> : null}
       <TxPanel state={flow.state} onDismiss={flow.reset} />
     </li>
@@ -300,16 +309,17 @@ function ProposePool() {
   const [custom, setCustom] = useState('')
   const [pick, setPick] = useState('')
   const params = useRead(['gov-params', governor], async (w) => {
-    const [delay, period, threshold, qNum, qDen, minDelay] = await Promise.all([
+    const [delay, period, threshold, qNum, qDen, minDelay, floor] = await Promise.all([
       rd<bigint>(w, governor, poolGovernorAbi, 'votingDelay'),
       rd<bigint>(w, governor, poolGovernorAbi, 'votingPeriod'),
       rd<bigint>(w, governor, poolGovernorAbi, 'proposalThreshold'),
       rd<bigint>(w, governor, poolGovernorAbi, 'quorumNumerator', []),
       rd<bigint>(w, governor, poolGovernorAbi, 'quorumDenominator'),
       rd<bigint>(w, timelock, timelockControllerAbi, 'getMinDelay'),
+      rd<bigint>(w, governor, poolGovernorAbi, 'quorumFloor', []),
     ])
     const total = await rd<bigint>(w, lpVotes, lpVotesAbi, 'totalVotingUnits')
-    return { delay, period, threshold, qNum, qDen, minDelay, total }
+    return { delay, period, threshold, qNum, qDen, minDelay, total, floor }
   })
   const missing = useRead(['gov-missing', amm.factory], async (w) => {
     const others = tokens.list.filter((t) => !t.isNative && t.key !== tokens.oxmr.key)
@@ -321,8 +331,11 @@ function ProposePool() {
   const chosen = custom.trim() !== '' ? custom.trim() : pick || missing.data?.[0]?.pathAddress || ''
   const known = tokens.list.find((t) => !t.isNative && t.pathAddress.toLowerCase() === chosen.toLowerCase())
   const valid = isAddress(chosen, { strict: false })
-  const proposal = valid ? poolProposal(amm.factory, tokens.oxmr.pathAddress, chosen as Address, known?.symbol ?? 'token') : null
+  const proposal = valid && wallet.address ? poolProposal(amm.factory, tokens.oxmr.pathAddress, chosen as Address, known?.symbol ?? 'token', wallet.address) : null
+  const title = valid ? `Create the OXMR/${known?.symbol ?? 'token'} pool (${chosen})` : null
   const enough = params.data && myVotes.data !== undefined ? myVotes.data >= params.data.threshold : true
+  const share = params.data ? quorumVotes(params.data.total, params.data.qNum, params.data.qDen) : 0n
+  const quorumNow = params.data ? quorumVotes(params.data.total, params.data.qNum, params.data.qDen, params.data.floor) : 0n
 
   return (
     <section className="card stack" aria-label="Propose a new pool">
@@ -347,21 +360,27 @@ function ProposePool() {
           rows={[
             ['Voting starts after', formatDuration(params.data.delay)],
             ['Voting lasts', formatDuration(params.data.period)],
-            ['Quorum', `${formatAmount((params.data.qNum * 100n * 100n) / params.data.qDen, 2)}% of all staked votes (${formatExact(quorumVotes(params.data.total, params.data.qNum, params.data.qDen), 18)} now)`],
+            ['Quorum', `the larger of ${formatAmount((params.data.qNum * 100n * 100n) / params.data.qDen, 2)}% of all staked votes (${formatExact(share, 18)} now) and a fixed minimum of ${formatExact(params.data.floor, 18)}: ${formatExact(quorumNow, 18)} now`, 'quorum-now'],
             ['Timelock before execution', formatDuration(params.data.minDelay)],
-            ['Votes needed to propose', formatExact(params.data.threshold, 18)],
-            ['Your votes', myVotes.data === undefined ? '—' : formatExact(myVotes.data, 18)],
+            ['Votes needed to propose', formatExact(params.data.threshold, 18), 'propose-threshold'],
+            ['Your votes', myVotes.data === undefined ? '—' : `${formatExact(myVotes.data, 18)}${enough ? '' : ' (below the votes needed)'}`, 'propose-my-votes'],
           ]}
           exact
         />
         </Review>
       ) : null}
-      <p className="secondary small" data-testid="proposal-preview">{proposal ? `Proposal: ${proposal.description}` : 'Choose a token to see the proposal.'}</p>
+      <p className="secondary small" data-testid="proposal-preview">{title ? `Proposal: ${title}` : 'Choose a token to see the proposal.'}</p>
+      <p className="muted small">Your address is added to the proposal text, so that nobody else can submit a copy of it and cancel it.</p>
+      {!enough && params.data && myVotes.data !== undefined ? (
+        <Notice kind="warn" testId="propose-below-threshold">
+          You need {formatExact(params.data.threshold, 18)} votes to propose and have {formatExact(myVotes.data, 18)}. Stake more pool tokens; votes count from the next block.
+        </Notice>
+      ) : null}
       <ActionButton
         label="Create proposal"
         testId="propose-submit"
         busy={flow.state.running}
-        disabledReason={!proposal ? 'Choose a valid token' : !enough ? 'Not enough votes to propose' : null}
+        disabledReason={!valid ? 'Choose a valid token' : !enough ? 'Not enough votes to propose' : null}
         onClick={() => proposal && void flow.run([contractStep(wagmi, wallet.address as Address, 'Create proposal', { address: governor, abi: poolGovernorAbi, functionName: 'propose', args: [proposal.targets, proposal.values, proposal.calldatas, proposal.description] })])}
       />
       <TxPanel state={flow.state} onDismiss={flow.reset} />

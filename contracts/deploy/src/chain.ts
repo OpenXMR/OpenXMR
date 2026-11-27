@@ -75,12 +75,18 @@ export async function deployArtifact(ctx: Ctx, name: ContractName, args: readonl
   return address;
 }
 
-/** Sends a state-changing call and waits for it. */
+/** A wallet for another account on the same chain (the bootstrap staker of the governance phase). */
+export function walletForKey(ctx: Ctx, key: Hex): WalletClient<Transport, Chain, Account> {
+  return createWalletClient({ chain: ctx.chain, transport: transportFor(ctx.cfg.rpcUrl), account: privateKeyToAccount(key) });
+}
+
+/** Sends a state-changing call and waits for it. `as` sends it from another account than the deployer. */
 export async function send(
   ctx: Ctx,
   call: { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] },
+  as?: WalletClient<Transport, Chain, Account>,
 ): Promise<Hex> {
-  const wallet = needWallet(ctx);
+  const wallet = as ?? needWallet(ctx);
   const hash = await wallet.writeContract({
     address: call.address,
     abi: call.abi,

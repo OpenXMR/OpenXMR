@@ -16,7 +16,7 @@ abstract contract AmmFixture is Test {
     IRouter internal router;
     address internal liquidityProvider = makeAddr("liquidityProvider");
 
-    function _deployAmm() internal {
+    function _deployAmm() internal virtual {
         factory = UniswapV2.deployFactory(makeAddr("feeToSetter"));
         weth = UniswapV2.deployWeth();
         router = UniswapV2.deployRouter(factory, weth);

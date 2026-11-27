@@ -4,7 +4,10 @@ import { keccak256, zeroAddress, type Abi, type Address, type Hex } from 'viem';
 import { erc20Abi } from '@xmrdex/abis';
 import { artifactExists, loadArtifact, maskImmutables, stripMetadata, type ContractName } from './artifacts.ts';
 import { read, type Ctx } from './chain.ts';
-import { EXPECTED_DECIMALS, LAUNCH_ORDER, TOKEN_SYMBOLS } from './env.ts';
+import { LEND_MARKET_KEYS, PAIR_KEYS, type PairKey } from '@xmrdex/abis';
+import { EXPECTED_DECIMALS, LAUNCH_ORDER, LOCAL_CHAIN_ID, TOKEN_SYMBOLS } from './env.ts';
+import { governancePairs } from './governance.ts';
+import { marketId } from './lend.ts';
 import { abiOf, type DeploymentFile } from './model.ts';
 
 export interface Check {
@@ -82,6 +85,7 @@ export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: Verify
   const deployer = cfg.deployer;
   const timelock = d.timelock;
   const treasury = cfg.treasury;
+  const governanceLive = d.governor !== null && d.lpVotes !== null && d.timelock !== null;
 
   c.record('chain id', ctx.chainId, d.chainId);
 
@@ -91,11 +95,6 @@ export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: Verify
     ['oxmr', d.oxmr, 'OXMR'],
     ['factory', d.factory, 'UniswapV2Factory'],
     ['router', d.router, 'UniswapV2Router02'],
-    ['limitOrders', d.limitOrders, 'LimitOrders'],
-    ['depositSwapper', d.depositSwapper, 'DepositSwapper'],
-    ['lpVotes', d.lpVotes, 'LpVotes'],
-    ['governor', d.governor, 'PoolGovernor'],
-    ['timelock', d.timelock, 'TimelockController'],
     ['weth', d.weth, cfg.deployTestTokens ? 'WETH9' : null],
     ['token WBTC', d.tokens.WBTC, cfg.deployTestTokens ? 'MockWBTC' : null],
     ['token USDT', d.tokens.USDT, cfg.deployTestTokens ? 'MockUSDT' : null],
@@ -103,6 +102,16 @@ export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: Verify
     ['token DAI', d.tokens.DAI, cfg.deployTestTokens ? 'MockDAI' : null],
   ];
   for (const [k, a] of Object.entries(d.pairs)) codeChecks.push([`pair ${k}`, a, 'UniswapV2Pair']);
+  if (d.limitOrders !== null) codeChecks.push(['limitOrders', d.limitOrders, 'LimitOrders']);
+  if (d.depositSwapper !== null) codeChecks.push(['depositSwapper', d.depositSwapper, 'DepositSwapper']);
+  if (d.lpVotes !== null) codeChecks.push(['lpVotes', d.lpVotes, 'LpVotes']);
+  if (d.governor !== null) codeChecks.push(['governor', d.governor, 'PoolGovernor']);
+  if (d.timelock !== null) codeChecks.push(['timelock', d.timelock, 'TimelockController']);
+  if (d.morpho !== null) codeChecks.push(['morpho', d.morpho, 'Morpho']);
+  if (d.lendIrm !== null) codeChecks.push(['lendIrm', d.lendIrm, 'KinkIrm']);
+  if (d.lendRouter !== null) codeChecks.push(['lendRouter', d.lendRouter, 'LendRouter']);
+  if (d.lendLens !== null) codeChecks.push(['lendLens', d.lendLens, 'LendLens']);
+  for (const [k, m] of Object.entries(d.lendMarkets ?? {})) codeChecks.push([`lend oracle ${k}`, m.oracle, 'OracleAdapter']);
   if (d.ousd !== null) codeChecks.push(['ousd', d.ousd, 'OUSD']);
   if (d.cdpEngine !== null) codeChecks.push(['cdpEngine', d.cdpEngine, 'CdpEngine']);
   if (d.psm !== null) codeChecks.push(['psm', d.psm, 'PegStabilityModule']);
@@ -164,18 +173,30 @@ export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: Verify
 
   // 4. Factory, router, pairs.
   const fAbi = abiOf('UniswapV2Factory');
-  await c.eq('factory pairCreator == timelock', d.factory, fAbi, 'pairCreator', timelock);
+  if (governanceLive) {
+    await c.eq('factory pairCreator == timelock', d.factory, fAbi, 'pairCreator', timelock);
+  } else {
+    // No governance yet: the right is with the address named for phase 1 (PAIR_CREATOR; on the local chain the
+    // deployer, which keeps it until "deploy-governance").
+    const expected = cfg.pairCreator ?? (ctx.chainId === LOCAL_CHAIN_ID ? deployer : null);
+    if (expected === null) c.fail('factory pairCreator', 'PAIR_CREATOR is not configured, so the intended holder is unknown');
+    else await c.eq('factory pairCreator == PAIR_CREATOR (no governance deployed)', d.factory, fAbi, 'pairCreator', expected);
+  }
   await c.eq('factory feeToSetter == treasury', d.factory, fAbi, 'feeToSetter', treasury);
   await c.eq('factory feeTo', d.factory, fAbi, 'feeTo', cfg.feeSwitch ? treasury : zeroAddress);
   await c.safe('factory allPairsLength', async () => {
     const n = await read<bigint>(ctx, d.factory, fAbi, 'allPairsLength');
     c.checks.push({ name: 'factory has at least the 5 launch pairs', ok: n >= 5n, expected: '>= 5', actual: n.toString() });
   });
+  if (d.pairs['OUSD/DAI'] !== undefined && d.ousd !== null) {
+    await c.eq('factory getPair OUSD/DAI', d.factory, fAbi, 'getPair', d.pairs['OUSD/DAI'], [d.ousd, d.tokens.DAI]);
+    await c.eq('pair OUSD/DAI factory', d.pairs['OUSD/DAI'], abiOf('UniswapV2Pair'), 'factory', d.factory);
+  }
   await c.eq('router factory', d.router, abiOf('UniswapV2Router02'), 'factory', d.factory);
   await c.eq('router WETH', d.router, abiOf('UniswapV2Router02'), 'WETH', d.weth);
   const pAbi = abiOf('UniswapV2Pair');
   for (const sym of LAUNCH_ORDER) {
-    const key = `OXMR/${sym}` as keyof DeploymentFile['pairs'];
+    const key = `OXMR/${sym}` as (typeof PAIR_KEYS)[number];
     const other = sym === 'WETH' ? d.weth : d.tokens[sym as 'WBTC' | 'USDT' | 'USDC' | 'DAI'];
     await c.eq(`factory getPair ${key}`, d.factory, fAbi, 'getPair', d.pairs[key], [d.oxmr, other]);
     await c.eq(`pair ${key} factory`, d.pairs[key], pAbi, 'factory', d.factory);
@@ -194,45 +215,72 @@ export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: Verify
     });
   }
 
-  // 5. Periphery.
-  const lo = abiOf('LimitOrders');
-  await c.eq('limitOrders router', d.limitOrders, lo, 'router', d.router);
-  await c.eq('limitOrders factory', d.limitOrders, lo, 'factory', d.factory);
-  const ds = abiOf('DepositSwapper');
-  await c.eq('depositSwapper bridge', d.depositSwapper, ds, 'bridge', d.bridge);
-  await c.eq('depositSwapper router', d.depositSwapper, ds, 'router', d.router);
-  await c.eq('depositSwapper oxmr', d.depositSwapper, ds, 'oxmr', d.oxmr);
-  await c.eq('depositSwapper weth', d.depositSwapper, ds, 'weth', d.weth);
-
-  // 6. Governance.
-  const lv = abiOf('LpVotes');
-  await c.eq('lpVotes owner == timelock', d.lpVotes, lv, 'owner', timelock);
-  await c.eq('lpVotes pendingOwner', d.lpVotes, lv, 'pendingOwner', zeroAddress);
-  for (let i = 0; i < LAUNCH_ORDER.length; i++) {
-    const key = `OXMR/${LAUNCH_ORDER[i]}` as keyof DeploymentFile['pairs'];
-    await c.eq(`lpVotes weight ${key}`, d.lpVotes, lv, 'weight', cfg.voteWeights[i], [d.pairs[key]]);
+  // 5. Periphery (when deployed).
+  if (d.limitOrders !== null) {
+    const lo = abiOf('LimitOrders');
+    await c.eq('limitOrders router', d.limitOrders, lo, 'router', d.router);
+    await c.eq('limitOrders factory', d.limitOrders, lo, 'factory', d.factory);
   }
-  const gv = abiOf('PoolGovernor');
-  await c.eq('governor token == lpVotes', d.governor, gv, 'token', d.lpVotes);
-  await c.eq('governor timelock', d.governor, gv, 'timelock', timelock);
-  await c.eq('governor votingDelay', d.governor, gv, 'votingDelay', BigInt(cfg.gov.votingDelay));
-  await c.eq('governor votingPeriod', d.governor, gv, 'votingPeriod', BigInt(cfg.gov.votingPeriod));
-  await c.eq('governor proposalThreshold', d.governor, gv, 'proposalThreshold', cfg.gov.proposalThreshold);
-  await c.eq('governor quorumNumerator', d.governor, gv, 'quorumNumerator', BigInt(cfg.gov.quorumPercent), []);
+  if (d.depositSwapper !== null) {
+    const ds = abiOf('DepositSwapper');
+    await c.eq('depositSwapper bridge', d.depositSwapper, ds, 'bridge', d.bridge);
+    await c.eq('depositSwapper router', d.depositSwapper, ds, 'router', d.router);
+    await c.eq('depositSwapper oxmr', d.depositSwapper, ds, 'oxmr', d.oxmr);
+    await c.eq('depositSwapper weth', d.depositSwapper, ds, 'weth', d.weth);
+    await c.eq('depositSwapper headStart', d.depositSwapper, ds, 'headStart', BigInt(cfg.depositSwap.headStart));
+    c.record('deployments depositSwapKeeper', d.depositSwapKeeper, cfg.depositSwap.keeper);
+  }
+
+  // 6. Governance (when deployed). The weights, the quorum floor and the proposal threshold were computed from the
+  //    pools at deployment and recorded in the deployments file: the chain must still hold exactly those numbers.
   const tl = abiOf('TimelockController');
-  await c.eq('timelock minDelay', d.timelock, tl, 'getMinDelay', cfg.gov.timelockDelay);
+  if (governanceLive && d.lpVotes !== null && d.governor !== null && d.timelock !== null) {
+    const lv = abiOf('LpVotes');
+    await c.eq('lpVotes owner == timelock', d.lpVotes, lv, 'owner', timelock);
+    await c.eq('lpVotes pendingOwner', d.lpVotes, lv, 'pendingOwner', zeroAddress);
+    await c.eq('lpVotes factory', d.lpVotes, lv, 'factory', d.factory);
+    if (d.gov === null) c.fail('deployments gov', 'the governance numbers are missing from the deployments file');
+    const recorded = d.gov?.weights ?? {};
+    const expectedPairs = governancePairs(d).filter((p) => recorded[p.key] !== undefined);
+    c.checks.push({ name: 'every launch pair has a recorded vote weight', ok: LAUNCH_ORDER.every((s) => recorded[`OXMR/${s}` as PairKey] !== undefined), expected: 'all five', actual: Object.keys(recorded).join(', ') });
+    for (const [i, p] of expectedPairs.entries()) {
+      await c.eq(`lpVotes weight ${p.key} == recorded`, d.lpVotes, lv, 'weight', BigInt(recorded[p.key]!), [p.address]);
+      // explicit weights in the configuration must be the ones on chain
+      if (cfg.voteWeights !== 'auto' && cfg.voteWeights[i] !== undefined) c.record(`lpVotes weight ${p.key} == VOTE_WEIGHTS`, BigInt(recorded[p.key]!), cfg.voteWeights[i]);
+    }
+    const gv = abiOf('PoolGovernor');
+    await c.eq('governor token == lpVotes', d.governor, gv, 'token', d.lpVotes);
+    await c.eq('governor timelock', d.governor, gv, 'timelock', timelock);
+    await c.eq('governor votingDelay', d.governor, gv, 'votingDelay', BigInt(cfg.gov.votingDelay));
+    await c.eq('governor votingPeriod', d.governor, gv, 'votingPeriod', BigInt(cfg.gov.votingPeriod));
+    await c.eq('governor quorumNumerator', d.governor, gv, 'quorumNumerator', BigInt(cfg.gov.quorumPercent), []);
+    if (d.gov !== null) {
+      await c.eq('governor proposalThreshold == recorded', d.governor, gv, 'proposalThreshold', BigInt(d.gov.proposalThreshold));
+      await c.eq('governor quorumFloor == recorded', d.governor, gv, 'quorumFloor', BigInt(d.gov.quorumFloor), []);
+      if (cfg.gov.proposalThresholdUnits !== null) c.record('governor proposalThreshold == GOV_PROPOSAL_THRESHOLD', BigInt(d.gov.proposalThreshold), cfg.gov.proposalThresholdUnits);
+      if (cfg.gov.quorumFloorUnits !== null) c.record('governor quorumFloor == GOV_QUORUM_FLOOR_UNITS', BigInt(d.gov.quorumFloor), cfg.gov.quorumFloorUnits);
+    }
+    c.record('deployments timelockGuardian == GOV_GUARDIAN', d.timelockGuardian, cfg.gov.guardian);
+  }
+  if (d.timelock !== null) {
+  const timelockAddress = d.timelock;
+  await c.eq('timelock minDelay', timelockAddress, tl, 'getMinDelay', cfg.gov.timelockDelay);
   await c.safe('timelock roles', async () => {
-    const role = (n: string) => read<Hex>(ctx, d.timelock, tl, n);
+    const role = (n: string) => read<Hex>(ctx, timelockAddress, tl, n);
+    // Final layout: the governor proposes; the governor and the cancel-only guardian cancel; anyone executes; the
+    // timelock administers itself. Before "deploy-governance" the timelock exists without proposer, and the
+    // deployer is still its temporary admin (it can do nothing else until then).
+    const cancellers: Address[] = d.governor === null ? [] : [d.governor, ...(d.timelockGuardian !== null ? [d.timelockGuardian] : [])];
     const roles: [string, Hex, Address[]][] = [
-      ['PROPOSER_ROLE', await role('PROPOSER_ROLE'), [d.governor]],
-      ['CANCELLER_ROLE', await role('CANCELLER_ROLE'), [d.governor]],
+      ['PROPOSER_ROLE', await role('PROPOSER_ROLE'), d.governor === null ? [] : [d.governor]],
+      ['CANCELLER_ROLE', await role('CANCELLER_ROLE'), cancellers],
       ['EXECUTOR_ROLE', await role('EXECUTOR_ROLE'), [zeroAddress]],
-      ['DEFAULT_ADMIN_ROLE', await role('DEFAULT_ADMIN_ROLE'), [d.timelock]],
+      ['DEFAULT_ADMIN_ROLE', await role('DEFAULT_ADMIN_ROLE'), d.governor === null ? [timelockAddress, deployer] : [timelockAddress]],
     ];
     // Role history: every grant and revoke since the timelock exists.
     const from = opts.fromBlock ?? 0n;
-    const granted = await ctx.pub.getContractEvents({ address: d.timelock, abi: tl, eventName: 'RoleGranted', fromBlock: from, toBlock: 'latest' });
-    const revoked = await ctx.pub.getContractEvents({ address: d.timelock, abi: tl, eventName: 'RoleRevoked', fromBlock: from, toBlock: 'latest' });
+    const granted = await ctx.pub.getContractEvents({ address: timelockAddress, abi: tl, eventName: 'RoleGranted', fromBlock: from, toBlock: 'latest' });
+    const revoked = await ctx.pub.getContractEvents({ address: timelockAddress, abi: tl, eventName: 'RoleRevoked', fromBlock: from, toBlock: 'latest' });
     const events = [...granted.map((e) => ({ e, add: true })), ...revoked.map((e) => ({ e, add: false }))].sort(
       (a, b) => Number(a.e.blockNumber! - b.e.blockNumber!) || a.e.logIndex! - b.e.logIndex!,
     );
@@ -246,16 +294,25 @@ export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: Verify
     }
     for (const [label, hash, expected] of roles) {
       c.record(`timelock ${label} holders (from history)`, sortedLower([...(holders.get(hash) ?? [])]), sortedLower(expected));
-      for (const who of expected) await c.eq(`timelock hasRole ${label} ${who}`, d.timelock, tl, 'hasRole', true, [hash, who]);
-      await c.eq(`timelock hasRole ${label} deployer`, d.timelock, tl, 'hasRole', false, [hash, deployer]);
+      for (const who of expected) await c.eq(`timelock hasRole ${label} ${who}`, timelockAddress, tl, 'hasRole', true, [hash, who]);
+      // The deployer holds no role, with one exception: before "deploy-governance" it is still the temporary admin.
+      if (!(d.governor === null && label === 'DEFAULT_ADMIN_ROLE')) await c.eq(`timelock hasRole ${label} deployer`, timelockAddress, tl, 'hasRole', false, [hash, deployer]);
+    }
+    // The guardian is cancel-only: it holds no other role.
+    if (d.timelockGuardian !== null) {
+      for (const [label, hash] of roles) {
+        if (label === 'CANCELLER_ROLE') continue;
+        await c.eq(`timelock hasRole ${label} guardian`, timelockAddress, tl, 'hasRole', false, [hash, d.timelockGuardian]);
+      }
     }
     const known = new Set(roles.map((r) => r[1].toLowerCase()));
     const unknown = [...holders.entries()].filter(([h, s]) => !known.has(h.toLowerCase()) && s.size > 0);
     c.checks.push({ name: 'timelock has no other role holders', ok: unknown.length === 0, expected: 'none', actual: unknown.length === 0 ? 'none' : show(unknown.map(([h]) => h)) });
   });
+  }
 
-  // 7. Stablecoin (only when phase 2 has run).
-  if (d.ousd !== null && d.cdpEngine !== null && d.psm !== null && d.oracle !== null) {
+  // 7. Stablecoin (only when that phase has run).
+  if (d.ousd !== null && d.cdpEngine !== null && d.psm !== null && d.oracle !== null && timelock !== null) {
     const xu = abiOf('OUSD');
     await c.safe('ousd minters', async () => {
       const m = await read<readonly Address[]>(ctx, d.ousd!, xu, 'minters');
@@ -327,6 +384,52 @@ export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: Verify
     await c.eq('twap period', twap, to, 'period', s.twapPeriod);
     await c.eq('twap maxMoveBps', twap, to, 'maxMoveBps', s.twapMaxMoveBps);
     await c.eq('twap maxAge', twap, to, 'maxAge', s.twapMaxAge);
+  }
+
+  // 8. Lending market (only when that phase has run).
+  if (d.morpho !== null && d.lendIrm !== null && d.lendRouter !== null && d.lendLens !== null && d.lendMarkets !== null && d.oracle !== null) {
+    const mo = abiOf('Morpho');
+    const l = cfg.lend;
+    await c.eq('morpho owner == timelock', d.morpho, mo, 'owner', timelock);
+    await c.eq('morpho feeRecipient (none)', d.morpho, mo, 'feeRecipient', zeroAddress);
+    await c.eq('morpho isIrmEnabled(lendIrm)', d.morpho, mo, 'isIrmEnabled', true, [d.lendIrm]);
+    await c.eq('morpho isLltvEnabled', d.morpho, mo, 'isLltvEnabled', true, [l.lltv]);
+    const ir = abiOf('KinkIrm');
+    await c.eq('lendIrm kink', d.lendIrm, ir, 'kink', l.kink);
+    // the model stores per-second rates: compare the yearly figures it was built from
+    await c.safe('lendIrm rates', async () => {
+      const year = await read<bigint>(ctx, d.lendIrm!, ir, 'SECONDS_PER_YEAR');
+      await c.eq('lendIrm baseRate', d.lendIrm!, ir, 'baseRate', l.baseRatePerYear / year);
+      await c.eq('lendIrm rateAtKink', d.lendIrm!, ir, 'rateAtKink', l.rateAtKinkPerYear / year);
+      await c.eq('lendIrm rateAtFull', d.lendIrm!, ir, 'rateAtFull', l.rateAtFullPerYear / year);
+    });
+    await c.eq('lendRouter morpho', d.lendRouter, abiOf('LendRouter'), 'morpho', d.morpho);
+    await c.eq('lendRouter borrowLtv', d.lendRouter, abiOf('LendRouter'), 'borrowLtv', l.borrowLtv);
+    await c.eq('lendLens morpho', d.lendLens, abiOf('LendLens'), 'morpho', d.morpho);
+    await c.eq('lendLens borrowLtv', d.lendLens, abiOf('LendLens'), 'borrowLtv', l.borrowLtv);
+    c.record('lending markets', Object.keys(d.lendMarkets).sort(), [...LEND_MARKET_KEYS].sort());
+    const oa = abiOf('OracleAdapter');
+    for (const sym of LEND_MARKET_KEYS) {
+      const m = d.lendMarkets[sym];
+      if (m === undefined) continue;
+      const loanToken = d.tokens[sym];
+      await c.eq(`lend oracle ${sym} source == oracle`, m.oracle, oa, 'source', d.oracle);
+      await c.eq(`lend oracle ${sym} collateralToken == oxmr`, m.oracle, oa, 'collateralToken', d.oxmr);
+      await c.eq(`lend oracle ${sym} loanToken`, m.oracle, oa, 'loanToken', loanToken);
+      c.record(`lend market ${sym} id`, m.id, marketId({ loanToken, collateralToken: d.oxmr, oracle: m.oracle, irm: d.lendIrm, lltv: l.lltv }));
+      await c.eq(`lend market ${sym} params`, d.morpho, mo, 'idToMarketParams', [loanToken, d.oxmr, m.oracle, d.lendIrm, l.lltv], [m.id]);
+      await c.safe(`lend market ${sym} state`, async () => {
+        const st = await read<readonly bigint[]>(ctx, d.morpho!, mo, 'market', [m.id]);
+        c.checks.push({ name: `lend market ${sym} exists (lastUpdate > 0)`, ok: st[4]! > 0n, expected: '> 0', actual: String(st[4]) });
+        c.record(`lend market ${sym} fee`, st[5], 0n);
+      });
+      await c.safe(`lend lens ${sym}`, async () => {
+        const data = await read<{ lltv: bigint; borrowLtv: bigint; params: { loanToken: Address } }>(ctx, d.lendLens!, abiOf('LendLens'), 'getMarket', [m.id]);
+        c.record(`lend lens ${sym} lltv`, data.lltv, l.lltv);
+        c.record(`lend lens ${sym} borrowLtv`, data.borrowLtv, l.borrowLtv);
+        c.record(`lend lens ${sym} loanToken`, data.params.loanToken, loanToken);
+      });
+    }
   }
 
   return { ok: c.checks.every((x) => x.ok), checks: c.checks };

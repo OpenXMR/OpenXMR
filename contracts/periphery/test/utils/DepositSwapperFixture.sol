@@ -21,6 +21,10 @@ abstract contract DepositSwapperFixture is AmmFixture {
     MockERC20 internal tkn12;
     MockUSDT internal usdt;
 
+    /// @dev Head start of the fixture's swapper and how long its intents stay valid.
+    uint32 internal constant HEAD_START = 10 minutes;
+    uint64 internal constant VALIDITY = 1 days;
+
     uint32 internal liquidityRoute;
 
     address internal beneficiary = makeAddr("beneficiary");
@@ -38,7 +42,7 @@ abstract contract DepositSwapperFixture is AmmFixture {
         usdc = new MockERC20("Mock USDC", "USDC", 6);
         tkn12 = new MockERC20("Twelve", "T12", 12);
         usdt = new MockUSDT();
-        swapper = new DepositSwapper(address(bridge), address(router));
+        swapper = new DepositSwapper(address(bridge), address(router), HEAD_START);
 
         _addLiquidity(address(oxmr), address(dai), 1_000e12, 150_000e18);
         _addLiquidity(address(oxmr), address(wbtc), 1_000e12, 1.5e8);
@@ -63,7 +67,23 @@ abstract contract DepositSwapperFixture is AmmFixture {
         returns (uint32)
     {
         vm.prank(depositor);
-        return swapper.createIntent(beneficiary_, tokenOut, minOutPerXmr, unwrapEth);
+        return swapper.createIntent(beneficiary_, tokenOut, minOutPerXmr, unwrapEth, _validUntil(), keeper);
+    }
+
+    function _validUntil() internal view returns (uint64) {
+        return uint64(block.timestamp + VALIDITY);
+    }
+
+    /// @dev `execute` as the keeper the fixture's intents name (it may call during the head start).
+    function _exec(uint32 route) internal returns (uint256 amountIn, uint256 amountOut) {
+        vm.prank(keeper);
+        return swapper.execute(route);
+    }
+
+    /// @dev Records the mint and lets the public head start pass.
+    function _openToPublic(uint32 route) internal {
+        swapper.notice(route);
+        vm.warp(block.timestamp + HEAD_START);
     }
 
     /// @dev The bridge mints `amount` OXMR for the route (to this contract if it is an intent).

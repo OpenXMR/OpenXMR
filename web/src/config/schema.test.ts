@@ -53,6 +53,95 @@ describe('parseConfig', () => {
     expect(contractAddress(config, 'oracle')).toBe(A(99))
   })
 
+  it('reads the deposit-swap keeper, and treats a missing section or keeper as none', () => {
+    expect(parseConfig(valid()).depositSwap).toEqual({ keeper: null })
+    const input = valid()
+    input.depositSwap = { keeper: A(77) }
+    expect(parseConfig(input).depositSwap).toEqual({ keeper: A(77) })
+    input.depositSwap = { keeper: null }
+    expect(parseConfig(input).depositSwap).toEqual({ keeper: null })
+    input.depositSwap = null
+    expect(parseConfig(input).depositSwap).toEqual({ keeper: null })
+    ;(input.contracts as Record<string, unknown>).timelockGuardian = A(78)
+    expect(contractAddress(parseConfig(input), 'timelockGuardian')).toBe(A(78))
+  })
+
+  it('rejects a malformed deposit-swap section', () => {
+    expect(problemsOf((c) => (c.depositSwap = 'x'))).toEqual(['depositSwap: must be an object or null'])
+    expect(problemsOf((c) => (c.depositSwap = { keeper: '0x12' }))).toEqual(['depositSwap.keeper: must be a 0x address or null'])
+    expect(problemsOf((c) => (c.depositSwap = { keeper: A(0) }))).toEqual(['depositSwap.keeper: must not be the zero address (use null for no keeper)'])
+  })
+
+  it('reads pools without OXMR and treats a missing list as empty', () => {
+    expect(parseConfig(valid()).pools).toEqual([])
+    const input = valid()
+    input.pools = null
+    expect(parseConfig(input).pools).toEqual([])
+    input.pools = [{ tokenA: 'USDC', tokenB: 'WETH', pair: A(50) }]
+    expect(parseConfig(input).pools).toEqual([{ tokenA: 'USDC', tokenB: 'WETH', pair: A(50) }])
+  })
+
+  it('rejects malformed pools', () => {
+    expect(problemsOf((c) => (c.pools = {}))).toEqual(['pools: must be an array'])
+    expect(problemsOf((c) => (c.pools = [5]))).toEqual(['pools[0]: not an object'])
+    expect(problemsOf((c) => (c.pools = [{ tokenA: 'USDC', tokenB: 'NOPE', pair: A(50) }]))).toEqual(['pools[0].tokenB: must be the symbol of a token in tokens'])
+    expect(problemsOf((c) => (c.pools = [{ tokenA: 'USDC', tokenB: 'WETH', pair: '0x1' }]))).toEqual(['pools[0].pair: must be a 0x address'])
+    expect(problemsOf((c) => (c.pools = [{ tokenA: 'USDC', tokenB: 'USDC', pair: A(50) }]))).toEqual(['pools[0]: tokenA and tokenB are the same token'])
+    expect(
+      problemsOf(
+        (c) =>
+          (c.pools = [
+            { tokenA: 'USDC', tokenB: 'WETH', pair: A(50) },
+            { tokenA: 'WETH', tokenB: 'USDC', pair: A(51) },
+          ]),
+      ),
+    ).toEqual(['pools[1]: the WETH/USDC pool appears twice'])
+  })
+
+  it('reads the lending markets; absent or null means none', () => {
+    const ID = `0x${'cd'.repeat(32)}`
+    expect(parseConfig(valid()).lend).toBeNull()
+    const input = valid()
+    input.lend = null
+    expect(parseConfig(input).lend).toBeNull()
+    input.lend = { markets: [] }
+    expect(parseConfig(input).lend).toEqual({ markets: [] })
+    input.lend = { markets: [{ loanToken: 'USDC', id: ID.toUpperCase().replace('0X', '0x'), oracle: A(60) }] }
+    expect(parseConfig(input).lend).toEqual({ markets: [{ loanToken: 'USDC', id: ID, oracle: A(60) }] })
+  })
+
+  it('rejects malformed lending markets', () => {
+    const ID = `0x${'cd'.repeat(32)}`
+    expect(problemsOf((c) => (c.lend = []))).toEqual(['lend: must be an object or null'])
+    expect(problemsOf((c) => (c.lend = {}))).toEqual(['lend.markets: must be an array'])
+    expect(problemsOf((c) => (c.lend = { markets: ['x'] }))).toEqual(['lend.markets[0]: not an object'])
+    expect(problemsOf((c) => (c.lend = { markets: [{ loanToken: 'DAI', id: ID, oracle: A(60) }] }))).toEqual(['lend.markets[0].loanToken: must be the symbol of a token in tokens'])
+    expect(problemsOf((c) => (c.lend = { markets: [{ loanToken: 'USDC', id: '0x1234', oracle: A(60) }] }))).toEqual(['lend.markets[0].id: must be 32 bytes of 0x-prefixed hex'])
+    expect(problemsOf((c) => (c.lend = { markets: [{ loanToken: 'USDC', id: ID, oracle: 'nope' }] }))).toEqual(['lend.markets[0].oracle: must be a 0x address'])
+    expect(
+      problemsOf(
+        (c) =>
+          (c.lend = {
+            markets: [
+              { loanToken: 'USDC', id: ID, oracle: A(60) },
+              { loanToken: 'WETH', id: ID, oracle: A(60) },
+            ],
+          }),
+      ),
+    ).toEqual(['lend.markets[1].id: appears twice'])
+    expect(
+      problemsOf(
+        (c) =>
+          (c.lend = {
+            markets: [
+              { loanToken: 'USDC', id: ID, oracle: A(60) },
+              { loanToken: 'USDC', id: `0x${'ef'.repeat(32)}`, oracle: A(60) },
+            ],
+          }),
+      ),
+    ).toEqual(['lend.markets[1].loanToken: "USDC" has two markets'])
+  })
+
   it('rejects things that are not an object', () => {
     for (const bad of [null, 5, 'x', []]) expect(() => parseConfig(bad)).toThrow(ConfigError)
   })

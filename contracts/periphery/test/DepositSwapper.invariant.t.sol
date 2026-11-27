@@ -61,9 +61,36 @@ contract DepositSwapperHandler is DepositSwapperFixture {
         }
     }
 
-    function execute(uint256 routeSeed) external {
+    /// @dev `execute` by the keeper, the beneficiary or a stranger (who gets through only after a notice
+    ///      and the head start, and nobody after the intent expired).
+    function execute(uint256 routeSeed, uint8 callerSeed) external {
         if (routes.length == 0) return;
-        try swapper.execute(routes[routeSeed % routes.length]) {} catch {}
+        uint32 route = routes[routeSeed % routes.length];
+        address caller =
+            callerSeed % 3 == 0 ? keeper : callerSeed % 3 == 1 ? swapper.intents(route).beneficiary : stranger;
+        bool allowed = swapper.canExecute(route, caller);
+        vm.prank(caller);
+        try swapper.execute(route) {
+            require(allowed, "execute passed although canExecute said no");
+        } catch {}
+    }
+
+    function executeAsBeneficiary(uint256 routeSeed, uint256 minOut) external {
+        if (routes.length == 0) return;
+        uint32 route = routes[routeSeed % routes.length];
+        minOut = bound(minOut, 1, 1e30);
+        vm.prank(swapper.intents(route).beneficiary);
+        try swapper.executeAsBeneficiary(route, minOut) {} catch {}
+    }
+
+    function notice(uint256 routeSeed) external {
+        if (routes.length == 0) return;
+        swapper.notice(routes[routeSeed % routes.length]);
+    }
+
+    /// @dev Lets time pass: head starts end and intents expire.
+    function warp(uint256 secs) external {
+        vm.warp(block.timestamp + bound(secs, 1, 12 hours));
     }
 
     function withdraw(uint256 routeSeed) external {
@@ -89,13 +116,16 @@ contract DepositSwapperInvariantTest is StdInvariant, Test {
     function setUp() public {
         handler = new DepositSwapperHandler();
         targetContract(address(handler));
-        bytes4[] memory selectors = new bytes4[](6);
+        bytes4[] memory selectors = new bytes4[](9);
         selectors[0] = DepositSwapperHandler.create.selector;
         selectors[1] = DepositSwapperHandler.createForeign.selector;
         selectors[2] = DepositSwapperHandler.deposit.selector;
         selectors[3] = DepositSwapperHandler.execute.selector;
         selectors[4] = DepositSwapperHandler.withdraw.selector;
         selectors[5] = DepositSwapperHandler.movePrice.selector;
+        selectors[6] = DepositSwapperHandler.executeAsBeneficiary.selector;
+        selectors[7] = DepositSwapperHandler.notice.selector;
+        selectors[8] = DepositSwapperHandler.warp.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
     }
 
@@ -111,5 +141,16 @@ contract DepositSwapperInvariantTest is StdInvariant, Test {
             sumPending += minted - swapper.settled(route);
         }
         assertGe(IERC20(handler.oxmrAddress()).balanceOf(address(swapper)), sumPending, "OXMR below pending");
+    }
+
+    /// @dev What a notice recorded is never more than the bridge minted, and never in the future.
+    function invariant_noticeNeverRecordsMoreThanWasMinted() public view {
+        IDepositSwapper swapper = IDepositSwapper(handler.swapperAddress());
+        IXmrBridge bridge = IXmrBridge(handler.bridgeAddress());
+        for (uint256 i; i < handler.routeCount(); ++i) {
+            uint32 route = handler.routes(i);
+            assertLe(swapper.noticedMinted(route), bridge.mintedByRoute(route), "noticed above minted");
+            assertLe(swapper.noticedAt(route), block.timestamp, "noticed in the future");
+        }
     }
 }

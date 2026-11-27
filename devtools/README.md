@@ -23,6 +23,11 @@ CORS: only the origins in `CORS_ORIGINS` (default `http://localhost:8080,http://
 
 ## Liquidity bootstrap
 
+The five launch pools are seeded through a real deposit (below). Once the stablecoin phase has created the OUSD/DAI
+pair, a second run seeds that pool too: mock DAI is swapped for OUSD in the peg module and `BOOTSTRAP_OUSD_DAI`
+(default 3000) of each goes in at 1:1. Pools that already hold liquidity are skipped, so `devnet:up` simply calls
+the bootstrap twice. The result reports `ousdDai`: `seeded`, `skipped` or `absent` (no stablecoin or no pair yet).
+
 `POST /bootstrap`, or `npm run bootstrap` (runs in its own process; sends XMR and mines through the
 running service at `DEVTOOLS_URL`). Wrapped XMR only exists against real vault deposits, so it uses the
 real path: for the LP account (`LP_EVM_KEY`, a public Anvil test key) it registers a route

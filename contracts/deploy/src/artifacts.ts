@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Abi, Hex } from 'viem';
 
-export type Project = 'bridge' | 'amm' | 'periphery' | 'gov' | 'stable';
+export type Project = 'bridge' | 'amm' | 'periphery' | 'gov' | 'stable' | 'lend';
 
 export const CONTRACTS = {
   XmrBridge: ['bridge', 'XmrBridge.sol'],
@@ -27,6 +27,12 @@ export const CONTRACTS = {
   TwapOracle: ['stable', 'TwapOracle.sol'],
   OracleRouter: ['stable', 'OracleRouter.sol'],
   ChainlinkOracle: ['stable', 'ChainlinkOracle.sol'],
+  // The lending market (testnets only). Morpho is the vendored Morpho Blue: its artifact is deployed as built, never recompiled here.
+  Morpho: ['lend', 'Morpho.sol'],
+  KinkIrm: ['lend', 'KinkIrm.sol'],
+  OracleAdapter: ['lend', 'OracleAdapter.sol'],
+  LendRouter: ['lend', 'LendRouter.sol'],
+  LendLens: ['lend', 'LendLens.sol'],
 } as const satisfies Record<string, readonly [Project, string]>;
 
 export type ContractName = keyof typeof CONTRACTS;

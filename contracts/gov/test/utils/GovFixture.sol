@@ -12,14 +12,21 @@ import {PairFixture} from "./PairFixture.sol";
 
 /// @notice The whole system: two launch pairs, `LpVotes`, `PoolGovernor`, timelock, and the gated factory whose
 ///         `pairCreator` is the timelock.
-/// @dev Devnet parameters of SPEC 4.4: voting delay 1 min, voting period 5 min, threshold 0, quorum 4%,
-///      timelock delay 1 min. OXMR/DAI has weight 1.0 and OXMR/WBTC weight 2.5.
+/// @dev Short test parameters: voting delay 1 min, voting period 5 min, threshold 0, quorum 4%, no quorum floor,
+///      timelock delay 1 min, a cancel-only guardian. OXMR/DAI has weight 1.0 and OXMR/WBTC weight 2.5. These
+///      values exercise the mechanics; the launch configuration (floor, threshold, bootstrap stake, delays in
+///      days) is `LaunchFixture` in `test/PoolGovernor.launch.t.sol`.
+///
+///      `_propose` appends the `#proposer=0x...` suffix the governor requires to `p.description` (in place, so
+///      that `_id`, `_queue` and `_execute` hash the same text).
 abstract contract GovFixture is PairFixture {
     uint48 internal constant VOTING_DELAY = 1 minutes;
     uint32 internal constant VOTING_PERIOD = 5 minutes;
     uint256 internal constant THRESHOLD = 0;
     uint256 internal constant QUORUM_PERCENT = 4;
     uint256 internal constant TIMELOCK_DELAY = 1 minutes;
+
+    address internal guardian = makeAddr("guardian");
 
     GovDeployer internal deployer;
     TimelockController internal timelock;
@@ -32,6 +39,10 @@ abstract contract GovFixture is PairFixture {
     }
 
     function _deployGov(uint256 threshold) internal {
+        _deployGov(threshold, 0);
+    }
+
+    function _deployGov(uint256 threshold, uint256 quorumFloor) internal {
         address[] memory pairs = new address[](2);
         pairs[0] = address(pairDai);
         pairs[1] = address(pairBtc);
@@ -46,6 +57,9 @@ abstract contract GovFixture is PairFixture {
                 votingPeriod: VOTING_PERIOD,
                 proposalThreshold: threshold,
                 quorumNumerator: QUORUM_PERCENT,
+                quorumFloor: quorumFloor,
+                guardian: guardian,
+                factory: address(factory),
                 pairs: pairs,
                 weights: weights
             })
@@ -86,7 +100,23 @@ abstract contract GovFixture is PairFixture {
         p.description = description;
     }
 
+    /// @dev `description` with the proposer suffix for `proposer`, unless it already ends with one.
+    function _withProposer(string memory description, address proposer) internal pure returns (string memory) {
+        return string.concat(description, "#proposer=", vm.toString(proposer));
+    }
+
+    function _hasProposerSuffix(string memory description) internal pure returns (bool) {
+        bytes memory text = bytes(description);
+        if (text.length < 52) return false;
+        bytes memory marker = "#proposer=";
+        for (uint256 i = 0; i < 10; ++i) {
+            if (text[text.length - 52 + i] != marker[i]) return false;
+        }
+        return true;
+    }
+
     function _propose(address proposer, Proposal memory p) internal returns (uint256 id) {
+        if (!_hasProposerSuffix(p.description)) p.description = _withProposer(p.description, proposer);
         vm.prank(proposer);
         id = governor.propose(p.targets, p.values, p.calldatas, p.description);
     }

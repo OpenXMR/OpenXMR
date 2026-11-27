@@ -227,13 +227,15 @@ describe('governance proposal', () => {
     const factory = '0x00000000000000000000000000000000000000f1'
     const oxmr = '0x00000000000000000000000000000000000000a1'
     const token = '0x00000000000000000000000000000000000000b2'
-    const p = poolProposal(factory, oxmr, token, 'WETH')
+    const proposer = '0x00000000000000000000000000000000000000c3'
+    const p = poolProposal(factory, oxmr, token, 'WETH', proposer)
     expect(p.targets).toEqual([factory])
     expect(p.values).toEqual([0n])
     const decoded = decodeFunctionData({ abi: uniswapV2FactoryAbi, data: p.calldatas[0] as `0x${string}` })
     expect(decoded.functionName).toBe('createPair')
     expect(decoded.args?.map((a) => String(a).toLowerCase())).toEqual([oxmr, token])
     expect(p.description).toContain('WETH')
+    expect(p.description.endsWith('#proposer=0x00000000000000000000000000000000000000C3')).toBe(true)
   })
 })
 

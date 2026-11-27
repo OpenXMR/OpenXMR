@@ -60,16 +60,19 @@ Images built by `devnet:up`: `xmrdex/monero:0.18.5.4` (from `monero/`), `xmrdex/
 3. vault daemons (healthy), then signers: the key ceremony (one local step with one signer; a distributed key
    generation with three, which needs all three up). The step ends when every signer reports the same vault
    keys on `GET /v1/status`;
-4. deployer phase 1: the bridge is deployed with those keys, the signer set and the threshold above;
+4. deployer phase 1 and periphery: the bridge is deployed with those keys, the signer set and the threshold
+   above, then the AMM and the launch pairs, then limit orders and the deposit swapper;
 5. the signers reach `phase: run`; keeper up;
 6. liquidity bootstrap through a real regtest deposit to the vault;
-7. stablecoin phase (oracle, EVM clock moved for two TWAP windows, stablecoin contracts);
-8. web.
+7. stablecoin phase (oracle, EVM clock moved for two TWAP windows, stablecoin contracts, the OUSD/DAI pair);
+8. OUSD/DAI liquidity (devtools, through the peg module), then the governance phase (vote weights from the pools,
+   the bootstrap liquidity staked before the governor gets its roles, cancel-only guardian) and the lending market;
+9. web.
 
 A fresh start needs empty signer stores and empty vault volumes: `devnet:down` removes both.
 
-Measured with cached images: `devnet:down` 8 s; `devnet:up` 308 s with one signer (step 3: 13 s), 321 s with
-three (step 3, the 2-of-3 ceremony: 24 s). Step times per step are in the root `README.md`.
+Measured with cached images: `devnet:down` 8 s; `devnet:up` 454 s with one signer (step 3: 14 s; step 8: 167 s).
+Three signers were not measured again after step 8 was added. Step times per step are in the root `README.md`.
 
 ### Vault backend notes for the devnet
 

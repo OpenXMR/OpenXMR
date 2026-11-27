@@ -10,7 +10,7 @@ import {ILimitOrders} from "../src/interfaces/ILimitOrders.sol";
 /// @dev Unit tests: every external function of LimitOrders and every revert path, with standard tokens.
 ///      Non-standard tokens are in LimitOrders.tokens.t.sol, attacks in LimitOrders.attacks.t.sol.
 contract LimitOrdersTest is LimitOrdersFixture {
-    function setUp() public {
+    function setUp() public virtual {
         _deployLimitOrders();
     }
 

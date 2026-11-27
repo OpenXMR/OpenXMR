@@ -12,6 +12,12 @@ const sources = [
   ["UniswapV2Pair", "../contracts/amm/out/UniswapV2Pair.sol/UniswapV2Pair.json"],
   ["UniswapV2Router02", "../contracts/amm/out/UniswapV2Router02.sol/UniswapV2Router02.json"],
   ["Erc20", "../contracts/amm/out/ERC20.sol/ERC20.json"],
+  // Lending market (optional duty, LEND_LIQUIDATE). Morpho is the vendored Morpho Blue; only its ABI is copied.
+  ["Morpho", "../contracts/lend/out/Morpho.sol/Morpho.json"],
+  ["LendLens", "../contracts/lend/out/LendLens.sol/LendLens.json"],
+  // Morpho emits its events through a library, and solc 0.8.19 leaves library events out of the contract ABI:
+  // they are copied from the library build (same definitions, built for the 0.8.28 files that import it).
+  ["MorphoEvents", "../contracts/lend/out/EventsLib.sol/EventsLib.0.8.28.json"],
 ];
 
 for (const [name, path] of sources) {

@@ -42,7 +42,7 @@ export function PoolsPage() {
         <Figure label="Your liquidity" value={s ? (s.positions === 0 ? '0' : `≈ ${formatAmount(s.valueX, x.decimals, { maxFractionDigits: 2 })}`) : undefined} unit={x.symbol} sub={s ? (s.positions === 0 ? 'No position yet' : `In ${s.positions} ${s.positions === 1 ? 'pool' : 'pools'}, valued at pool prices`) : undefined} tone="accent" />
         <Figure label="Your fee share, 24 h" value={s ? `≈ ${formatAmount(s.myFeesX, x.decimals, { maxFractionDigits: 4 })}` : undefined} unit={x.symbol} sub="Estimate: your pool share of the fees paid in the window" />
         <Figure label="Swap volume, 24 h" value={s ? formatAmount(s.volumeX, x.decimals, { maxFractionDigits: 2 }) : undefined} unit={x.symbol} sub={s ? `${s.swaps} swaps` : undefined} />
-        <Figure label="Pools" value={pairs.isSuccess ? String(others.length) : undefined} sub="Each pairs OXMR with one token" />
+        <Figure label="Pools" value={pairs.isSuccess ? String(others.length + tokens.pools.length) : undefined} sub={tokens.pools.length === 0 ? 'Each pairs OXMR with one token' : `${others.length} pair OXMR with one token, ${tokens.pools.length} ${tokens.pools.length === 1 ? 'does' : 'do'} not`} />
       </Band>
       <p className="notice notice-warn" data-testid="lp-risk">
         <WarningIcon />
@@ -56,9 +56,9 @@ export function PoolsPage() {
           <h2>All pools</h2>
           <span className="meta">New pools are created by a governance vote on the Vote page</span>
         </div>
-        {pairs.isSuccess && others.length === 0 ? <Empty title="No pool exists yet for the configured tokens">Propose one on the Vote page.</Empty> : null}
+        {pairs.isSuccess && others.length + tokens.pools.length === 0 ? <Empty title="No pool exists yet for the configured tokens">Propose one on the Vote page.</Empty> : null}
         {!pairs.isSuccess ? <Empty title="Loading pools" /> : null}
-        {others.length > 0 ? (
+        {others.length + tokens.pools.length > 0 ? (
           <div className="rows" style={{ '--cols': POOL_COLS } as CSSProperties}>
             <div className="rows-head" aria-hidden="true">
               <span>Pool</span>
@@ -69,7 +69,10 @@ export function PoolsPage() {
               <span />
             </div>
             {others.map((token) => (
-              <PoolCard key={token.key} other={token} />
+              <PoolCard key={token.key} base={x} other={token} id={token.symbol} />
+            ))}
+            {tokens.pools.map((pool) => (
+              <PoolCard key={pool.pair} base={pool.a} other={pool.b} id={`${pool.a.symbol}-${pool.b.symbol}`} />
             ))}
           </div>
         ) : null}
@@ -114,9 +117,9 @@ function usePoolSummary(others: readonly UiToken[]) {
 
 type Panel = 'add' | 'remove' | null
 
-function PoolCard({ other }: { other: UiToken }) {
-  const tokens = useTokens()
-  const x = tokens.oxmr
+/** One pool: `base` is OXMR for the pools found through the factory, the first token of a configured pool otherwise. */
+function PoolCard({ base, other, id }: { base: UiToken; other: UiToken; id: string }) {
+  const x = base
   const pool = usePool(x.address, other.address)
   const lp = useLpBalance(pool.data?.pair ?? null)
   const [panel, setPanel] = useState<Panel>(null)
@@ -133,7 +136,7 @@ function PoolCard({ other }: { other: UiToken }) {
   const loading = pool.isPending
 
   return (
-    <section className="rowitem" aria-label={`${name} pool`} data-testid={`pool-${other.symbol}`}>
+    <section className="rowitem" aria-label={`${name} pool`} data-testid={`pool-${id}`}>
       <div className="rowline">
         <span className="pool-name">
           <PairMark a={x.symbol} b={other.symbol} />
@@ -145,7 +148,7 @@ function PoolCard({ other }: { other: UiToken }) {
           {loading ? (
             <Skeleton width="9em" />
           ) : (
-            <span data-testid={`reserves-${other.symbol}`}>
+            <span data-testid={`reserves-${id}`}>
               {data && (rX > 0n || rY > 0n) ? (
                 <>
                   {`${formatAmount(rX, x.decimals)} ${x.symbol}`}{' '}
@@ -163,7 +166,7 @@ function PoolCard({ other }: { other: UiToken }) {
         </span>
         <span className="num">
           <span className="cell-label">Your share</span>
-          <span data-testid={`share-${other.symbol}`}>{data && supply > 0n ? formatPercent(lpBalance, supply, 4) : '—'}</span>
+          <span data-testid={`share-${id}`}>{data && supply > 0n ? formatPercent(lpBalance, supply, 4) : '—'}</span>
         </span>
         <span className="num">
           <span className="cell-label">Your position</span>
@@ -179,18 +182,18 @@ function PoolCard({ other }: { other: UiToken }) {
           )}
         </span>
         <span className="row-actions">
-          <button type="button" className={`button button-small ${panel === 'add' ? 'button-primary' : ''}`} aria-expanded={panel === 'add'} aria-label={`Add liquidity to the ${name} pool`} onClick={() => toggle('add')} data-testid={`add-${other.symbol}`}>
+          <button type="button" className={`button button-small ${panel === 'add' ? 'button-primary' : ''}`} aria-expanded={panel === 'add'} aria-label={`Add liquidity to the ${name} pool`} onClick={() => toggle('add')} data-testid={`add-${id}`}>
             <PlusIcon />
             Add
           </button>
-          <button type="button" className="button button-small" aria-expanded={panel === 'remove'} aria-label={`Remove liquidity from the ${name} pool`} disabled={lpBalance === 0n} onClick={() => toggle('remove')} data-testid={`remove-${other.symbol}`}>
+          <button type="button" className="button button-small" aria-expanded={panel === 'remove'} aria-label={`Remove liquidity from the ${name} pool`} disabled={lpBalance === 0n} onClick={() => toggle('remove')} data-testid={`remove-${id}`}>
             <MinusIcon />
             Remove
           </button>
         </span>
       </div>
-      {panel === 'add' && data ? <AddLiquidity other={other} pool={data} /> : null}
-      {panel === 'remove' && data ? <RemoveLiquidity other={other} pool={data} lpBalance={lpBalance} /> : null}
+      {panel === 'add' && data ? <AddLiquidity base={x} other={other} pool={data} /> : null}
+      {panel === 'remove' && data ? <RemoveLiquidity base={x} other={other} pool={data} lpBalance={lpBalance} id={id} /> : null}
     </section>
   )
 }
@@ -206,14 +209,14 @@ function orderAmounts(pool: PoolInfo, x: UiToken, amounts: readonly [bigint, big
   return pool.token0.toLowerCase() === x.pathAddress.toLowerCase() ? [amounts[0], amounts[1]] : [amounts[1], amounts[0]]
 }
 
-function AddLiquidity({ other, pool }: { other: UiToken; pool: PoolInfo }) {
+function AddLiquidity({ base, other, pool }: { base: UiToken; other: UiToken; pool: PoolInfo }) {
   const wagmi = useConfig()
   const tokens = useTokens()
   const amm = useAmmAddresses() as { factory: Address; router: Address }
   const { settings } = useSettings()
   const wallet = useWallet()
   const flow = useTxFlow()
-  const x = tokens.oxmr
+  const x = base
   const [connectOpen, setConnectOpen] = useState(false)
   const [useNative, setUseNative] = useState(true)
   const [textX, setTextX] = useState('')
@@ -411,14 +414,14 @@ function AddLiquidity({ other, pool }: { other: UiToken; pool: PoolInfo }) {
   )
 }
 
-function RemoveLiquidity({ other, pool, lpBalance }: { other: UiToken; pool: PoolInfo; lpBalance: bigint }) {
+function RemoveLiquidity({ base, other, pool, lpBalance, id }: { base: UiToken; other: UiToken; pool: PoolInfo; lpBalance: bigint; id: string }) {
   const wagmi = useConfig()
   const tokens = useTokens()
   const amm = useAmmAddresses() as { factory: Address; router: Address }
   const { settings } = useSettings()
   const wallet = useWallet()
   const flow = useTxFlow()
-  const x = tokens.oxmr
+  const x = base
   const [percent, setPercent] = useState(50)
   const [useNative, setUseNative] = useState(true)
   const canNative = other.role === 'weth' && tokens.native !== null
@@ -473,11 +476,11 @@ function RemoveLiquidity({ other, pool, lpBalance }: { other: UiToken; pool: Poo
       }}
     >
       <div className="stack">
-      <label htmlFor={`pct-${other.symbol}`} className="row-between">
+      <label htmlFor={`pct-${id}`} className="row-between">
         <span className="secondary">Amount to remove</span>
         <strong className="tabular big-figure" data-testid="remove-percent">{percent}%</strong>
       </label>
-      <input id={`pct-${other.symbol}`} type="range" min={1} max={100} value={percent} onChange={(e) => setPercent(Number(e.target.value))} />
+      <input id={`pct-${id}`} type="range" min={1} max={100} value={percent} onChange={(e) => setPercent(Number(e.target.value))} />
       <div className="chips">
         {[25, 50, 75, 100].map((p) => (
           <button key={p} type="button" className="chip" aria-pressed={percent === p} onClick={() => setPercent(p)} data-testid={`pct-${p}`}>

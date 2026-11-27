@@ -1,12 +1,16 @@
 // End-to-end scenarios of SPEC 5.7, run in a fixed order against the running devnet.
 // Scenario N may use state left by earlier ones (the "alice" account holds OXMR from scenario 1).
-// The destructive scenario (10) runs last.
+// The destructive scenario (10) runs last; scenario 11 (lending) stands before it in this file.
 import {
   cdpEngineAbi,
   depositSwapperAbi,
   factoryAbi,
+  lendLensAbi,
+  lendRouterAbi,
   limitOrdersAbi,
   lpVotesAbi,
+  morphoAbi,
+  morphoEventsAbi,
   pairAbi,
   poolGovernorAbi,
   ousdAbi,
@@ -22,9 +26,16 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { validateAddress } from '@xmrdex/xmr-utils';
 import { beforeAll, describe, expect, test } from 'vitest';
 import {
+  actorFromKey,
   approve,
   balanceOf,
   contract,
+  GUARDIAN_KEY,
+  LP_KEY,
+  restoreOracle,
+  revertReason,
+  timelockSalt,
+  withProposer,
   depositAddress,
   depositAndWaitMint,
   mineXmr,
@@ -223,7 +234,8 @@ describe('OPEN XMR DEX end to end', () => {
       address: orders,
       abi: limitOrdersAbi,
       functionName: 'placeOrder',
-      args: [oxmr, dai, amountIn, minOut, BigInt(Math.floor(Date.now() / 1000) + 86_400 * 30), feeBps],
+      // thirty days on the chain's clock (the devnet clock runs ahead of the wall clock: the scenarios move it)
+      args: [oxmr, dai, amountIn, minOut, (await pub.getBlock()).timestamp + 86_400n * 30n, feeBps],
     });
     expect(await read<boolean>(orders, limitOrdersAbi, 'isExecutable', [id])).toBe(false);
     await new Promise((r) => setTimeout(r, 12_000));
@@ -254,7 +266,7 @@ describe('OPEN XMR DEX end to end', () => {
     expect(await balanceOf(pair, TREASURY)).toBeGreaterThan(0n);
   });
 
-  test('6  LP stakes, proposes a pool, votes, queues, executes; the pool exists', async () => {
+  test('6  LP stakes, proposes a pool, votes, queues, executes; the pool exists (quorum floor, threshold, proposer suffix, snapshot, guardian)', async () => {
     const oxmr = tokenAddress(cfg, 'OXMR');
     const dai = tokenAddress(cfg, 'DAI');
     const usdc = tokenAddress(cfg, 'USDC');
@@ -294,8 +306,34 @@ describe('OPEN XMR DEX end to end', () => {
     }
     expect(await read<Address>(factory, factoryAbi, 'getPair', [tokenA, tokenB])).toBe(zero);
     const calldata = encodeFunctionData({ abi: factoryAbi, functionName: 'createPair', args: [tokenA, tokenB] });
-    const description = `e2e: create the ${label} pool ${Date.now()}`;
+    // The launch rules (SPEC D26): the launch liquidity is staked, there is a quorum floor and a proposal threshold.
+    const lpAccount = actorFromKey(LP_KEY);
+    const guardian = actorFromKey(GUARDIAN_KEY);
+    const timelock = contract(cfg, 'timelock');
+    expect(cfg.contracts.timelockGuardian).toBe(guardian.address);
+    const floor = await read<bigint>(governor, poolGovernorAbi, 'quorumFloor', []);
+    const threshold = await read<bigint>(governor, poolGovernorAbi, 'proposalThreshold');
+    expect(floor).toBeGreaterThan(0n);
+    expect(threshold).toBeGreaterThan(0n);
+    expect(await read<bigint>(lpVotes, lpVotesAbi, 'getVotes', [lpAccount.address])).toBeGreaterThan(floor); // the bootstrap stake
+    const aliceVotes = await read<bigint>(lpVotes, lpVotesAbi, 'getVotes', [alice.address]);
+    expect(aliceVotes).toBeGreaterThanOrEqual(threshold); // about 180 USD of liquidity against a threshold of 50 USD
+    // one vote unit is one piconero of pool value: 0.3 XMR and its DAI are worth 0.6 XMR
+    // at the launch price; the pool price has moved since (scenarios 2 and 5, earlier runs), which moves this figure
+    // with the square root of the price change, so the bounds are wide
+    expect(aliceVotes).toBeGreaterThan(toPico('0.3'));
+    expect(aliceVotes).toBeLessThan(toPico('1.2'));
+
+    const plain = `e2e: create the ${label} pool ${Date.now()}`;
+    const description = withProposer(plain, alice.address);
     const args = [[factory], [0n], [calldata], description] as const;
+    // without the proposer suffix, or with somebody else's, the governor refuses; so does an account below the threshold
+    expect(await revertReason(alice.address, { address: governor, abi: poolGovernorAbi, functionName: 'propose', args: [[factory], [0n], [calldata], plain] })).toMatch(/GovernorRestrictedProposer/);
+    expect(await revertReason(guardian.address, { address: governor, abi: poolGovernorAbi, functionName: 'propose', args })).toMatch(/GovernorRestrictedProposer/);
+    const nobody = await newFundedActor();
+    expect(
+      await revertReason(nobody.address, { address: governor, abi: poolGovernorAbi, functionName: 'propose', args: [[factory], [0n], [calldata], withProposer(plain, nobody.address)] }),
+    ).toMatch(/GovernorInsufficientProposerVotes/);
     await send(alice, { address: governor, abi: poolGovernorAbi, functionName: 'propose', args });
     const descriptionHash = keccak256(toBytes(description));
     const id = await read<bigint>(governor, poolGovernorAbi, 'getProposalId', [[factory], [0n], [calldata], descriptionHash]);
@@ -307,7 +345,35 @@ describe('OPEN XMR DEX end to end', () => {
 
     await warpKeepingOracle(cfg, alice, delay + 2);
     expect(await state()).toBe(1); // Active
+    // The snapshot rule: voting power is the stake at the snapshot. A stake made now (OUSD/DAI liquidity, minted
+    // through the PSM) is real and counts for later proposals, but has no vote on this one.
+    const snapshot = await read<bigint>(governor, poolGovernorAbi, 'proposalSnapshot', [id]);
+    const late = await newFundedActor();
+    const ousdToken = contract(cfg, 'ousd');
+    const psmAddress = contract(cfg, 'psm');
+    const ousdDai = await read<Address>(factory, factoryAbi, 'getPair', [ousdToken, dai]);
+    expect(ousdDai).not.toBe(zero);
+    await approve(late, dai, psmAddress, 2n ** 255n);
+    await send(late, { address: psmAddress, abi: psmAbi, functionName: 'swapDaiForOusd', args: [1_010n * 10n ** 18n, late.address] });
+    await approve(late, dai, router, 2n ** 255n);
+    await approve(late, ousdToken, router, 2n ** 255n);
+    await send(late, { address: router, abi: routerAbi, functionName: 'addLiquidity', args: [ousdToken, dai, 1_000n * 10n ** 18n, 1_000n * 10n ** 18n, 0n, 0n, late.address, deadline()] });
+    const lateLp = await balanceOf(ousdDai, late.address);
+    await approve(late, ousdDai, lpVotes, lateLp);
+    await send(late, { address: lpVotes, abi: lpVotesAbi, functionName: 'stake', args: [ousdDai, lateLp] });
+    expect(await read<bigint>(lpVotes, lpVotesAbi, 'votingUnits', [late.address])).toBeGreaterThan(aliceVotes); // about 2,000 USD
+    expect(await read<bigint>(governor, poolGovernorAbi, 'getVotes', [late.address, snapshot])).toBe(0n);
+    await send(late, { address: governor, abi: poolGovernorAbi, functionName: 'castVote', args: [id, 0] }); // Against, with zero weight
+    const tally = await read<readonly [bigint, bigint, bigint]>(governor, poolGovernorAbi, 'proposalVotes', [id]);
+    expect(tally[0]).toBe(0n);
+
     await send(alice, { address: governor, abi: poolGovernorAbi, functionName: 'castVote', args: [id, 1] });
+    // alice alone is far below the quorum (the larger of 4% of the staked units and the floor): without the launch
+    // liquidity's vote the proposal would be defeated
+    const quorum = await read<bigint>(governor, poolGovernorAbi, 'quorum', [snapshot]);
+    expect(quorum).toBeGreaterThanOrEqual(floor);
+    expect(await read<bigint>(governor, poolGovernorAbi, 'getVotes', [alice.address, snapshot])).toBeLessThan(quorum);
+    await send(lpAccount, { address: governor, abi: poolGovernorAbi, functionName: 'castVote', args: [id, 1] });
     await warpKeepingOracle(cfg, alice, period + 2);
     expect(await state()).toBe(4); // Succeeded
     await send(alice, { address: governor, abi: poolGovernorAbi, functionName: 'queue', args: [[factory], [0n], [calldata], descriptionHash] });
@@ -318,6 +384,35 @@ describe('OPEN XMR DEX end to end', () => {
     const created = await read<Address>(factory, factoryAbi, 'getPair', [tokenA, tokenB]);
     expect(created).not.toBe(zero);
     expect(await read<Address>(created, pairAbi, 'factory')).toBe(factory);
+
+    // The guardian: a second proposal passes and is queued, the guardian cancels it in the timelock, and it can
+    // never run. (It would re-rate the new pool for voting; any passed proposal would do.)
+    const calldata2 = encodeFunctionData({ abi: lpVotesAbi, functionName: 'setPair', args: [created, 10n ** 18n] });
+    const description2 = withProposer(`e2e: list the ${label} pool for voting ${Date.now()}`, alice.address);
+    const hash2 = keccak256(toBytes(description2));
+    await send(alice, { address: governor, abi: poolGovernorAbi, functionName: 'propose', args: [[lpVotes], [0n], [calldata2], description2] });
+    const id2 = await read<bigint>(governor, poolGovernorAbi, 'getProposalId', [[lpVotes], [0n], [calldata2], hash2]);
+    await warpKeepingOracle(cfg, alice, delay + 2);
+    await send(lpAccount, { address: governor, abi: poolGovernorAbi, functionName: 'castVote', args: [id2, 1] });
+    await warpKeepingOracle(cfg, alice, period + 2);
+    await send(alice, { address: governor, abi: poolGovernorAbi, functionName: 'queue', args: [[lpVotes], [0n], [calldata2], hash2] });
+    expect(await read<number>(governor, poolGovernorAbi, 'state', [id2])).toBe(5); // Queued
+    const opId = await read<Hex>(timelock, timelockAbi, 'hashOperationBatch', [[lpVotes], [0n], [calldata2], `0x${'00'.repeat(32)}`, timelockSalt(governor, hash2)]);
+    expect(await read<boolean>(timelock, timelockAbi, 'isOperationPending', [opId])).toBe(true);
+    // nobody but the guardian (and the governor) can cancel; the guardian holds the canceller role and no other
+    expect(await revertReason(alice.address, { address: timelock, abi: timelockAbi, functionName: 'cancel', args: [opId] })).toMatch(/AccessControlUnauthorizedAccount/);
+    for (const [role, held] of [['CANCELLER_ROLE', true], ['PROPOSER_ROLE', false], ['EXECUTOR_ROLE', false], ['DEFAULT_ADMIN_ROLE', false]] as const) {
+      const h = await read<Hex>(timelock, timelockAbi, role);
+      expect(await read<boolean>(timelock, timelockAbi, 'hasRole', [h, guardian.address]), role).toBe(held);
+    }
+    await postJson(`${URLS.devtools}/faucet/evm`, { address: guardian.address }); // gas for the guardian
+    await send(guardian, { address: timelock, abi: timelockAbi, functionName: 'cancel', args: [opId] });
+    expect(await read<number>(governor, poolGovernorAbi, 'state', [id2])).toBe(2); // Canceled
+    await warpKeepingOracle(cfg, alice, timelockDelay + 2);
+    expect(await revertReason(alice.address, { address: governor, abi: poolGovernorAbi, functionName: 'execute', args: [[lpVotes], [0n], [calldata2], hash2] })).toMatch(/GovernorUnexpectedProposalState/);
+    expect(await read<bigint>(lpVotes, lpVotesAbi, 'weight', [created])).toBe(0n); // the cancelled proposal changed nothing
+    // a token that is not a pair of the factory cannot be listed for voting, even by the timelock itself
+    expect(await revertReason(timelock, { address: lpVotes, abi: lpVotesAbi, functionName: 'setPair', args: [dai, 10n ** 18n] })).toMatch(/LpVotesInvalidPair/);
   });
 
   test('7  borrow OUSD, price drop, liquidation; PSM both ways', async () => {
@@ -519,11 +614,17 @@ describe('OPEN XMR DEX end to end', () => {
     const quoteHalf = (await read<readonly bigint[]>(contract(cfg, 'router'), routerAbi, 'getAmountsOut', [toPico('0.5'), [tokenAddress(cfg, 'OXMR'), dai]]))[1]!;
     const minOutPerXmr = quoteHalf; // = 2 x quote(0.5 XMR) / 2: at most half of the expected output per XMR
     const before = await balanceOf(dai, beneficiary);
+    // the intent is valid for a day and names the devnet keeper (the address the app reads from config.json)
+    const keeper = cfg.depositSwap?.keeper;
+    expect(keeper).toMatch(/^0x[0-9a-fA-F]{40}$/);
+    const headStart = Number(await read<number>(swapper, depositSwapperAbi, 'headStart'));
+    expect(headStart).toBeGreaterThan(0);
+    const validUntil = (await pub.getBlock()).timestamp + 86_400n;
     const receipt = await send(user, {
       address: swapper,
       abi: depositSwapperAbi,
       functionName: 'createIntent',
-      args: [beneficiary, dai, minOutPerXmr, false],
+      args: [beneficiary, dai, minOutPerXmr, false, validUntil, keeper],
     });
     expect(receipt.status).toBe('success');
     const route = Number(await read<number>(contract(cfg, 'bridge'), xmrBridgeAbi, 'nextRouteIndex')) - 1;
@@ -536,6 +637,43 @@ describe('OPEN XMR DEX end to end', () => {
     await waitFor('DAI at the beneficiary', async () => (await balanceOf(dai, beneficiary)) > before, 15 * 60_000, 3000);
     expect((await balanceOf(dai, beneficiary)) - before).toBeGreaterThanOrEqual(minOutPerXmr / 2n); // 0.5 XMR at the limit or better
     expect(await read<bigint>(swapper, depositSwapperAbi, 'pending', [route])).toBe(0n); // nothing of this route is left in the swapper
+    // it was the named keeper that ran the swap (inside the head start nobody else may)
+    const executed = await pub.getContractEvents({ address: swapper, abi: depositSwapperAbi as Abi, eventName: 'Executed', args: { routeIndex: route }, fromBlock: 0n });
+    expect(executed).toHaveLength(1);
+    expect((executed[0]!.args as { caller: Address }).caller.toLowerCase()).toBe(keeper!.toLowerCase());
+
+    // A second intent without a keeper, valid for one hour: inside the head start a stranger cannot run the swap;
+    // after the expiry nobody can at the old limit, and the beneficiary swaps with a fresh minimum.
+    const owner = await newFundedActor();
+    const validUntil2 = (await pub.getBlock()).timestamp + 3600n;
+    const zeroAddress = '0x0000000000000000000000000000000000000000';
+    await send(user, { address: swapper, abi: depositSwapperAbi, functionName: 'createIntent', args: [owner.address, dai, minOutPerXmr, false, validUntil2, zeroAddress] });
+    const route2 = Number(await read<number>(contract(cfg, 'bridge'), xmrBridgeAbi, 'nextRouteIndex')) - 1;
+    // the app's rule (review finding L-2): a deposit address is only derived for a route with an IntentCreated event
+    const created = await pub.getContractEvents({ address: swapper, abi: depositSwapperAbi as Abi, eventName: 'IntentCreated', args: { routeIndex: route2 }, fromBlock: 0n });
+    expect(created).toHaveLength(1);
+    expect((created[0]!.args as { validUntil: bigint }).validUntil).toBe(validUntil2);
+    await waitRouteReady(cfg, route2);
+    await postJson(`${URLS.devtools}/faucet/xmr`, { address: depositAddress(keys, route2), amount: '0.5' });
+    await mineXmr(cfg.monero.confirmations + 2);
+    await waitFor('OXMR for the second intent', async () => (await read<bigint>(swapper, depositSwapperAbi, 'pending', [route2])) > 0n, 15 * 60_000, 3000);
+    expect(await read<bigint>(swapper, depositSwapperAbi, 'pending', [route2])).toBe(toPico('0.5'));
+    expect(await read<boolean>(swapper, depositSwapperAbi, 'canExecute', [route2, user.address])).toBe(false);
+    expect(await read<boolean>(swapper, depositSwapperAbi, 'canExecute', [route2, owner.address])).toBe(true);
+    expect(await revertReason(user.address, { address: swapper, abi: depositSwapperAbi, functionName: 'execute', args: [route2] })).toMatch(/HeadStartActive/);
+    expect(await revertReason(user.address, { address: swapper, abi: depositSwapperAbi, functionName: 'withdrawUnswapped', args: [route2] })).toMatch(/NotBeneficiary/);
+    // one jump past the expiry (the head start, which would have opened the swap to everybody, is inside the jump)
+    await warp(3700);
+    await restoreOracle(cfg, alice);
+    for (const who of [user.address, owner.address, keeper!]) {
+      expect(await revertReason(who, { address: swapper, abi: depositSwapperAbi, functionName: 'execute', args: [route2] })).toMatch(/IntentExpired/);
+    }
+    expect(await revertReason(user.address, { address: swapper, abi: depositSwapperAbi, functionName: 'executeAsBeneficiary', args: [route2, 1n] })).toMatch(/NotBeneficiary/);
+    const fresh = (await read<readonly bigint[]>(contract(cfg, 'router'), routerAbi, 'getAmountsOut', [toPico('0.5'), [tokenAddress(cfg, 'OXMR'), dai]]))[1]!;
+    const ownerBefore = await balanceOf(dai, owner.address);
+    await send(owner, { address: swapper, abi: depositSwapperAbi, functionName: 'executeAsBeneficiary', args: [route2, (fresh * 99n) / 100n] });
+    expect((await balanceOf(dai, owner.address)) - ownerBefore).toBeGreaterThanOrEqual((fresh * 99n) / 100n);
+    expect(await read<bigint>(swapper, depositSwapperAbi, 'pending', [route2])).toBe(0n);
   });
 
   test('9  withdrawal to an invalid Monero address is refunded', async () => {
@@ -558,6 +696,217 @@ describe('OPEN XMR DEX end to end', () => {
   // The signer set and threshold are read from the bridge: one signer (threshold 1) on the default devnet,
   // three (2-of-3) with DEVNET_SIGNERS=3. "Stolen keys" are threshold-many devnet signer keys used outside the
   // signer processes; with one signer that is the running signer's own key.
+  // Scenario 11 stands here, before the destructive scenario 10, which must stay last.
+  test('11 lending market: supply DAI, lock OXMR and borrow at the 50% limit (not above), interest, price drop and liquidation, full repay, the supplier ends with more', async () => {
+    const oxmr = tokenAddress(cfg, 'OXMR');
+    const dai = tokenAddress(cfg, 'DAI');
+    const router = contract(cfg, 'router');
+    const morpho = contract(cfg, 'morpho');
+    const lendRouter = contract(cfg, 'lendRouter');
+    const lens = contract(cfg, 'lendLens');
+    const market = cfg.lend?.markets.find((m) => m.loanToken === 'DAI');
+    expect(market, 'config.json lists no DAI lending market').toBeDefined();
+    const id = market!.id;
+    const E18 = 10n ** 18n;
+    const MAX = 2n ** 256n - 1n;
+    const noSig = { deadline: 0n, v: 0, r: `0x${'00'.repeat(32)}`, s: `0x${'00'.repeat(32)}` };
+    const noPermit = { value: 0n, ...noSig };
+
+    interface MarketView {
+      params: { loanToken: Address; collateralToken: Address; oracle: Address; irm: Address; lltv: bigint };
+      totalSupplyAssets: bigint;
+      totalBorrowAssets: bigint;
+      utilization: bigint;
+      borrowApy: bigint;
+      supplyApy: bigint;
+      oracleValid: boolean;
+      collateralPriceE18: bigint;
+      lltv: bigint;
+      borrowLtv: bigint;
+      liquidationIncentiveFactor: bigint;
+    }
+    interface PositionView {
+      supplyAssets: bigint;
+      collateral: bigint;
+      borrowAssets: bigint;
+      healthFactor: bigint;
+      maxBorrow: bigint;
+      liquidationPriceE18: bigint;
+      liquidatable: boolean;
+      routerAuthorized: boolean;
+    }
+    const marketView = () => read<MarketView>(lens, lendLensAbi, 'getMarket', [id]);
+    const positionOf = (who: Address) => read<PositionView>(lens, lendLensAbi, 'getPosition', [id, who, lendRouter]);
+
+    await restoreOracle(cfg, alice);
+    const m0 = await marketView();
+    expect(m0.oracleValid).toBe(true);
+    expect(m0.params.loanToken).toBe(dai);
+    expect(m0.params.collateralToken).toBe(oxmr);
+    expect(m0.params.oracle).toBe(market!.oracle);
+    expect(m0.lltv).toBe((667n * E18) / 1000n); // liquidation at 66.7%
+    expect(m0.borrowLtv).toBe(E18 / 2n); // the router's borrow limit: 50%
+    const params = m0.params;
+    // the owner of the market contract is the governance timelock
+    expect(await read<Address>(morpho, morphoAbi, 'owner')).toBe(contract(cfg, 'timelock'));
+
+    // 1. a supplier puts in 5,000 DAI through the router
+    const supplier = await newFundedActor();
+    const supplied = 5_000n * E18;
+    await approve(supplier, dai, lendRouter, supplied);
+    await send(supplier, { address: lendRouter, abi: lendRouterAbi, functionName: 'supply', args: [params, supplied, noPermit] });
+    expect((await positionOf(supplier.address)).supplyAssets).toBeGreaterThanOrEqual(supplied - 1n); // rounding: at most one base unit
+    expect((await marketView()).totalSupplyAssets - m0.totalSupplyAssets).toBeGreaterThanOrEqual(supplied - 1n);
+
+    // 2. carol locks 4 OXMR and borrows through the router: above the 50% limit it reverts, just under it works
+    const collateral = toPico('4');
+    await ensureOxmr(carol, collateral);
+    expect((await positionOf(carol.address)).routerAuthorized).toBe(false);
+    await send(carol, { address: morpho, abi: morphoAbi, functionName: 'setAuthorization', args: [lendRouter, true] }); // once
+    expect((await positionOf(carol.address)).routerAuthorized).toBe(true);
+    await approve(carol, oxmr, lendRouter, collateral);
+    const price = (await marketView()).collateralPriceE18; // DAI (1e18) per XMR
+    const limit = (collateral * price) / (2n * 10n ** 12n); // 50% of the collateral value, in DAI base units
+    expect(
+      await revertReason(carol.address, { address: lendRouter, abi: lendRouterAbi, functionName: 'supplyCollateralAndBorrow', args: [params, collateral, (limit * 101n) / 100n, carol.address, noPermit, noSig] }),
+    ).toMatch(/AboveBorrowLtv/);
+    const borrowed = (limit * 995n) / 1000n; // 49.75% loan to value
+    const carolDai = await balanceOf(dai, carol.address);
+    await send(carol, { address: lendRouter, abi: lendRouterAbi, functionName: 'supplyCollateralAndBorrow', args: [params, collateral, borrowed, carol.address, noPermit, noSig] });
+    expect((await balanceOf(dai, carol.address)) - carolDai).toBe(borrowed);
+    const p1 = await positionOf(carol.address);
+    expect(p1.collateral).toBe(collateral);
+    expect(p1.borrowAssets).toBeGreaterThanOrEqual(borrowed);
+    expect(p1.liquidatable).toBe(false);
+    expect(p1.healthFactor).toBeGreaterThan(E18); // 66.7 / 49.75 = 1.34
+    expect(p1.healthFactor).toBeLessThan((14n * E18) / 10n);
+    expect(p1.liquidationPriceE18).toBeLessThan(price);
+    // borrowing more through the router is refused as well: the position is at the limit
+    expect(
+      await revertReason(carol.address, { address: lendRouter, abi: lendRouterAbi, functionName: 'supplyCollateralAndBorrow', args: [params, 0n, limit / 50n, carol.address, noPermit, noSig] }),
+    ).toMatch(/AboveBorrowLtv/);
+    // a second, small borrower who stays healthy through the price drop: alice, 0.2 OXMR at 20% loan to value
+    const smallCollateral = toPico('0.2');
+    await ensureOxmr(alice, smallCollateral);
+    await send(alice, { address: morpho, abi: morphoAbi, functionName: 'setAuthorization', args: [lendRouter, true] });
+    await approve(alice, oxmr, lendRouter, smallCollateral);
+    const smallBorrow = (smallCollateral * price) / (5n * 10n ** 12n);
+    await send(alice, { address: lendRouter, abi: lendRouterAbi, functionName: 'supplyCollateralAndBorrow', args: [params, smallCollateral, smallBorrow, alice.address, noPermit, noSig] });
+
+    // 3. thirty days pass: interest accrues to the supplier and is owed by the borrowers
+    const m1 = await marketView();
+    expect(m1.utilization).toBeGreaterThan(0n);
+    expect(m1.borrowApy).toBeGreaterThan(E18 / 100n); // above the 1% base rate
+    expect(m1.borrowApy).toBeLessThan((8n * E18) / 100n); // below the kink: under 7% plus compounding
+    expect(m1.supplyApy).toBeGreaterThan(0n);
+    await warp(30 * 86_400);
+    await restoreOracle(cfg, alice);
+    const sup1 = (await positionOf(supplier.address)).supplyAssets;
+    const debt1 = (await positionOf(carol.address)).borrowAssets;
+    expect(sup1).toBeGreaterThan(supplied);
+    expect(debt1).toBeGreaterThan(borrowed);
+    // the borrowers owe what the suppliers earn (no fee is switched on): growth of the debts = growth of the supply
+    const m2 = await marketView();
+    expect(m2.totalBorrowAssets - m1.totalBorrowAssets).toBe(m2.totalSupplyAssets - m1.totalSupplyAssets);
+    // thirty days at 1% to 8% a year on carol's debt
+    expect(debt1 - borrowed).toBeGreaterThan((borrowed * 30n) / (365n * 100n));
+    expect(debt1 - borrowed).toBeLessThan((borrowed * 8n * 31n) / (365n * 100n));
+
+    // 4. the price falls until carol's position can be liquidated (debt above 66.7% of the collateral value)
+    const pair = await read<Address>(contract(cfg, 'factory'), factoryAbi, 'getPair', [oxmr, dai]);
+    const oxmrIs0 = (await read<Address>(pair, pairAbi, 'token0')).toLowerCase() === oxmr.toLowerCase();
+    const target = (await positionOf(carol.address)).liquidationPriceE18;
+    expect(target).toBeGreaterThan(0n);
+    await approve(carol, oxmr, router, 2n ** 255n);
+    const trail: string[] = [];
+    let liquidatable = (await positionOf(carol.address)).liquidatable;
+    expect(liquidatable).toBe(false);
+    // a healthy position cannot be liquidated
+    const liquidator = await newFundedActor();
+    await approve(liquidator, dai, morpho, 2n ** 255n);
+    expect(await revertReason(liquidator.address, { address: morpho, abi: morphoAbi, functionName: 'liquidate', args: [params, carol.address, 1n, 0n, '0x'] })).toMatch(/position is healthy/);
+    for (let i = 0; i < 20 && !liquidatable; i++) {
+      const [r0, r1] = await read<readonly [bigint, bigint, number]>(pair, pairAbi, 'getReserves');
+      const [resX, resD] = oxmrIs0 ? [r0, r1] : [r1, r0];
+      const spot = (resD * 10n ** 12n) / resX;
+      const mv = await marketView();
+      trail.push(`step ${i}: spot ${spot}, market price ${mv.collateralPriceE18} valid=${mv.oracleValid}, target ${target}`);
+      if (spot > (target * 95n) / 100n) {
+        // sell OXMR: at most 15% down per step (the oracle follows a limited move per window), towards 95% of the target
+        let wanted = (target * 95n) / 100n;
+        if (wanted < (spot * 85n) / 100n) wanted = (spot * 85n) / 100n;
+        const ratio = Number(wanted) / Number(spot);
+        const dx = BigInt(Math.floor(Number(resX) * (1 / Math.sqrt(ratio) - 1))) + 1n;
+        await ensureOxmr(carol, dx);
+        await send(carol, { address: router, abi: routerAbi, functionName: 'swapExactTokensForTokens', args: [dx, 0n, [oxmr, dai], carol.address, deadline()] });
+      }
+      await warp(650);
+      await refreshOracle(cfg, alice);
+      await warp(650);
+      await refreshOracle(cfg, alice);
+      liquidatable = (await positionOf(carol.address)).liquidatable;
+    }
+    expect(liquidatable, `the lending position never became liquidatable: ${trail.slice(-6).join(' | ')}`).toBe(true);
+    expect((await positionOf(carol.address)).healthFactor).toBeLessThan(E18);
+    expect((await positionOf(alice.address)).liquidatable).toBe(false); // the small position is still healthy
+
+    // 5. a third account liquidates: it repays carol's whole debt and receives collateral worth the debt plus the bonus
+    const [, borrowShares, lockedBefore] = await read<readonly [bigint, bigint, bigint]>(morpho, morphoAbi, 'position', [id, carol.address]);
+    expect(lockedBefore).toBe(collateral);
+    const liqDai = await balanceOf(dai, liquidator.address);
+    const liqOxmr = await balanceOf(oxmr, liquidator.address);
+    const mPrice = (await marketView()).collateralPriceE18;
+    const liqReceipt = await send(liquidator, { address: morpho, abi: morphoAbi, functionName: 'liquidate', args: [params, carol.address, 0n, borrowShares, '0x'] });
+    const liqEvents = parseEventLogs({ abi: morphoEventsAbi as Abi, logs: liqReceipt.logs, eventName: 'Liquidate' }) as unknown as {
+      args: { borrower: Address; repaidAssets: bigint; seizedAssets: bigint; badDebtAssets: bigint };
+    }[];
+    expect(liqEvents).toHaveLength(1);
+    const { repaidAssets, seizedAssets, badDebtAssets } = liqEvents[0]!.args;
+    expect(liqEvents[0]!.args.borrower).toBe(carol.address);
+    expect(badDebtAssets).toBe(0n); // nothing falls on the suppliers
+    expect(liqDai - (await balanceOf(dai, liquidator.address))).toBe(repaidAssets);
+    expect((await balanceOf(oxmr, liquidator.address)) - liqOxmr).toBe(seizedAssets);
+    expect(repaidAssets).toBeGreaterThanOrEqual(debt1);
+    // the seized OXMR is worth the repaid DAI times the incentive factor (1.11) at the market's price, to 0.1%
+    const seizedValue = (seizedAssets * mPrice) / 10n ** 12n;
+    const expectedValue = (repaidAssets * m0.liquidationIncentiveFactor) / E18;
+    const off = seizedValue > expectedValue ? seizedValue - expectedValue : expectedValue - seizedValue;
+    expect(off * 1000n).toBeLessThan(expectedValue);
+    expect(seizedAssets).toBeLessThan(collateral); // the borrower keeps the rest
+    const afterLiq = await positionOf(carol.address);
+    expect(afterLiq.borrowAssets).toBe(0n);
+    expect(afterLiq.collateral).toBe(collateral - seizedAssets);
+    // carol takes her remaining collateral out
+    const carolOxmr = await balanceOf(oxmr, carol.address);
+    await send(carol, { address: morpho, abi: morphoAbi, functionName: 'withdrawCollateral', args: [params, afterLiq.collateral, carol.address, carol.address] });
+    expect((await balanceOf(oxmr, carol.address)) - carolOxmr).toBe(collateral - seizedAssets);
+
+    // 6. alice repays everything and unlocks everything in one transaction through the router
+    const aliceDebt = (await positionOf(alice.address)).borrowAssets;
+    expect(aliceDebt).toBeGreaterThan(smallBorrow);
+    await approve(alice, dai, lendRouter, aliceDebt * 2n);
+    const aliceDai = await balanceOf(dai, alice.address);
+    const aliceOxmr = await balanceOf(oxmr, alice.address);
+    await send(alice, { address: lendRouter, abi: lendRouterAbi, functionName: 'repayAndWithdrawCollateral', args: [params, MAX, MAX, alice.address, noPermit, noSig] });
+    const alicePaid = aliceDai - (await balanceOf(dai, alice.address));
+    expect(alicePaid).toBeGreaterThanOrEqual(aliceDebt);
+    expect(alicePaid - aliceDebt).toBeLessThan(E18 / 100n); // the interest of the few blocks in between
+    expect((await balanceOf(oxmr, alice.address)) - aliceOxmr).toBe(smallCollateral);
+    const aliceAfter = await positionOf(alice.address);
+    expect([aliceAfter.borrowAssets, aliceAfter.collateral]).toEqual([0n, 0n]);
+    expect(await balanceOf(dai, lendRouter)).toBe(0n); // the router keeps nothing
+    expect(await balanceOf(oxmr, lendRouter)).toBe(0n);
+
+    // 7. the supplier withdraws everything: more than was supplied
+    const [supplyShares] = await read<readonly [bigint, bigint, bigint]>(morpho, morphoAbi, 'position', [id, supplier.address]);
+    const supplierDai = await balanceOf(dai, supplier.address);
+    await send(supplier, { address: morpho, abi: morphoAbi, functionName: 'withdraw', args: [params, 0n, supplyShares, supplier.address, supplier.address] });
+    const withdrawn = (await balanceOf(dai, supplier.address)) - supplierDai;
+    expect(withdrawn).toBeGreaterThan(supplied);
+    expect(withdrawn).toBeGreaterThanOrEqual(sup1); // at least what the lens showed after the thirty days
+    expect((await positionOf(supplier.address)).supplyAssets).toBe(0n);
+  });
+
   test('10 forged large mint is vetoed and the bridge paused; unpause by proposal and delay; one signer pauses; a proposal needs threshold signatures', async () => {
     const oxmr = tokenAddress(cfg, 'OXMR');
     const bridge = contract(cfg, 'bridge');

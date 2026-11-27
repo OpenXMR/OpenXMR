@@ -8,6 +8,7 @@ import type { AppConfig } from '../config/schema'
 import { BorrowPage } from './BorrowPage'
 import { BridgePage } from './BridgePage'
 import { DevnetPage } from './DevnetPage'
+import { LendPage } from './LendPage'
 import { OrdersPage } from './OrdersPage'
 import { PoolsPage } from './PoolsPage'
 import { StatsPage } from './StatsPage'
@@ -33,6 +34,7 @@ export const PAGES: readonly PageDef[] = [
   { path: '/orders', label: 'Orders', component: OrdersPage, available: (c) => hasAmm(c) && has(c, 'limitOrders') },
   { path: '/vote', label: 'Vote', component: VotePage, available: (c) => hasAmm(c) && has(c, 'lpVotes', 'governor', 'timelock') },
   { path: '/borrow', label: 'Borrow', component: BorrowPage, available: (c) => has(c, 'cdpEngine', 'psm', 'ousd') && c.tokens.some((t) => t.role === 'ousd') && c.tokens.some((t) => t.role === 'dai') },
+  { path: '/lend', label: 'Lend', component: LendPage, available: (c) => has(c, 'morpho', 'lendRouter', 'lendLens', 'oxmr') && c.lend !== null && c.lend.markets.length > 0 },
   { path: '/stats', label: 'Stats', component: StatsPage, available: hasAmm },
   { path: '/devnet', label: 'Devnet', component: DevnetPage, available: (c) => c.devnet !== null },
 ]

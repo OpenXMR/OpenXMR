@@ -18,6 +18,8 @@ describe("config", () => {
     const c = parseConfig(base);
     expect(c.orders && c.intents && c.oracle).toBe(true);
     expect(c.liquidate).toBe(false);
+    expect(c.intentsNotice).toBe(true);
+    expect(parseConfig({ ...base, INTENTS_NOTICE: "0" }).intentsNotice).toBe(false);
     expect(c.statusPort).toBe(7300);
     expect(c.maxFeePerGas).toBe(100_000_000_000n);
   });
@@ -69,7 +71,7 @@ describe("config", () => {
 describe("deployments", () => {
   const addr = "0x" + "11".repeat(20);
   it("requires only what the enabled features need", () => {
-    const need = neededFields({ orders: false, intents: false, oracle: true, liquidate: false });
+    const need = neededFields({ orders: false, intents: false, oracle: true, liquidate: false, lendLiquidate: false });
     const d = parseDeployments(JSON.stringify({ chainId: 31337, oracle: addr }), need);
     expect(d.oracle).toBe(addr);
     expect(() => parseDeployments(JSON.stringify({ chainId: 31337 }), need)).toThrow("oracle");

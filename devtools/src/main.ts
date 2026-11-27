@@ -69,6 +69,7 @@ async function main(): Promise<void> {
         depositConfirmations: cfg.depositConfirmations,
         waitMs: cfg.bootstrapWaitMs,
         pollMs: 3000,
+        ousdDaiPerSide: cfg.ousdDaiPerSide,
       },
       ports,
       (m) => {
