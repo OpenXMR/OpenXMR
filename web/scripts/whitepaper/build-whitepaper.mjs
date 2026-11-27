@@ -137,20 +137,20 @@ const html = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<title>OPEN XMR DEX whitepaper</title>
+<title>OPEN XMR PriFi whitepaper</title>
 <style>
 ${css}
 </style>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the text</a>
-<header class="topbar"><div class="topbar-inner"><span class="brand"><svg class="brand-mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M4.6 13.6h14.8A7.6 7.6 0 0 1 4.6 13.6z" fill="currentColor"/></svg>OPEN XMR DEX</span><span class="topbar-note">Technical whitepaper</span></div></header>
+<header class="topbar"><div class="topbar-inner"><span class="brand"><svg class="brand-mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M4.6 13.6h14.8A7.6 7.6 0 0 1 4.6 13.6z" fill="currentColor"/></svg>OPEN XMR PriFi</span><span class="topbar-note">Technical whitepaper</span></div></header>
 <main id="main" class="doc">
 <h1>${inline(title)}</h1>
 <p class="lede">${subtitleMatch ? inline(subtitleMatch[1]) : ''}</p>
 ${body}
 </main>
-<footer class="footer"><div class="footer-inner">OPEN XMR DEX · GPL-3.0-or-later · The same text is in <code>WHITEPAPER.md</code> at the repository root.</div></footer>
+<footer class="footer"><div class="footer-inner">OPEN XMR PriFi · GPL-3.0-or-later · The same text is in <code>WHITEPAPER.md</code> at the repository root.</div></footer>
 </body>
 </html>
 `;

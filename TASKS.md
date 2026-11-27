@@ -1,4 +1,4 @@
-# OPEN XMR DEX — task list
+# OPEN XMR PriFi — task list
 
 **How to use this file**
 1. Take the first open task whose _needs_ are all `[x]`, set it to `[~]`, and build it to `SPEC.md` (if a task and the spec disagree, fix one of them in the same change and say so on the task line).

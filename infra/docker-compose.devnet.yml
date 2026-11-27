@@ -1,4 +1,4 @@
-# OPEN XMR DEX devnet: local Monero regtest chain, vault daemons, signers and a local EVM chain.
+# OPEN XMR PriFi devnet: local Monero regtest chain, vault daemons, signers and a local EVM chain.
 #
 # DEVNET ONLY. Nothing here is hardened: the RPC servers have no login, the coins are
 # regtest coins, Anvil uses its well-known test keys and the vault API tokens are fixed

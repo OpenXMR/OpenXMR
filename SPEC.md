@@ -1,6 +1,6 @@
-# OPEN XMR DEX — build specification (v0.1, testnet build)
+# OPEN XMR PriFi — build specification (v0.1, testnet build)
 
-Names were set by the owner on 2026-11-27: project **OPEN XMR DEX**, wrapped XMR **OXMR**, stablecoin **OUSD**, pool share token **OXD-LP**. Numbers marked *(default)* are changeable.
+Names were set by the owner on 2026-11-27: project **OPEN XMR PriFi** (first OPEN XMR DEX; renamed by the owner the same day), wrapped XMR **OXMR**, stablecoin **OUSD**, pool share token **OXD-LP**. Numbers marked *(default)* are changeable.
 This file is the single source of truth for everyone building a part of the system. If code and
 this file disagree, fix one of them in the same change and say so in `TASKS.md`.
 
@@ -39,7 +39,12 @@ Research behind these decisions is in `research/` (numbered reports, with source
 | D23 | Slogan: "Open-source DeFi for Monero: swap, borrow, and earn." |
 | D24 | Lending market (owner, 2026-11-27): Morpho Blue vendored unchanged; the 50% borrow limit is kept by the app's router, the market itself liquidates at 66.7%. **Testnet only** until a second, independent XMR price source exists; no mainnet lending market on the pool TWAP alone. Any future supply cap must be enforced in a contract, not in the app. Testnet rates: 1% a year at 0% use, 7% at 80% use. |
 | D25 | Mainnet phase 1 is strictly: bridge, pools (swap and liquidity), proof of reserves. Phase 2, after their own reviews and audit: limit orders, pool voting, OUSD, lending. The voting findings and a second XMR price source are closed before phase 2. |
-| D26 | Pool voting on mainnet: timelock delay 2 days, voting period 4 days, voting delay 1 day, an absolute minimum quorum worth 50,000 USD of pool value, proposal threshold worth 1,000 USD. A cancel-only guardian on the timelock: a separate 2-of-3 Safe with hardware wallets, never the bridge's server keys; the role can be renounced later. Voting power is taken from a snapshot before voting opens (already so; kept under test). |
+| D26 | Pool voting on mainnet: timelock delay 2 days, voting period 4 days, voting delay 1 day, an absolute minimum quorum worth 50,000 USD of pool value, proposal threshold worth 1,000 USD. A cancel-only guardian on the timelock: a separate 2-of-3 Safe whose owners are air-gapped cold wallets (D28), never the bridge's server keys; the role can be renounced later. Voting power is taken from a snapshot before voting opens (already so; kept under test). |
+| D27 | Project name **OPEN XMR PriFi** everywhere users see it (app, README, whitepaper), also as the short name in the top bar. Token symbols and token names stay (OXMR "Open Monero", OUSD "Open USD", OXD-LP "OPEN XMR LP"). Nothing may promise private swaps. |
+| D28 | No commercial hardware wallets. Testnet: ordinary hot wallets for the treasury and the guardian. Mainnet: cold wallets made by the owner on a fresh offline live-Linux USB (the same procedure as the ceremony machine for key C), seeds on paper, transactions signed offline. |
+| D29 | Phase 1 pool creation (`PAIR_CREATOR`): a 2-of-3 Safe (owners as in D28) holds the right to create pools and hands it to the voting timelock in phase 2. |
+| D30 | Public testnet runs on the owner's one PC: `docker-compose.testnet.yml` with machine A (signer, vault daemon, keeper, web) and machine B (signer, vault daemon) as separate containers on a private Docker network, one shared `monerod --stagenet`, and a temporary profile for machine C so that the 2-of-3 key ceremony and the recovery drill can be run locally. No WireGuard on the testnet. Mainnet stays at two separate VMs at two different providers. |
+| D31 | Signer and keeper are rewritten in Rust, so that machines A and B run compiled binaries with no Node.js and no npm at run time. Contracts stay in Solidity; the web app stays a static build. The JavaScript build steps that remain (web, contracts/deploy) use pinned lockfiles and `npm ci --ignore-scripts`. The Rust signer needs its own tests at the level of the present one and its own review before mainnet (D22). |
 
 ### 1.2 Decided by the architect to unblock the build (owner may overrule)
 

@@ -1,6 +1,6 @@
 # keeper
 
-Stateless maintenance bot of the OPEN XMR DEX (SPEC 5.3). It sends only permissionless calls, with its own
+Stateless maintenance bot of the OPEN XMR PriFi (SPEC 5.3). It sends only permissionless calls, with its own
 low-value key, and keeps no database: after a restart it rebuilds its view of the chain from events.
 
 | Duty | Calls | Switch |

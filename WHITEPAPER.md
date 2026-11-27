@@ -1,4 +1,4 @@
-# OPEN XMR DEX: technical whitepaper
+# OPEN XMR PriFi: technical whitepaper
 
 Open-source DeFi for Monero: swap, borrow, and earn.
 
@@ -535,7 +535,7 @@ oracle may declare itself invalid and block liquidations for up to a period, whi
 | Voting period | 300 s | 4 days | as above |
 | Quorum | the larger of 4% of staked units and a floor worth 500 USD | the larger of 4% and a floor worth 50,000 USD of pool value | **[Built, tested, not re-reviewed]**: the floor is a constructor value, changed only by a passed proposal |
 | Proposal threshold | worth 50 USD | worth 1,000 USD | **[Built, tested, not re-reviewed]**: one voting unit is one piconero of pool value; the deployer computes the weights from the pool reserves at deployment, so they are exact on that day only |
-| Cancel-only guardian | a test account | a separate 2-of-3 Safe with hardware wallets, never the bridge's keys, renounceable | **[Built, tested, not re-reviewed]** in the contracts and deployer; the Safe itself is created by the operator before phase 2. The guardian can cancel any queued proposal, including one that removes it; it cannot move funds or make the timelock act |
+| Cancel-only guardian | a test account | a separate 2-of-3 Safe owned by air-gapped cold wallets (seeds on paper, offline signing), never the bridge's keys, renounceable | **[Built, tested, not re-reviewed]** in the contracts and deployer; the Safe itself is created by the operator before phase 2. The guardian can cancel any queued proposal, including one that removes it; it cannot move funds or make the timelock act |
 | Snapshot of voting power before voting opens | yes | yes | **[Built, tested, reviewed]** |
 
 **What a passed proposal can touch** (from the internal review): the timelock's own roles and delay;

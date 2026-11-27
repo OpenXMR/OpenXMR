@@ -7,13 +7,13 @@
 FROM node:24-alpine AS build
 WORKDIR /packages/xmr-utils
 COPY --from=xmrutils package.json package-lock.json tsconfig.json tsconfig.build.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 COPY --from=xmrutils src ./src
 RUN npm run build
 
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 COPY tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts index.html ./
 COPY nginx ./nginx
 COPY public ./public

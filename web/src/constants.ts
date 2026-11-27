@@ -1,5 +1,5 @@
 /** Product name: the only place it is written (working title). */
-export const PRODUCT_NAME = 'OPEN XMR DEX'
+export const PRODUCT_NAME = 'OPEN XMR PriFi'
 
 export const LICENSE = 'GPL-3.0-or-later'
 

@@ -2,7 +2,7 @@
   "name": "xmrdex",
   "private": true,
   "version": "0.1.0",
-  "description": "OPEN XMR DEX (working title): Monero vault, bridge and exchange contracts, signer, keeper and web app",
+  "description": "OPEN XMR PriFi (working title): Monero vault, bridge and exchange contracts, signer, keeper and web app",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "engines": {

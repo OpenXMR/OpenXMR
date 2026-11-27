@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! oxmr-vault: the vault daemon of the OPEN XMR DEX bridge. See README.md.
+//! oxmr-vault: the vault daemon of the OPEN XMR PriFi bridge. See README.md.
 //!
 //! One daemon runs next to each signer process and serves only that process. Requests are handled one
 //! at a time, in the order they arrive: there is no concurrent access to the key share, the books or a

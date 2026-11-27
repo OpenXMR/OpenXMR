@@ -1,6 +1,6 @@
 # oxmr-vault
 
-The vault daemon of the OPEN XMR DEX bridge. One daemon runs next to each signer process and holds
+The vault daemon of the OPEN XMR PriFi bridge. One daemon runs next to each signer process and holds
 that signer's share of the vault's Monero spend key. It scans the chain for the vault's outputs,
 builds payout transactions, checks and threshold-signs them (FROSTLASS: FROST producing Monero CLSAG
 signatures, from the `monero-oxide` stack) and broadcasts them.

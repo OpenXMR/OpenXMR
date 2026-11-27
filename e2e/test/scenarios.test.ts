@@ -95,7 +95,7 @@ async function ensureOxmr(who: Actor, need: bigint): Promise<void> {
   }
 }
 
-describe('OPEN XMR DEX end to end', () => {
+describe('OPEN XMR PriFi end to end', () => {
   test('1  deposit XMR -> OXMR minted (address derived locally, shown after route readiness)', async () => {
     const oxmr = tokenAddress(cfg, 'OXMR');
     aliceRoute = await registerRoute(cfg, alice, alice.address);

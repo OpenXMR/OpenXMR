@@ -13,13 +13,13 @@ FROM ${NODE_IMAGE} AS build
 WORKDIR /src
 # The address library first: installed, built, then reduced to its runtime dependencies.
 COPY packages/xmr-utils/package.json packages/xmr-utils/package-lock.json packages/xmr-utils/
-RUN cd packages/xmr-utils && npm ci --no-audit --no-fund
+RUN cd packages/xmr-utils && npm ci --ignore-scripts --no-audit --no-fund
 COPY packages/xmr-utils/tsconfig.json packages/xmr-utils/tsconfig.build.json packages/xmr-utils/
 COPY packages/xmr-utils/src packages/xmr-utils/src
 RUN cd packages/xmr-utils && npm run build && npm prune --omit=dev --no-audit --no-fund
 # The signer. npm links @xmrdex/xmr-utils to ../packages/xmr-utils; the same layout is kept below.
 COPY signer/package.json signer/package-lock.json signer/
-RUN cd signer && npm ci --no-audit --no-fund
+RUN cd signer && npm ci --ignore-scripts --no-audit --no-fund
 COPY signer/tsconfig.json signer/tsconfig.build.json signer/
 COPY signer/src signer/src
 RUN cd signer && npm run build && npm prune --omit=dev --no-audit --no-fund

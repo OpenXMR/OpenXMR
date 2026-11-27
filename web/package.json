@@ -2,7 +2,7 @@
   "name": "@xmrdex/web",
   "private": true,
   "version": "0.1.0",
-  "description": "OPEN XMR DEX (working title): static web app",
+  "description": "OPEN XMR PriFi (working title): static web app",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "engines": {

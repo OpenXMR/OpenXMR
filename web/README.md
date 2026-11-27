@@ -1,4 +1,4 @@
-# web: OPEN XMR DEX web app (working title)
+# web: OPEN XMR PriFi web app (working title)
 
 Static React + TypeScript app (Vite, wagmi, viem, TanStack Query, wouter). All chain data and
 addresses come from `/config.json` at run time; nothing is compiled in. No analytics, no

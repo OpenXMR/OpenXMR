@@ -4,7 +4,7 @@ name = "oxmr-vault"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.89"
-description = "Vault daemon of the OPEN XMR DEX bridge: holds one signer's key share and builds, checks and threshold-signs Monero payouts with monero-oxide (FROSTLASS)"
+description = "Vault daemon of the OPEN XMR PriFi bridge: holds one signer's key share and builds, checks and threshold-signs Monero payouts with monero-oxide (FROSTLASS)"
 license = "GPL-3.0-or-later"
 publish = false
 

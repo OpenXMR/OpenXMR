@@ -87,7 +87,7 @@ transaction.
   weights and the total voting units back from the chain and prints them again (`gov-readback`). They are stored in
   the deployments file (`gov`), and `verify` compares the chain with them.
 - **Guardian** (`GOV_GUARDIAN`): gets the timelock's `CANCELLER_ROLE` and nothing else. Mainnet: a separate 2-of-3
-  Safe with hardware wallets. It may not be the deployer or a bridge signer (refused on every chain) and must be a
+  Safe owned by air-gapped cold wallets (SPEC D28). It may not be the deployer or a bridge signer (refused on every chain) and must be a
   contract on public chains. Devnet: Anvil test account 10, labelled in `infra/devnet.env`.
 - **Bootstrap stake**: `GOV_BOOTSTRAP_KEY` (or `_FILE`) is the key of the account that holds the launch LP tokens;
   without it the deployer's own LP balance is used. `GOV_BOOTSTRAP_DELEGATE` receives the votes (default: the
