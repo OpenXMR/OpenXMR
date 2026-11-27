@@ -41,7 +41,7 @@ const ALLOWED = {
       "    string public constant symbol = 'UNI-V2';",
     ],
     added: [
-      "    string public constant name = 'OPEN XMR DEX LP';",
+      "    string public constant name = 'OPEN XMR LP';",
       "    string public constant symbol = 'OXD-LP';",
     ],
   },

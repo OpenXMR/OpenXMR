@@ -7,12 +7,12 @@ import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IER
 import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 
 /// @title IOXMR
-/// @notice Complete external interface of OXMR ("Wrapped Monero"), the ERC-20 token minted by the XMR
+/// @notice Complete external interface of OXMR ("Open Monero"), the ERC-20 token minted by the XMR
 ///         bridge. 12 decimals: one token unit is one piconero, the atomic unit of Monero.
 /// @dev The inherited interfaces add the ERC-20 functions (`totalSupply`, `balanceOf`, `transfer`,
 ///      `allowance`, `approve`, `transferFrom`), the metadata (`name`, `symbol`, `decimals`), ERC-2612
 ///      (`permit`, `nonces`, `DOMAIN_SEPARATOR`) and ERC-5267 (`eip712Domain`). The permit domain is
-///      name `Wrapped Monero`, version `1`, the chain id and the token address.
+///      name `Open Monero`, version `1`, the chain id and the token address.
 ///      Minting does not call the recipient and burning does not call the holder: the token has no hooks.
 ///
 ///      Errors: the ERC-20 errors come with `IERC20Errors`. `permit` can also revert with

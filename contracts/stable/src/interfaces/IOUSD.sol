@@ -34,7 +34,7 @@ interface IOUSD is IERC20Metadata, IERC20Permit {
     function minters() external view returns (address[] memory);
 
     /// @notice Creates `amount` OUSD for `to`.
-    /// @dev Callable only by a minter. The engine mints borrowed principal and borrow fees; the PSM mints
+    /// @dev Callable only by a minter. The engine mints borrowed principal and the interest collected for the treasury; the PSM mints
     ///      against DAI it has received.
     /// @param to Receiver of the new tokens.
     /// @param amount Amount in base units (18 decimals).

@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>OPEN XMR DEX whitepaper</title>
+<style>
+/* Tokens from web/src/styles/app.css: graphite ramp, Monero orange accent, system fonts, 4 px grid. */
+:root {
+  --bg: #f6f6f7;
+  --surface: #ffffff;
+  --raised: #f1f1f3;
+  --line: rgb(23 23 26 / 0.09);
+  --line-strong: rgb(23 23 26 / 0.16);
+  --text: #17171a;
+  --text-2: #4f4f57;
+  --text-3: #686871;
+  --accent: #c2410c;
+  --accent-ink: #b13a0a;
+  --accent-soft: #fdf1ea;
+  --positive: #157a3b;
+  --positive-soft: #eaf6ee;
+  --negative: #c42b2b;
+  --negative-soft: #fcecec;
+  --warn: #935400;
+  --warn-soft: #fdf4e3;
+  --focus: #c2410c;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo, Consolas, monospace;
+  --r-tag: 6px;
+  --r-control: 10px;
+  --r-card: 16px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #111113;
+    --surface: #18181b;
+    --raised: #222226;
+    --line: rgb(255 255 255 / 0.08);
+    --line-strong: rgb(255 255 255 / 0.15);
+    --text: #ededef;
+    --text-2: #a7a7ae;
+    --text-3: #8d8d95;
+    --accent: #f57a32;
+    --accent-ink: #ff9459;
+    --accent-soft: rgb(245 122 50 / 0.12);
+    --positive: #4cc38a;
+    --positive-soft: rgb(76 195 138 / 0.12);
+    --negative: #f2666a;
+    --negative-soft: rgb(242 102 106 / 0.12);
+    --warn: #e9b45a;
+    --warn-soft: rgb(233 180 90 / 0.1);
+    --focus: #ff9459;
+    color-scheme: dark;
+  }
+}
+:root[data-theme='dark'] {
+  --bg: #111113;
+  --surface: #18181b;
+  --raised: #222226;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.15);
+  --text: #ededef;
+  --text-2: #a7a7ae;
+  --text-3: #8d8d95;
+  --accent: #f57a32;
+  --accent-ink: #ff9459;
+  --accent-soft: rgb(245 122 50 / 0.12);
+  --positive: #4cc38a;
+  --positive-soft: rgb(76 195 138 / 0.12);
+  --negative: #f2666a;
+  --negative-soft: rgb(242 102 106 / 0.12);
+  --warn: #e9b45a;
+  --warn-soft: rgb(233 180 90 / 0.1);
+  --focus: #ff9459;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 64px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.6 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent-ink); text-underline-offset: 2px; overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 0.88em; overflow-wrap: anywhere; background: var(--raised); padding: 1px 4px; border-radius: 4px; }
+pre { background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-control); padding: 12px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre; }
+.skip-link { position: absolute; left: 8px; top: -48px; background: var(--surface); color: var(--text); padding: 8px 12px; border-radius: var(--r-control); z-index: 20; }
+.skip-link:focus { top: 8px; }
+
+.topbar { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 1px solid var(--line); }
+.topbar-inner { max-width: 880px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: 0.01em; }
+.brand-mark { color: var(--accent); }
+.topbar-note { color: var(--text-3); font-size: 13px; }
+
+.doc { max-width: 880px; margin: 0 auto; padding: 32px 24px 64px; }
+h1, h2, h3, h4 { font-weight: 600; line-height: 1.25; margin: 0; }
+h1 { font-size: 30px; letter-spacing: -0.01em; }
+.lede { color: var(--text-2); font-size: 17px; margin: 8px 0 24px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-top: 8px; }
+h3 { font-size: 17px; margin: 28px 0 8px; }
+h4 { font-size: 15px; margin: 20px 0 8px; }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 12px; padding-left: 22px; }
+li { margin: 4px 0; }
+li > ul, li > ol { margin: 4px 0 0; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0 0; }
+strong { font-weight: 600; }
+
+.status-box { background: var(--warn-soft); border: 1px solid var(--line-strong); border-left: 4px solid var(--warn); border-radius: var(--r-card); padding: 16px 20px; margin: 0 0 24px; }
+.status-box p:last-child { margin-bottom: 0; }
+.status-title { font-weight: 600; }
+
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 16px 20px; margin: 24px 0; }
+.toc-title { font-weight: 600; margin-bottom: 8px; }
+.toc ol { margin: 0; padding-left: 22px; }
+.toc ol ol { list-style: none; padding-left: 0; margin: 2px 0 6px; display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13px; }
+.toc a { text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+
+.table-wrap { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+th { background: var(--raised); font-weight: 600; color: var(--text-2); }
+tbody tr:last-child td { border-bottom: 0; }
+
+.st { display: inline-block; font-size: 12px; font-weight: 600; line-height: 1.4; padding: 1px 8px; border-radius: var(--r-tag); border: 1px solid transparent; white-space: nowrap; vertical-align: 1px; }
+.st-rev { background: var(--positive-soft); color: var(--positive); border-color: var(--positive); }
+.st-built { background: var(--raised); color: var(--text-2); border-color: var(--line-strong); }
+.st-prog { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
+.st-dec { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.st-open { background: var(--negative-soft); color: var(--negative); border-color: var(--negative); }
+
+.figure { margin: 8px 0 20px; }
+.figure-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); padding: 12px; }
+.diagram { display: block; width: 100%; min-width: 640px; height: auto; color: var(--text); }
+.diagram .dg-accent { stroke: var(--accent); stroke-width: 1.5; }
+.diagram .dg-head { fill: var(--text-2); }
+.diagram .dg-line { stroke: var(--text-2); }
+figcaption { color: var(--text-3); font-size: 13px; margin-top: 8px; }
+
+.footer { border-top: 1px solid var(--line); }
+.footer-inner { max-width: 880px; margin: 0 auto; padding: 16px 24px 32px; color: var(--text-3); font-size: 13px; }
+
+@media (max-width: 560px) {
+  body { font-size: 15px; }
+  .topbar-inner, .doc, .footer-inner { padding-left: 16px; padding-right: 16px; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; }
+  .st { white-space: normal; }
+  /* tables become one card per row */
+  .table-wrap { overflow: visible; border: 0; background: none; }
+  .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: 100%; }
+  .table-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table-wrap tr { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-control); margin: 0 0 8px; padding: 4px 0; }
+  .table-wrap td { border: 0; padding: 4px 12px; }
+  .table-wrap td::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 600; color: var(--text-3); }
+  .table-wrap td[data-label='']::before { display: none; }
+}
+@media print {
+  :root, :root:not([data-theme='light']), :root[data-theme='dark'] {
+    --bg: #ffffff; --surface: #ffffff; --raised: #f3f3f3; --line: rgb(0 0 0 / 0.15); --line-strong: rgb(0 0 0 / 0.3);
+    --text: #000000; --text-2: #333333; --text-3: #555555; --accent: #c2410c; --accent-ink: #b13a0a;
+    --accent-soft: #fdf1ea; --positive: #157a3b; --positive-soft: #eaf6ee; --negative: #c42b2b;
+    --negative-soft: #fcecec; --warn: #935400; --warn-soft: #fdf4e3; color-scheme: light;
+  }
+  body { font-size: 11pt; background: #fff; color: #000; }
+  .topbar { position: static; }
+  .skip-link { display: none; }
+  .doc { max-width: none; padding: 0; }
+  a { color: #000; }
+  .doc a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.85em; color: #444; }
+  .figure-scroll, .table-wrap { overflow: visible; }
+  .diagram { min-width: 0; }
+  h2, h3 { break-after: avoid; }
+  table, figure, pre, .status-box { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to the text</a>
+<header class="topbar"><div class="topbar-inner"><span class="brand"><svg class="brand-mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M4.6 13.6h14.8A7.6 7.6 0 0 1 4.6 13.6z" fill="currentColor"/></svg>OPEN XMR DEX</span><span class="topbar-note">Technical whitepaper</span></div></header>
+<main id="main" class="doc">
+<h1>OPEN XMR DEX: technical whitepaper</h1>
+<p class="lede">Open-source DeFi for Monero: swap, borrow, and earn.</p>
+<aside class="status-box" aria-label="Status of this document"><p class="status-title">Status of this document</p><p>Date: 27 November 2026. Describes the repository at <code>github.com/OpenXMR/OpenXMR</code> as of that date.</p><p><strong>Nothing in this project has been audited. It must not be used with real funds.</strong></p><p>The software runs on a local development network (devnet). No public testnet and no mainnet deployment exist yet. Where this document and the code disagree, the code is what runs; please report the difference.</p></aside>
+<h2 id="how-to-read-the-status-markers">How to read the status markers</h2>
+<p>Every section or claim carries one of these markers:</p>
+<div class="table-wrap"><table><thead><tr><th>Marker</th><th>Meaning</th></tr></thead><tbody><tr><td data-label="Marker"><span class="st st-rev">Built, tested, reviewed</span></td><td data-label="Meaning">Implemented, covered by tests in the repository, and read by an internal reviewer who did not write it. Internal review is not an audit.</td></tr><tr><td data-label="Marker"><span class="st st-built">Built, tested, not reviewed</span></td><td data-label="Meaning">Implemented and covered by tests, but no independent review yet.</td></tr><tr><td data-label="Marker"><span class="st st-prog">In progress</span></td><td data-label="Meaning">Being built now; what exists today is stated next to the marker.</td></tr><tr><td data-label="Marker"><span class="st st-dec">Decided, not built</span></td><td data-label="Meaning">Decided by the operator; no code yet.</td></tr><tr><td data-label="Marker"><span class="st st-open">Open</span></td><td data-label="Meaning">Not decided, or a known problem without a fix.</td></tr></tbody></table></div>
+<p>"The operator" means whoever runs the signer machines and deploys the contracts.</p>
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ol><li><a href="#1-what-it-is">What it is</a></li><li><a href="#2-what-is-private-and-what-is-public">What is private and what is public</a></li><li><a href="#3-architecture">Architecture</a><ol><li><a href="#31-components-and-data-flow">Components and data flow</a></li><li><a href="#32-contracts-solidity-foundry-projects-under-contracts">Contracts (Solidity, Foundry projects under <code>contracts/</code>)</a></li><li><a href="#33-off-chain-parts">Off-chain parts</a></li></ol></li><li><a href="#4-custody-of-the-xmr">Custody of the XMR</a><ol><li><a href="#41-the-vault-key">The vault key</a></li><li><a href="#42-the-planned-topology-two-machines-online-one-key-offline">The planned topology: two machines online, one key offline</a></li><li><a href="#43-never-pay-twice">Never pay twice</a></li><li><a href="#44-what-one-compromised-machine-can-and-cannot-do">What one compromised machine can and cannot do</a></li><li><a href="#45-recovery">Recovery</a></li><li><a href="#46-known-weaknesses-of-the-custody-code-from-vaultreadmemd">Known weaknesses of the custody code (from <code>vault/README.md</code>)</a></li></ol></li><li><a href="#5-deposits-and-withdrawals-step-by-step">Deposits and withdrawals step by step</a><ol><li><a href="#51-deposit-xmr-to-oxmr">Deposit (XMR to OXMR)</a></li><li><a href="#52-withdrawal-oxmr-to-xmr">Withdrawal (OXMR to XMR)</a></li><li><a href="#53-confirmation-rule">Confirmation rule</a></li></ol></li><li><a href="#6-bridge-safety-controls">Bridge safety controls</a><ol><li><a href="#61-no-deposit-caps">No deposit caps</a></li></ol></li><li><a href="#7-parameters">Parameters</a><ol><li><a href="#71-pools">Pools</a></li><li><a href="#72-ousd-stablecoin">OUSD (stablecoin)</a></li><li><a href="#73-lending-market">Lending market</a></li><li><a href="#74-pool-voting-governance">Pool voting (governance)</a></li></ol></li><li><a href="#8-proof-of-reserves">Proof of reserves</a><ol><li><a href="#81-what-anyone-can-check">What anyone can check</a></li><li><a href="#82-the-limit-of-a-view-key">The limit of a view key</a></li></ol></li><li><a href="#9-security-status">Security status</a></li><li><a href="#10-roadmap">Roadmap</a></li><li><a href="#11-risks">Risks</a></li><li><a href="#12-how-to-verify-everything-yourself">How to verify everything yourself</a></li><li><a href="#13-licence">Licence</a></li><li><a href="#14-references">References</a></li></ol></nav>
+<hr>
+<h2 id="1-what-it-is">1. What it is</h2>
+<p><strong>XMR in, OXMR out.</strong> A user sends XMR to a Monero vault. A set of signers checks the deposit and authorises the bridge contract on Ethereum to mint the same amount of <strong>OXMR</strong> ("Open Monero"), an ERC-20 token with 12 decimals: one base unit of OXMR is one piconero, so amounts map 1:1 as integers. Burning OXMR on the bridge makes the signers pay the same amount, minus the Monero network fee, from the vault to a Monero address the user names. <span class="st st-rev">Built, tested, reviewed</span> (<code>contracts/bridge</code>, <code>signer</code>, <code>vault</code>; the vault daemon is not reviewed, see section 4).</p>
+<p><strong>What you can do with OXMR</strong> (all on Ethereum):</p>
+<ul><li><strong>Swap</strong> it against other tokens in public constant-product pools (a vendored copy of Uniswap v2). <span class="st st-rev">Built, tested, reviewed</span></li><li><strong>Provide liquidity</strong> and earn a share of the swap fees of a pool. Liquidity providers can end up with less value than if they had held the two tokens. <span class="st st-rev">Built, tested, reviewed</span></li><li><strong>Place limit orders</strong> that are filled by anyone or executed against a pool by a keeper. <span class="st st-rev">Built, tested, reviewed</span></li><li><strong>Send XMR and receive another token</strong> in one step (a deposit-swap intent). <span class="st st-rev">Built, tested, reviewed</span></li><li><strong>Vote</strong>, as a staker of pool shares, on which new pools are created. <span class="st st-rev">Built, tested, reviewed</span>, with an open High finding (section 9).</li><li><strong>Borrow OUSD</strong> ("Open USD"), a stablecoin, against OXMR. Experimental. Interest accrues over time (3% a year). <span class="st st-built">Built, tested, not reviewed</span></li><li><strong>Borrow DAI, USDC or USDT</strong> that other users supply, against OXMR, in a lending market. Testnet only. <span class="st st-built">Built, tested, not reviewed</span></li><li><strong>Check the reserves</strong>: the vault's private view key is published in the bridge contract, so anyone with a Monero node can see what the vault received (section 8).</li></ul>
+<p><strong>Who you trust.</strong> Whoever controls enough signers controls the XMR in the vault. In the planned set-up that is 2 of 3 keys, all held by one operator (section 4). The contracts have no admin key that can take funds, but a bug in them can still lose funds. The stablecoin and the lending market are experimental. A token issuer (USDT, USDC) can freeze its token in any pool. Nothing has been audited.</p>
+<hr>
+<h2 id="2-what-is-private-and-what-is-public">2. What is private and what is public</h2>
+<p>This section states plainly what the system hides and what it does not. It does not offer private swaps.</p>
+<p><strong>Private: Monero settlement.</strong></p>
+<ul><li>Where the XMR of a deposit came from, as far as Monero itself hides it (ring signatures, stealth addresses, confidential amounts on the Monero chain).</li><li>Where XMR goes after a withdrawal has been paid, as far as Monero itself hides it.</li></ul>
+<p><strong>Public: everything on Ethereum.</strong></p>
+<ul><li>Every swap, every liquidity position, every limit order, every vote, every loan, every balance.</li><li>The <strong>amount and time</strong> of every deposit: the bridge emits a <code>Minted</code> event with the route, the recipient address and the amount.</li><li>The <strong>amount and time</strong> of every withdrawal request, and the <strong>Monero withdrawal address in clear text</strong>: <code>requestWithdrawal(amount, xmrAddress)</code> stores the address on-chain and emits it in an event. Encrypting it is <span class="st st-dec">Decided, not built</span> (task BM-24).</li><li><strong>All vault deposits.</strong> The vault's private view key is public by design (stored in the bridge contract as <code>vaultViewPriv</code>). Anyone can scan Monero for outputs paid to the vault, with their amounts and block heights. Each deposit address (a subaddress) belongs to one registered route, and a route names one Ethereum recipient.</li></ul>
+<p><strong>Linkage risks, concretely.</strong></p>
+<ul><li><strong>Deposit to Ethereum address.</strong> A deposit of 3.217 XMR seen on Monero with the public view key, followed by a mint of 3.217 OXMR to address <code>0xA…</code>, links that Monero transaction to <code>0xA…</code> exactly: the route index connects the subaddress to the recipient on-chain. Anyone can do this matching.</li><li><strong>Withdrawal to Monero address.</strong> A burn of 5 OXMR from <code>0xB…</code> names the Monero address that receives the payout. Everything <code>0xB…</code> did on Ethereum is then tied to that Monero address.</li><li><strong>Amount and timing correlation.</strong> Even after XMR moves on inside Monero, an unusual amount or a payment shortly before a deposit or after a withdrawal can be matched by an observer. Monero hides the sender of a ring member probabilistically; it does not hide that a payment of a given size happened at a given time from a known vault.</li><li><strong>Pool activity.</strong> Swaps and liquidity changes on Ethereum are public like on any public AMM.</li></ul>
+<p>Shielded pools are a later research track (section 10). Until then, use this software only for activity you are willing to have public on Ethereum.</p>
+<hr>
+<h2 id="3-architecture">3. Architecture</h2>
+<h3 id="31-components-and-data-flow">3.1 Components and data flow</h3>
+<figure class="figure"><div class="figure-scroll"><svg class="diagram" viewBox="0 0 960 560" role="img" aria-labelledby="dg-title dg-desc" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="13" fill="currentColor">
+  <title id="dg-title">Components and data flow</title>
+  <desc id="dg-desc">The user sends XMR to the Monero vault. Machines A and B each scan the vault with the public view key on their own Monero node, sign mint messages for the bridge contract on Ethereum, and jointly sign payouts from the vault. Key C is offline. Machine B reaches the outside only through a private tunnel to machine A. The static web app reads Ethereum and the read API on machine A; the keeper bot sends permissionless calls to the periphery and the oracle.</desc>
+  <defs>
+    <marker id="dg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" class="dg-head" fill="currentColor"/>
+    </marker>
+  </defs>
+
+  <!-- zones -->
+  <rect class="dg-zone" x="12" y="12" width="236" height="400" rx="14" fill="none" stroke="currentColor" stroke-opacity="0.25"/>
+  <text class="dg-zone-label" x="28" y="38" font-weight="600">Monero</text>
+  <rect class="dg-zone" x="300" y="12" width="320" height="400" rx="14" fill="none" stroke="currentColor" stroke-opacity="0.25"/>
+  <text class="dg-zone-label" x="316" y="38" font-weight="600">Signer machines (2 of 3)</text>
+  <rect class="dg-zone" x="672" y="12" width="276" height="400" rx="14" fill="none" stroke="currentColor" stroke-opacity="0.25"/>
+  <text class="dg-zone-label" x="688" y="38" font-weight="600">Ethereum</text>
+
+  <!-- Monero -->
+  <rect class="dg-box" x="36" y="62" width="188" height="52" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="130" y="85" text-anchor="middle" font-weight="600">User</text>
+  <text class="dg-sub" x="130" y="103" text-anchor="middle" font-size="12" fill-opacity="0.7">own Monero wallet</text>
+
+  <rect class="dg-box dg-accent" x="36" y="196" width="188" height="92" rx="10" fill="none" stroke="currentColor"/>
+  <text x="130" y="222" text-anchor="middle" font-weight="600">Vault</text>
+  <text class="dg-sub" x="130" y="242" text-anchor="middle" font-size="12" fill-opacity="0.7">one Monero wallet</text>
+  <text class="dg-sub" x="130" y="259" text-anchor="middle" font-size="12" fill-opacity="0.7">spend key split 2 of 3</text>
+  <text class="dg-sub" x="130" y="276" text-anchor="middle" font-size="12" fill-opacity="0.7">view key public</text>
+
+  <!-- Signers -->
+  <rect class="dg-box" x="324" y="62" width="272" height="96" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="340" y="86" font-weight="600">Machine A (network-facing)</text>
+  <text class="dg-sub" x="340" y="106" font-size="12" fill-opacity="0.7">signer, vault daemon (share A)</text>
+  <text class="dg-sub" x="340" y="123" font-size="12" fill-opacity="0.7">own monerod, Ethereum access</text>
+  <text class="dg-sub" x="340" y="140" font-size="12" fill-opacity="0.7">relayer, public read API</text>
+
+  <rect class="dg-box" x="324" y="214" width="272" height="80" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="340" y="238" font-weight="600">Machine B (no public port)</text>
+  <text class="dg-sub" x="340" y="258" font-size="12" fill-opacity="0.7">signer, vault daemon (share B)</text>
+  <text class="dg-sub" x="340" y="275" font-size="12" fill-opacity="0.7">own monerod, own Ethereum access</text>
+
+  <rect class="dg-box" x="324" y="336" width="272" height="56" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45" stroke-dasharray="5 4"/>
+  <text x="340" y="360" font-weight="600">Key C (offline)</text>
+  <text class="dg-sub" x="340" y="378" font-size="12" fill-opacity="0.7">seed phrase on paper; recovery only</text>
+
+  <!-- Ethereum -->
+  <rect class="dg-box dg-accent" x="696" y="58" width="228" height="48" rx="10" fill="none" stroke="currentColor"/>
+  <text x="712" y="79" font-weight="600">XmrBridge + OXMR</text>
+  <text class="dg-sub" x="712" y="96" font-size="12" fill-opacity="0.7">mint, burn, pause, limits</text>
+  <rect class="dg-box" x="696" y="116" width="228" height="36" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="712" y="139">Uniswap v2 pools, router</text>
+  <rect class="dg-box" x="696" y="162" width="228" height="36" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="712" y="185">Limit orders, deposit-swapper</text>
+  <rect class="dg-box" x="696" y="208" width="228" height="36" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="712" y="231">Pool voting, governor, timelock</text>
+  <rect class="dg-box" x="696" y="254" width="228" height="36" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="712" y="277">OUSD, peg module, TWAP oracle</text>
+  <rect class="dg-box" x="696" y="300" width="228" height="36" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45" stroke-dasharray="5 4"/>
+  <text x="712" y="323">Lending (Morpho Blue), testnet</text>
+
+  <!-- bottom row -->
+  <rect class="dg-box" x="324" y="470" width="272" height="56" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="340" y="494" font-weight="600">Web app (static)</text>
+  <text class="dg-sub" x="340" y="512" font-size="12" fill-opacity="0.7">derives deposit addresses locally</text>
+  <rect class="dg-box" x="696" y="470" width="228" height="56" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="712" y="494" font-weight="600">Keeper bot</text>
+  <text class="dg-sub" x="712" y="512" font-size="12" fill-opacity="0.7">orders, intents, TWAP update</text>
+
+  <!-- arrows -->
+  <g class="dg-line" fill="none" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.75">
+    <path d="M130 114 V194" marker-end="url(#dg-arrow)"/>
+    <path d="M322 110 C 270 110, 260 220, 226 230" marker-end="url(#dg-arrow)"/>
+    <path d="M322 254 H226" marker-end="url(#dg-arrow)"/>
+    <path d="M460 160 V212" marker-start="url(#dg-arrow)" marker-end="url(#dg-arrow)" stroke-dasharray="4 3"/>
+    <path d="M598 82 H694" marker-end="url(#dg-arrow)"/>
+    <path d="M694 98 C 650 110, 640 230, 598 244" marker-end="url(#dg-arrow)"/>
+    <path d="M460 468 V412" marker-end="url(#dg-arrow)"/>
+    <path d="M598 498 C 640 498, 650 430, 672 412" marker-end="url(#dg-arrow)"/>
+    <path d="M810 468 V416" marker-end="url(#dg-arrow)"/>
+  </g>
+  <g class="dg-label" font-size="11.5" fill-opacity="0.8">
+    <text x="138" y="160">XMR deposit</text>
+    <text x="236" y="176" text-anchor="start">scan, payout</text>
+    <text x="236" y="248">scan, payout</text>
+    <text x="468" y="183">private tunnel,</text>
+    <text x="468" y="198">signed + encrypted</text>
+    <text x="606" y="74">signatures</text>
+    <text x="604" y="270">withdrawal</text>
+    <text x="604" y="284">events</text>
+    <text x="468" y="446">read API on machine A</text>
+    <text x="604" y="546">user wallet transactions</text>
+    
+    <text x="818" y="440">permissionless calls</text>
+  </g>
+</svg></div><figcaption>Components and data flow. Solid arrows: data or transactions; dashed box: offline or testnet only.</figcaption></figure>
+<h3 id="32-contracts-solidity-foundry-projects-under-contracts">3.2 Contracts (Solidity, Foundry projects under <code>contracts/</code>)</h3>
+<div class="table-wrap"><table><thead><tr><th>Contract set</th><th>What it does</th><th>Status</th></tr></thead><tbody><tr><td data-label="Contract set"><strong>Bridge</strong> (<code>contracts/bridge</code>): <code>XmrBridge</code>, <code>OXMR</code></td><td data-label="What it does"><code>OXMR</code> is ERC-20 + permit, 12 decimals; only the bridge can mint and burn. <code>XmrBridge</code> registers deposit routes, mints against threshold signatures, burns for withdrawal requests, records payouts and refunds, and holds the signer set, the vault keys, the limits and the pause flag. No owner, no proxy, no rescue function. 218 tests, 100% line and branch coverage reported.</td><td data-label="Status"><span class="st st-rev">Built, tested, reviewed</span> (v2 answers every finding of the v1 review; v2 itself has not had a second full review)</td></tr><tr><td data-label="Contract set"><strong>Pools</strong> (<code>contracts/amm</code>): Uniswap v2 core and periphery, WETH9</td><td data-label="What it does">Vendored byte for byte from the npm packages <code>@uniswap/v2-core</code> 1.0.1, <code>@uniswap/v2-periphery</code> 1.1.0-beta.0 and <code>@uniswap/lib</code> 1.1.1, with <strong>exactly three changes</strong>: (1) <code>createPair</code> may only be called by <code>pairCreator</code> (the governance timelock), with <code>setPairCreator</code>; (2) the pool share token is named <code>OPEN XMR LP</code>, symbol <code>OXD-LP</code>; (3) the init-code hash in <code>UniswapV2Library.pairFor</code> is the hash of the pair compiled here. 17 files identical to upstream, 3 differing only by these lines, checked by <code>scripts/check-upstream.mjs</code>. 90 tests including a differential test against the canonical bytecode.</td><td data-label="Status"><span class="st st-rev">Built, tested, reviewed</span> (the diff was checked independently in the internal review of the periphery contracts)</td></tr><tr><td data-label="Contract set"><strong>Limit orders, deposit-swapper</strong> (<code>contracts/periphery</code>)</td><td data-label="What it does"><code>LimitOrders</code>: escrowed orders, filled at exactly the limit price by anyone or executed against the pool by a keeper for a fee of at most 1%. <code>DepositSwapper</code>: registers a bridge route whose recipient is itself; OXMR minted to that route is swapped to the beneficiary's chosen token with a minimum price. 148 tests.</td><td data-label="Status"><span class="st st-rev">Built, tested, reviewed</span>, one Medium open (section 9)</td></tr><tr><td data-label="Contract set"><strong>Pool voting</strong> (<code>contracts/gov</code>): <code>LpVotes</code>, <code>PoolGovernor</code>, OpenZeppelin <code>TimelockController</code></td><td data-label="What it does">Liquidity providers stake pool shares in <code>LpVotes</code> for voting units (<code>amount × weight / 1e18</code>, timestamp clock, snapshot at proposal time + voting delay). <code>PoolGovernor</code> is plain OpenZeppelin Governor. The timelock is the only address that can create pools. 153 tests.</td><td data-label="Status"><span class="st st-rev">Built, tested, reviewed</span>, one High and three Medium open (section 9)</td></tr><tr><td data-label="Contract set"><strong>Stablecoin</strong> (<code>contracts/stable</code>): <code>OUSD</code>, <code>CdpEngine</code>, <code>PegStabilityModule</code>, <code>TwapOracle</code>, <code>ChainlinkOracle</code>, <code>OracleRouter</code></td><td data-label="What it does">Over-collateralised debt positions in OXMR, fixed-bonus liquidations, a DAI peg module, a price from a pool TWAP (and Chainlink where a feed exists).</td><td data-label="Status">Interest accrues over time on a global index. 253 tests.</td><td data-label=""><span class="st st-built">Built, tested, not reviewed</span></td></tr><tr><td data-label="Contract set"><strong>Lending market</strong> (<code>contracts/lend</code>)</td><td data-label="What it does">Morpho Blue at commit <code>f8631a27</code>, vendored unchanged, plus four contracts written here: <code>OracleAdapter</code>, <code>KinkIrm</code> (interest-rate model), <code>LendRouter</code> (enforces the 50% borrow limit for app users), <code>LendLens</code> (read-only views). 101 tests. Not yet wired into the deployer or the web app.</td><td data-label="Status"><span class="st st-built">Built, tested, not reviewed</span>; testnet only</td></tr><tr><td data-label="Contract set"><strong>Deployer</strong> (<code>contracts/deploy</code>)</td><td data-label="What it does">Deploys the compiled artifacts the tests ran against, wires roles, reads every role back from the chain, and leaves the deployer key with no role.</td><td data-label="Status"><span class="st st-built">Built, tested, not reviewed</span></td></tr></tbody></table></div>
+<h3 id="33-off-chain-parts">3.3 Off-chain parts</h3>
+<div class="table-wrap"><table><thead><tr><th>Part</th><th>What it does</th><th>Status</th></tr></thead><tbody><tr><td data-label="Part"><strong>Vault daemon</strong> (<code>vault/</code>, Rust)</td><td data-label="What it does">Holds one signer's share of the vault's Monero spend key, scans the chain with the view key through the signer's own <code>monerod</code>, builds and threshold-signs payouts (FROSTLASS, from the <code>monero-oxide</code> libraries), broadcasts. Listens only for its own signer process.</td><td data-label="Status"><span class="st st-built">Built, tested, not reviewed</span></td></tr><tr><td data-label="Part"><strong>Signer</strong> (<code>signer/</code>, TypeScript)</td><td data-label="What it does">One per signer machine. Watches deposits and signs <code>Mint</code> messages, relays signatures to the bridge, processes withdrawals with the other signers, refunds unpayable requests, vetoes queued mints it cannot confirm, pauses the bridge on a solvency failure, serves a public read API. 220 unit tests; integration suites on a regtest chain.</td><td data-label="Status"><span class="st st-rev">Built, tested, reviewed</span> for the money paths on the older wallet-RPC backend; the oxide backend glue is <strong>not reviewed</strong></td></tr><tr><td data-label="Part"><strong>Keeper</strong> (<code>keeper/</code>, TypeScript)</td><td data-label="What it does">Stateless bot with its own low-value key: executes limit orders and deposit-swap intents, updates the TWAP oracle once per period, optionally liquidates. Sends only permissionless calls.</td><td data-label="Status"><span class="st st-built">Built, tested, not reviewed</span></td></tr><tr><td data-label="Part"><strong>Web app</strong> (<code>web/</code>, React, static build)</td><td data-label="What it does">All configuration from <code>/config.json</code>; derives deposit addresses in the browser; no analytics, no external fonts or scripts; requests only to the configured Ethereum RPC and signer APIs (checked by a browser test); a Content-Security-Policy is served. Pages whose contracts are absent are hidden.</td><td data-label="Status"><span class="st st-built">Built, tested, not reviewed</span></td></tr></tbody></table></div>
+<hr>
+<h2 id="4-custody-of-the-xmr">4. Custody of the XMR</h2>
+<h3 id="41-the-vault-key">4.1 The vault key</h3>
+<p>The vault is one Monero wallet. Its <strong>spend key</strong> is never held whole by any machine when there is more than one signer: it is created by a distributed key generation (PedPoP, from the <code>dkg-pedpop</code> crate), and each signer keeps one share. Spending requires a threshold of shares that jointly produce Monero CLSAG signatures with <strong>FROSTLASS</strong>, a FROST-based threshold scheme implemented in the <code>monero-oxide</code> libraries. The <strong>view key</strong> is not secret: it is derived as <code>Hs("OXMR vault view key v1" || spendPub)</code> (Monero's hash-to-scalar), so every signer computes the same value and anyone can recompute it from the public spend key.</p>
+<div class="table-wrap"><table><thead><tr><th>Configuration</th><th>Status</th></tr></thead><tbody><tr><td data-label="Configuration">1-of-1 (one signer), end to end on a regtest chain with the real bridge</td><td data-label="Status"><span class="st st-built">Built, tested, not reviewed</span> (<code>signer/test/oxide/single.itest.ts</code>, 16 tests; <code>flow.itest.ts</code>)</td></tr><tr><td data-label="Configuration">2-of-3 with all three online, and 3-of-5, on regtest</td><td data-label="Status"><span class="st st-built">Built, tested, not reviewed</span> (<code>signer/test/oxide/threshold.itest.ts</code>, 13 tests: key generation and its refusals, key-image share exchange with forged shares, payout by two with the third offline, restarts between signing rounds)</td></tr><tr><td data-label="Configuration">Devnet default</td><td data-label="Status">One signer (1-of-1); <code>DEVNET_SIGNERS=3</code> runs 2-of-3. Ten end-to-end scenarios pass in both modes.</td></tr></tbody></table></div>
+<h3 id="42-the-planned-topology-two-machines-online-one-key-offline">4.2 The planned topology: two machines online, one key offline</h3>
+<p><span class="st st-dec">Decided, not built</span> for the parts marked below. The operator decided (SPEC D11):</p>
+<ul><li><strong>Threshold 2 of 3.</strong></li><li><strong>Machine A</strong> faces the network: it runs a signer, a vault daemon, its own Monero node, the relayer that submits signatures to Ethereum, and the public read API.</li><li><strong>Machine B</strong> has no public port. It talks to A only over a private tunnel. It runs its own signer, vault daemon and Monero node.</li><li><strong>Key C</strong> is offline. It is produced during the setup ceremony and handed to the operator as a standard seed phrase, written by hand, and never stored on a running machine.</li><li>Day-to-day signing is A + B.</li></ul>
+<p>What exists and what does not:</p>
+<div class="table-wrap"><table><thead><tr><th>Piece</th><th>Status</th></tr></thead><tbody><tr><td data-label="Piece">A and B each verify every deposit and every withdrawal on their own nodes before signing</td><td data-label="Status"><span class="st st-rev">Built, tested, reviewed</span>: each signer re-derives what it signs from its own Monero node and its own reading of the bridge; a co-signer rebuilds every payout from its own records and refuses any extra recipient, wrong amount, fee above its limit, change leaving the vault, or input that is not its own unspent vault output.</td></tr><tr><td data-label="Piece">Peer traffic between signers signed and end-to-end encrypted</td><td data-label="Status"><span class="st st-rev">Built, tested, reviewed</span>: every request is signed (EIP-191 by the sender's signer key, 60-second window, nonce used once) and the body is sealed for the receiver (ECDH on secp256k1, HKDF-SHA256, XChaCha20-Poly1305).</td></tr><tr><td data-label="Piece">A runs with C offline (signing set A + B only, C never online after the ceremony)</td><td data-label="Status"><span class="st st-prog">In progress</span>: 2-of-3 signing with the third signer offline is tested; the operating mode in which C has no running process, including the never-pay-twice check that today asks every other signer (<code>PAYOUT_REQUIRE_ALL_PEERS</code>, default on), is being built.</td></tr><tr><td data-label="Piece">Export of share C as a seed phrase, and restoring a signer from it</td><td data-label="Status"><span class="st st-prog">In progress</span></td></tr><tr><td data-label="Piece">Per-signer in/out ledger that every payout must fit (each machine keeps its own record of what came in and what went out, and refuses a payout that does not fit it)</td><td data-label="Status"><span class="st st-prog">In progress</span>. Today each signer runs a solvency check (vault balance + payouts in flight ≥ OXMR supply + pending withdrawals) and pauses the bridge on a lasting violation.</td></tr><tr><td data-label="Piece">Recovery sweep (B + C, or A + C, move all XMR to a new vault)</td><td data-label="Status"><span class="st st-prog">In progress</span>: there is no sweep command; <code>signer/RUNBOOK.md</code> section 9 describes a manual sweep through the vault daemon's API that <strong>has not been rehearsed against a second vault</strong>.</td></tr><tr><td data-label="Piece">Recovery drill on the testnet</td><td data-label="Status"><span class="st st-dec">Decided, not built</span></td></tr></tbody></table></div>
+<h3 id="43-never-pay-twice">4.3 Never pay twice</h3>
+<p><span class="st st-rev">Built, tested, reviewed</span> for the per-signer rule; <span class="st st-open">Open</span> for a global guarantee.</p>
+<ul><li>The vault daemon writes a proposal's id and its inputs to disk before a signature share leaves it, and from then on signs nothing else that spends those inputs (<code>reserved-input</code>), also after a restart. All attempts of one proposal spend the same key images, so at most one of them can be mined.</li><li>The signer binds each withdrawal id to at most one payout set in a durable store before signing, and asks every other signer whether it has a conflicting binding.</li><li>The bridge accepts a Monero transaction id only once in <code>markWithdrawalsPaid</code>, and a withdrawal can be marked paid only once and never after a refund.</li><li><strong>Open (review S-3):</strong> the rule is per signer. With more signers than the threshold, a dishonest leader could get two different groups to sign two payouts of the same withdrawal unless every signer answers. The fix is an on-chain claim of withdrawal ids before signing (task BM-26), not built.</li></ul>
+<h3 id="44-what-one-compromised-machine-can-and-cannot-do">4.4 What one compromised machine can and cannot do</h3>
+<p>Assume the attacker controls machine A completely (its Ethereum signer key and its vault key share).</p>
+<p><strong>Cannot, alone:</strong></p>
+<ul><li>Spend vault XMR: a payout needs a second share.</li><li>Mint OXMR, mark a withdrawal paid, or refund: the bridge needs 2 signatures.</li><li>Make B sign a wrong payout: B checks every payout against its own records.</li></ul>
+<p><strong>Can:</strong></p>
+<ul><li>Pause the bridge, cancel any fast-path admin proposal, and veto queued mints. One stolen key can keep the bridge paused until the other key holders replace the signer set through the <em>recovery rotation</em>, which waits <code>recoveryDelay</code> and which one signer cannot cancel.</li><li>Withhold its share, so no payout can be made until B + C sign.</li><li>Hold back withdrawals by objecting in signing rounds (counted and alarmed, review S-4).</li><li>Read everything A knows, including the vault's public data and the signer database.</li><li>On A specifically: present a wrong read API to users, or stop relaying.</li></ul>
+<p><strong>Two machines compromised (A and B, or either with key C) means the vault and the bridge are lost.</strong> The threshold is the whole protection; there is no further on-chain limit while the bridge runs without caps (section 6).</p>
+<h3 id="45-recovery">4.5 Recovery</h3>
+<p>If A or B is lost or compromised, the plan is that the remaining machine and key C sweep the vault to a new vault created by a new key ceremony, the bridge is pointed to the new vault keys and the new signer set (proposals that wait <code>adminDelay</code>, or the recovery rotation), and the bridge is unpaused. <span class="st st-prog">In progress</span> as stated in 4.2. Old deposit addresses stop working after the switch; a late deposit to an old address lands in the old vault and can only be moved by the old key holders.</p>
+<h3 id="46-known-weaknesses-of-the-custody-code-from-vaultreadmemd">4.6 Known weaknesses of the custody code (from <code>vault/README.md</code>)</h3>
+<p><span class="st st-open">Open</span></p>
+<ul><li><strong>No review and no audit</strong> of the vault daemon, of <code>signer/src/vault/oxide.ts</code>, or of the changed signing flow.</li><li><strong>The key share is not encrypted at rest.</strong> It lies in <code>keys.json</code> under the daemon's data directory, protected by file permissions only. Whoever can read the volume (root on the host, a backup, a disk image) has the share. With one signer that is the whole key.</li><li><strong>Library versions are newer than the audited code.</strong> The Monero crates (<code>monero-wallet</code> 0.2.0 and related) are about 22 months of changes past the commit Cypher Stack audited (Serai <code>48db06f9</code>, report of May 2025, published August 2025). <code>modular-frost</code> 0.11.0 and the <code>dkg</code> crates are more than two years past their March 2023 audit. That Monero audit states the FROST algorithms were outside its scope; FROSTLASS has a separate formalisation and security proof.</li><li><strong>Own cryptographic glue, unreviewed:</strong> the key-image share exchange (<code>keyimage.rs</code>), the view-key derivation (<code>keys.rs</code>), and the proposal rebuild (<code>tx.rs</code>).</li><li>The proposer chooses the transaction seed and the decoy rings; a co-signer checks ring size and its own member, not that other members exist on chain (a bad ring is rejected by the network, not a theft).</li><li>No lower bound on the fee in a co-signer's check (a too-low fee stalls a payout).</li><li>The distributed key generation needs every signer online and has no blame handling beyond naming the refused participant.</li><li>Coinbase and other time-locked outputs are never spent, also after they unlock.</li><li>Deposits appear with their first confirmation (the daemon reads blocks, not the transaction pool).</li><li>A reorganisation deeper than 300 blocks stops the scan (operator action).</li></ul>
+<hr>
+<h2 id="5-deposits-and-withdrawals-step-by-step">5. Deposits and withdrawals step by step</h2>
+<h3 id="51-deposit-xmr-to-oxmr">5.1 Deposit (XMR to OXMR)</h3>
+<p><span class="st st-rev">Built, tested, reviewed</span> except where marked.</p>
+<ol><li><strong>Route.</strong> The user (or the app, through the relayer's rate-limited <code>POST /v1/routes</code>) calls <code>registerRoute(recipient)</code> on the bridge and gets a route index <em>i</em> (the first index is 1). A route is permanent; its recipient cannot be changed.</li><li><strong>Address, derived locally.</strong> The web app reads <code>vaultSpendPub</code> and <code>vaultViewPriv</code> from the bridge and derives the Monero subaddress (account 0, index <em>i</em>) in the browser (<code>packages/xmr-utils</code>, tested against 51 addresses produced by a real <code>monero-wallet-rpc</code> on three networks). No server hands out the address. The app shows it only when at least <code>threshold</code> signers report that route as covered (<code>GET /v1/routes/:index</code> → <code>ready</code>).</li><li><strong>Send.</strong> The user sends XMR to that subaddress.</li><li><strong>Each signer checks, independently, on its own node</strong>, and signs only when all of these hold at the same moment:<ul><li>its wallet view and its node are at the same height;</li><li>the output is to account 0 and a subaddress index of a route this signer saw registered at confirmed Ethereum depth (<code>EVM_CONFIRMATIONS</code>, default 12 blocks), and the deposit's block is not older than that first sighting;</li><li><code>unlock_time</code> is 0 and it is a plain transfer, not a coinbase output;</li><li>the amount is at least <code>minDeposit</code>;</li><li>it has the required confirmations (5.3);</li><li>the node still has the transaction in the recorded block (reorganisation guard);</li><li>the bridge is not paused.</li></ul></li><li><strong>Sign.</strong> The signer signs an EIP-712 <code>Mint(outPubKey, txid, routeIndex, recipient, amount, attempt, epoch)</code>. <code>outPubKey</code> is the Monero one-time output key and is the deposit's unique id on the bridge.</li><li><strong>Mint.</strong> Anyone (normally the relayer on machine A) submits the signatures. The bridge checks them, checks that the route's recipient equals the signed one, that the id was never minted, and the supply cap, then mints OXMR to the recipient (or queues it, if the limits say so; with the planned maximum limits nothing is queued, section 6).</li></ol>
+<p><strong>Duplicate output keys ("burning bug").</strong> Monero allows two outputs with the same one-time key, of which only one can ever be spent. Defences:</p>
+<ul><li>On-chain: the output key is the deposit id, so one key is credited at most once. <span class="st st-rev">Built, tested, reviewed</span></li><li>Signer: among outputs with the same key seen before attestation, exactly one is credited: the largest amount (ties: lowest height, then lowest txid). <span class="st st-rev">Built, tested, reviewed</span></li><li>Vault daemon: keeps the <em>first</em> output on the chain with that key and marks later ones <code>duplicate</code>, not spendable. <span class="st st-built">Built, tested, not reviewed</span></li><li><span class="st st-open">Open</span> The two rules can disagree: if the larger output comes second, the signer credits an output the vault daemon treats as unspendable. Which output a wallet can actually spend was not tested on a chain (review finding S-10). Because the view key is public, anyone who sees a deposit in the transaction pool can send a second output with the same key (task BM-27).</li></ul>
+<h3 id="52-withdrawal-oxmr-to-xmr">5.2 Withdrawal (OXMR to XMR)</h3>
+<p><span class="st st-rev">Built, tested, reviewed</span> except where marked.</p>
+<ol><li>The user calls <code>requestWithdrawal(amount, xmrAddress)</code>. The bridge checks only the address shape (95 or 106 base58 characters), burns the OXMR from the caller and stores a request hash. The address becomes public (section 2).</li><li>Each signer reads the request at <code>EVM_CONFIRMATIONS</code> depth and fully validates the address (network, checksum, keys). An invalid address, the vault's own address, or an amount not above <code>MAX_FEE_PER_PAYOUT</code> (default 0.005 XMR) leads to a threshold-signed <code>Refund</code>, which re-mints the OXMR to the requester.</li><li>The leader of the current time slot (<code>SLOT_SECONDS</code>, default 120 s) proposes one Monero transaction for up to 15 payouts. The network fee is paid by the payouts, split equally.</li><li>Each co-signer rebuilds and checks the transaction from its own records before giving a signature share.</li><li>The proposer combines the shares, verifies, and broadcasts.</li><li>When the transaction is <code>PAYOUT_CONFIRMATIONS</code> deep (default: the deposit confirmation depth; at least 10 outside the devnet), the signers of that payout sign <code>WithdrawalsPaid</code>, and the bridge marks the requests Paid with the Monero txid. If a reorganisation removes the transaction before that depth, the same signed transaction is submitted again.</li></ol>
+<p>A payout is paused while the bridge is paused or while a signer's own solvency check fails. A deposit that can never be minted (for example vetoed too often) has <strong>no return path on Monero</strong> today (review S-2, task BM-31). <span class="st st-open">Open</span></p>
+<h3 id="53-confirmation-rule">5.3 Confirmation rule</h3>
+<p><strong>Decided (SPEC D14).</strong> <span class="st st-prog">In progress</span></p>
+<div class="table-wrap"><table><thead><tr><th>Vault deposits in the rolling 10-block window around the deposit</th><th>Confirmations required</th></tr></thead><tbody><tr><td data-label="Vault deposits in the rolling 10-block window around the deposit">less than 50 XMR in total</td><td data-label="Confirmations required">10</td></tr><tr><td data-label="Vault deposits in the rolling 10-block window around the deposit">50 XMR or more in total</td><td data-label="Confirmations required">30</td></tr></tbody></table></div>
+<p>The threshold applies to the <strong>sum</strong> of all deposits in the window, so splitting one large deposit into small ones does not reach the faster lane.</p>
+<p><strong>Why:</strong> on 14 September 2025 a mining pool with a minority of the hash rate replaced 18 Monero blocks (heights 3,499,659 to 3,499,676), the deepest reorganisation in Monero's history; 115 transactions were invalidated. As of November 2026 no consensus-level protection against such reorganisations is deployed (research report 01; Rucknium, "Monero's 18-block reorg").</p>
+<p><strong>What the code does today:</strong> one fixed depth, <code>DEPOSIT_CONFIRMATIONS</code>, default <strong>20</strong>, values below 10 refused (<code>signer/src/config.ts</code>). The devnet uses 10. The tiered rule is not built.</p>
+<hr>
+<h2 id="6-bridge-safety-controls">6. Bridge safety controls</h2>
+<p><span class="st st-rev">Built, tested, reviewed</span> unless marked.</p>
+<ul><li><strong>No admin key.</strong> <code>XmrBridge</code> and <code>OXMR</code> have no owner, no proxy, no upgrade path, no <code>receive</code> or fallback and no rescue function. The deployer holds no role after deployment (read back by <code>contracts/deploy</code>).</li><li><strong>Threshold signatures for every privileged action.</strong> Mint, mark paid, refund, signer rotation, new vault keys, limit changes and unpause all need <code>threshold</code> EIP-712 signatures from distinct current signers, sorted by address. Signatures are bound to chain id, bridge address, signer epoch and every argument; signatures from an earlier signer set do not verify.</li><li><strong>Instant pause by any one signer.</strong> <code>pause()</code> stops <code>mint</code>, <code>executeQueuedMint</code> and <code>requestWithdrawal</code>. Recording payouts that already happened, refunds and vetoes continue.</li><li><strong>Automatic pause by the signer software.</strong><ul><li>A queued mint that this signer did not itself see and accept is cancelled (<code>cancelQueuedMint</code>) and the bridge is paused.</li><li>The solvency auditor pauses when vault balance + payouts in flight stays below OXMR supply + pending withdrawals for <code>AUDIT_GRACE_SECONDS</code> (default 300 s).</li><li>A co-signer pauses when the slot leader proposes a transaction that does not match its plan (<code>PAUSE_ON_BAD_PROPOSAL</code>, default on).</li></ul></li><li><strong>Loosening changes are announced and delayed.</strong> Unpause, a new signer set, new vault keys and any limit change that is not a pure tightening are only <em>proposed</em> by threshold signatures. They wait <code>adminDelay</code> and any single signer can cancel them in the meantime. Tightening limits takes effect at once. Each signer's software cancels any proposal its own operator has not approved once half of the delay has passed. <strong><code>adminDelay</code> on mainnet: 48 hours (SPEC D19)</strong> <span class="st st-dec">Decided, not built</span> as a deployment value; the devnet uses 600 s. <code>recoveryDelay</code> for mainnet is <span class="st st-open">Open</span>.</li><li><strong>Admin messages expire.</strong> The four admin messages and the two recovery messages carry a nonce and a deadline (the signer software signs for at most <code>ADMIN_SIGNATURE_SECONDS</code>, default one hour); an <code>Unpause</code> names exactly one pause. <code>Mint</code>, <code>Refund</code> and <code>WithdrawalsPaid</code> carry no deadline; they are bound to the epoch, the deposit attempt number and the request hash instead.</li><li><strong>Recovery rotation.</strong> A slow-path rotation waits <code>recoveryDelay</code> (at least <code>adminDelay</code>, at most 90 days) and can only be cancelled by threshold signatures, so one stolen key cannot block a rotation forever.</li></ul>
+<h3 id="61-no-deposit-caps">6.1 No deposit caps</h3>
+<p><strong>Decided (SPEC D13).</strong> The bridge has a supply cap, a per-window instant-mint cap, an instant-mint size limit and a delay queue for larger mints. The operator decided to run with <strong>no deposit limits</strong>: the <code>Limits</code> fields are deployed at their maximum values, so every deposit that passes the signers' checks is minted in full and at once. The mechanisms stay in the contract and can be tightened at any time with threshold signatures.</p>
+<p>Two details of the code:</p>
+<ul><li>The largest accepted <code>supplyCap</code> is 2^64 − 1 piconero (about 18.4 million XMR).</li><li><code>largeMintDelay</code> cannot be 0: the contract requires at least 1 second (and at most <code>adminDelay</code>). SPEC D13 says 0; the deployable minimum is 1 s. With every other limit at its maximum no mint reaches the queue, so the value matters only for queued mints after an unpause.</li></ul>
+<p><strong>The trade-off, stated neutrally.</strong> Without caps, deposits of any size are credited without delay. In exchange, the on-chain limits no longer bound what a holder of the threshold signer keys can mint: with 2 keys an attacker can mint any amount of unbacked OXMR in one transaction, without a delay in which an honest signer could veto it. What remains is the after-the-fact response: the solvency auditor on an honest machine pauses the bridge, which stops further mints and withdrawals but not trades of OXMR already minted in the pools. With caps, large deposits would wait and the loss from stolen keys would be bounded by the caps, provided one honest signer watches.</p>
+<hr>
+<h2 id="7-parameters">7. Parameters</h2>
+<p>Values marked <em>devnet</em> are what <code>infra/devnet.env</code> and the code defaults use today. Values marked <em>mainnet</em> are decisions; none is deployed.</p>
+<h3 id="71-pools">7.1 Pools</h3>
+<div class="table-wrap"><table><thead><tr><th>Parameter</th><th>Value</th><th>Status</th></tr></thead><tbody><tr><td data-label="Parameter">Swap fee</td><td data-label="Value">0.30% of the input</td><td data-label="Status"><span class="st st-rev">Built, tested, reviewed</span> (unchanged Uniswap v2)</td></tr><tr><td data-label="Parameter">Split with the fee switch on</td><td data-label="Value">0.25% to liquidity providers, 0.05% to the development treasury (Uniswap v2's <code>feeTo</code>: one sixth of the fee growth, minted as pool shares to the treasury)</td><td data-label="Status"><span class="st st-rev">Built, tested, reviewed</span>; on from the start (D15)</td></tr><tr><td data-label="Parameter">Who can create a pool</td><td data-label="Value">only the governance timelock (<code>pairCreator</code>)</td><td data-label="Status"><span class="st st-rev">Built, tested, reviewed</span></td></tr><tr><td data-label="Parameter">Minimum liquidity burnt on the first deposit</td><td data-label="Value">1,000 units (upstream)</td><td data-label="Status"><span class="st st-rev">Built, tested, reviewed</span></td></tr></tbody></table></div>
+<p>Launch pools (D6, D16):</p>
+<div class="table-wrap"><table><thead><tr><th>Pool</th><th>Token on mainnet</th><th>Note</th></tr></thead><tbody><tr><td data-label="Pool">tBTC / XMR</td><td data-label="Token on mainnet">tBTC</td><td data-label="Note">the devnet uses a test token <code>MockWBTC</code> (8 decimals)</td></tr><tr><td data-label="Pool">ETH / XMR</td><td data-label="Token on mainnet">WETH</td><td data-label="Note"></td></tr><tr><td data-label="Pool">USDT / XMR</td><td data-label="Token on mainnet">USDT</td><td data-label="Note"><strong>freeze risk</strong>: the issuer can blacklist an address, including the pool. A test (<code>contracts/amm</code>, AM-22) shows that a blacklisted pool can no longer swap or withdraw, and the OXMR side is locked with it. Listed, not encouraged.</td></tr><tr><td data-label="Pool">USDC / XMR</td><td data-label="Token on mainnet">USDC</td><td data-label="Note"><strong>freeze risk</strong>, as above. In 2026 the USDC issuer froze a contract address for about two days (research report 06).</td></tr><tr><td data-label="Pool">DAI / XMR</td><td data-label="Token on mainnet">DAI</td><td data-label="Note">no freeze function in the token contract (research report 06)</td></tr><tr><td data-label="Pool">OUSD / DAI</td><td data-label="Token on mainnet"></td><td data-label="Note"><span class="st st-dec">Decided, not built</span> (planned)</td></tr></tbody></table></div>
+<h3 id="72-ousd-stablecoin">7.2 OUSD (stablecoin)</h3>
+<p><span class="st st-built">Built, tested, not reviewed</span> unless marked. The defaults below are constants in <code>contracts/stable/src/CdpEngine.sol</code>; the owner (the governance timelock) can move them only inside the hard-coded ranges.</p>
+<div class="table-wrap"><table><thead><tr><th>Parameter</th><th>Value</th><th>Range</th></tr></thead><tbody><tr><td data-label="Parameter">Maximum loan to value (borrow and withdraw)</td><td data-label="Value">50% (collateral ratio 200%)</td><td data-label="Range">150% .. 400% ratio</td></tr><tr><td data-label="Parameter">Liquidation threshold</td><td data-label="Value">66.67% loan to value (collateral ratio 150%)</td><td data-label="Range">120% .. 175% ratio</td></tr><tr><td data-label="Parameter">Interest</td><td data-label="Value">3% a year, compounding per second, paid to the treasury; replaces the earlier one-time 0.5% borrow fee. Implemented in <code>InterestMath.sol</code> (MakerDAO-style index: debt rounds up, repayment credit rounds down); interest is minted to the treasury by the permissionless <code>collectInterest()</code>.</td><td data-label="Range">0 .. 20% a year</td></tr><tr><td data-label="Parameter">Liquidation bonus</td><td data-label="Value">10%</td><td data-label="Range">2% .. 20%</td></tr><tr><td data-label="Parameter">Close factor</td><td data-label="Value">50% (100% if the remaining debt would fall below the minimum)</td><td data-label="Range">20% .. 100%</td></tr><tr><td data-label="Parameter">Minimum debt</td><td data-label="Value">50 OUSD</td><td data-label="Range">10 .. 5,000 OUSD</td></tr><tr><td data-label="Parameter">Hard debt ceiling</td><td data-label="Value"><em>devnet</em> deployer default 100,000 OUSD; <em>mainnet</em> <strong>50,000 OUSD at start (D20)</strong> <span class="st st-dec">Decided, not built</span></td><td data-label="Range">at most 1,000,000 OUSD</td></tr><tr><td data-label="Parameter">Dynamic ceiling</td><td data-label="Value">10% of the OXMR/DAI pool's DAI reserve</td><td data-label="Range">1% .. 30%</td></tr><tr><td data-label="Parameter">Peg module fee</td><td data-label="Value">0.1% each way (DAI ↔ OUSD), with a DAI cap</td><td data-label="Range">0 .. 5%</td></tr><tr><td data-label="Parameter">Oracle change</td><td data-label="Value">proposed, waits 2 days, executable for 7 days</td><td data-label="Range">fixed</td></tr><tr><td data-label="Parameter">Bad debt</td><td data-label="Value">recorded publicly as <code>badDebt</code>; covered only when someone burns OUSD through <code>coverBadDebt</code></td><td data-label="Range"></td></tr></tbody></table></div>
+<p><strong>Oracle.</strong> On Ethereum mainnet no Chainlink XMR/USD feed exists (feeds exist on Arbitrum, Optimism and Polygon; research report 07), so OUSD uses a <strong>time-weighted average price of the OXMR/DAI pool</strong> (<code>TwapOracle</code>). Guards: the average uses only the pool's stored cumulative price, never current reserves; a window (deployer default 600 s, minimum 10 minutes) moving more than <code>maxMoveBps</code> (deployer default 20%) from the previous one is stored but not trusted; trust returns after two consecutive agreeing windows; a window older than <code>maxAge</code> restarts the oracle. When the price is invalid, borrowing, withdrawing and liquidating stop; deposits and repayments continue.</p>
+<p><strong>Manipulation risk.</strong> A TWAP can be moved by anyone who holds the pool price away from the market for a full window; the cost depends on the pool's depth. The ceilings and the 200% ratio bound how much can be borrowed against a manipulated price, but the guards above are not a proof. During a fast price fall the oracle may declare itself invalid and block liquidations for up to a period, which can create bad debt.</p>
+<h3 id="73-lending-market">7.3 Lending market</h3>
+<p><span class="st st-built">Built, tested, not reviewed</span>, <strong>testnet only (D24)</strong> until a second, independent XMR price source exists.</p>
+<div class="table-wrap"><table><thead><tr><th>Parameter</th><th>Value</th></tr></thead><tbody><tr><td data-label="Parameter">Market contract</td><td data-label="Value">Morpho Blue, vendored unchanged (commit <code>f8631a27</code>), one isolated market per loan token: DAI, USDC, USDT, all against OXMR</td></tr><tr><td data-label="Parameter">Liquidation limit (LLTV)</td><td data-label="Value">66.7%, a rule of the market</td></tr><tr><td data-label="Parameter">Borrow limit</td><td data-label="Value">50%, enforced only by <code>LendRouter</code> (the app's path); anyone calling the market directly can borrow up to 66.7%</td></tr><tr><td data-label="Parameter">Liquidation bonus</td><td data-label="Value">11.1%, from the market's fixed formula; no close factor (a liquidatable position can be closed in full)</td></tr><tr><td data-label="Parameter">Interest (testnet)</td><td data-label="Value">1% a year at 0% utilisation, 7% at 80% (the kink), 100% at full utilisation (the last value is a placeholder)</td></tr><tr><td data-label="Parameter">Caps</td><td data-label="Value">none in the market; any future cap must be in a contract, not the app (D24)</td></tr><tr><td data-label="Parameter">Price</td><td data-label="Value">this repository's oracle (pool TWAP) through <code>OracleAdapter</code>; assumes 1 USDC = 1 USDT = 1 DAI</td></tr><tr><td data-label="Parameter">Bad debt</td><td data-label="Value">subtracted from the market's supply at once: every supplier of that market loses the same share; no reserve</td></tr></tbody></table></div>
+<h3 id="74-pool-voting-governance">7.4 Pool voting (governance)</h3>
+<div class="table-wrap"><table><thead><tr><th>Parameter</th><th>Devnet</th><th>Mainnet (D26)</th><th>Status</th></tr></thead><tbody><tr><td data-label="Parameter">Timelock delay</td><td data-label="Devnet">60 s</td><td data-label="Mainnet (D26)">2 days</td><td data-label="Status">values settable at deployment: <span class="st st-built">Built</span>; mainnet values <span class="st st-dec">Decided, not built</span></td></tr><tr><td data-label="Parameter">Voting delay</td><td data-label="Devnet">60 s</td><td data-label="Mainnet (D26)">1 day</td><td data-label="Status">as above</td></tr><tr><td data-label="Parameter">Voting period</td><td data-label="Devnet">300 s</td><td data-label="Mainnet (D26)">4 days</td><td data-label="Status">as above</td></tr><tr><td data-label="Parameter">Quorum</td><td data-label="Devnet">4% of staked voting units</td><td data-label="Mainnet (D26)">absolute minimum worth 50,000 USD of pool value</td><td data-label="Status"><span class="st st-dec">Decided, not built</span>: the code has only a percentage quorum</td></tr><tr><td data-label="Parameter">Proposal threshold</td><td data-label="Devnet">0</td><td data-label="Mainnet (D26)">worth 1,000 USD</td><td data-label="Status">the parameter exists; converting "worth USD" into units depends on the vote weights (an open review finding)</td></tr><tr><td data-label="Parameter">Cancel-only guardian</td><td data-label="Devnet">none</td><td data-label="Mainnet (D26)">a separate 2-of-3 Safe with hardware wallets, never the bridge's keys, renounceable</td><td data-label="Status"><span class="st st-dec">Decided, not built</span></td></tr><tr><td data-label="Parameter">Snapshot of voting power before voting opens</td><td data-label="Devnet">yes</td><td data-label="Mainnet (D26)">yes</td><td data-label="Status"><span class="st st-rev">Built, tested, reviewed</span></td></tr></tbody></table></div>
+<p><strong>What a passed proposal can touch</strong> (from the internal review): the timelock's own roles and delay; the governor's settings; creating pools and changing <code>pairCreator</code>; <code>LpVotes</code> pair weights; the stablecoin's parameters inside their ranges, its guardian, and its oracle (after the 2-day oracle delay); the peg module's fee and cap; the lending market's owner functions once wired (new rate models and LLTVs for new markets, a fee of at most 25% of interest).</p>
+<p><strong>What it cannot touch:</strong> the bridge and OXMR, the pools' reserves and the router, limit orders, the deposit-swapper, staked pool shares, the treasury's fee recipient, and existing lending markets' oracle, rate model or LLTV.</p>
+<hr>
+<h2 id="8-proof-of-reserves">8. Proof of reserves</h2>
+<h3 id="81-what-anyone-can-check">8.1 What anyone can check</h3>
+<p><span class="st st-rev">Built, tested, reviewed</span> for the signer's reserve report; the web Stats page is <span class="st st-built">Built, tested, not reviewed</span>.</p>
+<ol><li>Read <code>vaultSpendPub()</code> and <code>vaultViewPriv()</code> from the bridge contract (and <code>oxmr.totalSupply()</code>, <code>pendingWithdrawalTotal()</code> and <code>queuedTotal()</code>).</li><li>Build the vault's primary address from the public spend key and the public view key, open a view-only wallet with them (for example <code>monero-wallet-cli --generate-from-view-key</code>) and synchronise it against <strong>your own</strong> Monero node.</li><li>The view-only wallet lists every output the vault received, with amount and height.</li><li>Fetch <code>GET /v1/reserves</code> from each signer API. It lists every vault output (output key, amount, height, transaction, route) and, for spent outputs, the key image and the spending transaction.</li><li>For each disclosed key image, ask your node whether it is spent (<code>/is_key_image_spent</code>) and check that the spending transaction contains that key image and that its ring contains the output.</li><li>Unspent outputs = received outputs minus spent ones. Compare with OXMR supply + pending withdrawals.</li></ol>
+<p>The web app's <strong>Stats</strong> page shows each signer API's answer next to the OXMR supply read from the chain.</p>
+<h3 id="82-the-limit-of-a-view-key">8.2 The limit of a view key</h3>
+<p>A Monero view key shows <strong>incoming</strong> outputs, not spends. Outsiders cannot compute a vault output's key image, so they depend on the signers to disclose spends. If a spend were not disclosed, the output would look unspent and the reserves would look larger than they are. An outsider can confirm that a disclosed key image is spent on chain, but cannot prove that it belongs to a particular vault output (ring signatures hide which ring member is spent). Monero's wallet refuses reserve proofs for multisig wallets; after the FCMP++ upgrade a new key hierarchy offers a key that also sees spends, but only for wallets created under it (research report 01). <span class="st st-open">Open</span></p>
+<hr>
+<h2 id="9-security-status">9. Security status</h2>
+<p><strong>Hard gate (D22):</strong> no mainnet until all internal reviews are done, their findings fixed, and an outside audit is complete. The public testnet waits only for green unit and invariant tests.</p>
+<div class="table-wrap"><table><thead><tr><th>Component</th><th>Review</th><th>Outcome</th><th>Open items</th></tr></thead><tbody><tr><td data-label="Component">Bridge v1 (<code>contracts/bridge/REVIEW.md</code>)</td><td data-label="Review">internal, independent reviewer; 15 proof-of-concept tests; 35 mutations</td><td data-label="Outcome">0 Critical, 1 High, 2 Medium, 8 Low, 7 Informational. H-1: limits, queue, veto and pause could be lifted by the same threshold signatures in one transaction.</td><td data-label="Open items">Bridge v2 answers H-1 (delayed, cancellable loosening), M-1, M-2, L-1, L-5 and the test gaps; L-2, L-3, L-4, I-5, I-6 accepted with reasons. 31 of the 35 mutations are caught by deterministic tests; the other 4 remove <code>nonReentrant</code> where nothing can call back. <strong>v2 has not had a second full review.</strong></td></tr><tr><td data-label="Component">Signer (<code>signer/REVIEW.md</code>)</td><td data-label="Review">internal, independent; 3 proofs of concept; 25 mutations</td><td data-label="Outcome">0 Critical, 2 High, 4 Medium, 4 Low, 3 Informational. Verdict: fine for a public testnet with test funds, not for real funds until S-1 and S-2 are fixed.</td><td data-label="Open items">S-1 (payout marked paid after one confirmation): fixed. S-2 (no return path for a deposit that cannot be minted): mitigated, still open. S-3 (never-pay-twice per signer): open. S-4: mitigated. S-5, S-6, S-7: fixed. S-8, S-9, S-10 (duplicate-key rule unconfirmed on a real wallet), S-11, S-13: open. The review covered the wallet-RPC backend; the oxide backend glue is not reviewed.</td></tr><tr><td data-label="Component">Governance (<code>contracts/gov</code>)</td><td data-label="Review">internal, independent; 4 proofs of concept</td><td data-label="Outcome">0 Critical, <strong>1 High</strong>, 3 Medium, 1 Low, 2 Informational</td><td data-label="Open items"><strong>All open.</strong> The High finding concerns control of governance right after launch and, through governance, the stablecoin's settings. The fixes are being built (an absolute minimum quorum, a proposal threshold, a cancel-only guardian, longer delays, pool listing limited to real pools, computed vote weights). The full report and its proof-of-concept tests are published together with the fixes. Until then the voting contracts in this repository must not be deployed with value behind them.</td></tr><tr><td data-label="Component">Limit orders, deposit-swapper, AMM diff (<code>contracts/periphery</code>)</td><td data-label="Review">internal, independent; 3 proofs of concept</td><td data-label="Outcome">0 Critical, 0 High, 1 Medium, 2 Low, 4 Informational; no finding in the limit orders; the AMM differs from upstream by exactly the three documented changes</td><td data-label="Open items"><strong>Open:</strong> the Medium and both Low findings are in the deposit-swapper (how long a deposit-swap intent's price limit stays valid). The full report is published together with the fixes.</td></tr><tr><td data-label="Component">Stablecoin, lending adapters, vault daemon, keeper, web app, deployer, address library, infrastructure</td><td data-label="Review"><strong>not reviewed</strong></td><td data-label="Outcome"></td><td data-label="Open items">tasks ST-13, BM-33, DP-09, KP-06, WB-18, PK-06, IN-11</td></tr><tr><td data-label="Component">Outside audit</td><td data-label="Review"><strong>none</strong></td><td data-label="Outcome"></td><td data-label="Open items">tasks BM-01, BM-02</td></tr></tbody></table></div>
+<p>Before phase 2 on mainnet the governance findings and a second XMR price source must be closed (D25).</p>
+<hr>
+<h2 id="10-roadmap">10. Roadmap</h2>
+<p>No dates are promised.</p>
+<ol><li><strong>Public testnet</strong> on Sepolia and Monero stagenet. <span class="st st-dec">Decided, not built</span>: needs a stagenet compose file and environment template (task IN-09), funded test keys, signers on separate machines, hosting of the web app (tasks PT-02 to PT-07).</li><li><strong>Mainnet phase 1</strong> (Ethereum mainnet), strictly: the bridge, the pools (swap and liquidity) and proof of reserves (D25). Only after the gate in section 9.</li><li><strong>Mainnet phase 2</strong>, after their own reviews and audit: limit orders, pool voting, OUSD, and the lending market; the governance findings fixed and a second, independent XMR price source in place first.</li><li><strong>Later:</strong> shielded pools (research), more and independent signers, and the move of the vault's signing to FCMP++. Monero's FCMP++ upgrade is two-step: v17 allows the new transaction format and v18 allows only it. The vault signs CLSAG today, so a new signing backend and a move of the vault must ship before v18. A non-binding planner of Monero developers puts activation in 2027 (research report 01); the threshold code for the new format exists in <code>monero-oxide</code> but is not finished and has no audit (task BM-05).</li></ol>
+<hr>
+<h2 id="11-risks">11. Risks</h2>
+<ul><li><strong>Custody concentration.</strong> All vault keys are held by one operator. Whoever controls two of the three keys controls all deposited XMR.</li><li><strong>Signer compromise.</strong> One compromised machine can stall the bridge (pause, cancel, withhold its share). Two compromised keys can take the vault and, with no deposit caps, mint unbacked OXMR without delay.</li><li><strong>Unencrypted key shares</strong> on the signer machines' disks (section 4.6).</li><li><strong>Contract bugs</strong> in any of the contracts; the custom contracts are not audited.</li><li><strong>Cryptographic library risk.</strong> The threshold-signing libraries are newer than their audits, and this project's own glue code is unreviewed.</li><li><strong>Oracle manipulation.</strong> OUSD and the lending market price OXMR from one pool's TWAP. A moved price can allow over-borrowing or unfair liquidations; in the lending market, bad debt falls on suppliers.</li><li><strong>Reorganisations.</strong> Monero reorganised 18 blocks in September 2025. A deeper reorganisation after a mint or a payout was recorded could leave OXMR unbacked or a user unpaid.</li><li><strong>Stablecoin issuer freezes.</strong> USDT and USDC can be frozen in a pool or a lending market, locking the OXMR side with them.</li><li><strong>Monero protocol upgrades.</strong> FCMP++ will make today's vault signing unusable at its second step; a migration must be built and rehearsed in time.</li><li><strong>Duplicate output keys and deposits that cannot be minted</strong> (sections 5.1, 5.2): open items that can strand a deposit.</li><li><strong>Liveness.</strong> Withdrawals need two signers online; with key C offline, machines A and B both have to work.</li><li><strong>Privacy expectations.</strong> Activity on Ethereum, including Monero withdrawal addresses, is public.</li><li><strong>Legal uncertainty.</strong> The legal treatment of this kind of software and of operating it is not settled and may differ between places.</li></ul>
+<hr>
+<h2 id="12-how-to-verify-everything-yourself">12. How to verify everything yourself</h2>
+<p>Prerequisites: Docker with Compose v2.26 or newer, Node 24, Foundry 1.5.1 for the contract tests.</p>
+<p><strong>Contracts</strong> (run inside each folder):</p>
+<pre><code>cd contracts &amp;&amp; npm ci
+cd bridge    &amp;&amp; forge build &amp;&amp; forge test &amp;&amp; forge fmt --check      # 218 tests
+cd amm       &amp;&amp; forge build &amp;&amp; forge test &amp;&amp; node scripts/check-upstream.mjs
+cd periphery &amp;&amp; forge build &amp;&amp; forge test
+cd gov       &amp;&amp; forge build &amp;&amp; forge test
+cd stable    &amp;&amp; forge build &amp;&amp; forge test
+cd lend      &amp;&amp; forge build &amp;&amp; forge test &amp;&amp; node scripts/check-upstream.mjs</code></pre>
+<p><code>contracts/amm/scripts/check-upstream.mjs</code> compares every vendored Uniswap file with the npm package sources and fails on any difference other than the three documented changes. The lending folder has the same kind of check for Morpho Blue (<code>contracts/lend/scripts/check-upstream.mjs</code>, with <code>--fetch</code> to download and compare).</p>
+<p><strong>Signer and vault daemon:</strong></p>
+<pre><code>cd packages/xmr-utils &amp;&amp; npm install &amp;&amp; npm run build
+cd signer &amp;&amp; npm ci &amp;&amp; npm test            # unit tests
+cd signer &amp;&amp; npm run test:oxide            # vault daemon on a regtest chain (Docker)
+sh vault/scripts/cargo.sh test             # Rust unit tests, inside a pinned image</code></pre>
+<p><strong>Keeper, deployer, web app:</strong> <code>npm test</code> inside <code>keeper/</code>, <code>contracts/deploy/</code>, <code>web/</code>.</p>
+<p><strong>The whole system on one machine:</strong></p>
+<pre><code>npm run devnet:up                  # one signer; DEVNET_SIGNERS=3 for 2-of-3
+npm run e2e                        # ten end-to-end scenarios
+node e2e/scripts/browser-check.mjs # every page in a headless browser, reserves equal supply
+npm run devnet:down</code></pre>
+<p>The Monero image is built from the official release archive with its SHA-256 pinned and checked at build (<code>infra/monero/README.md</code> records how the hash was checked against the release signing key).</p>
+<hr>
+<h2 id="13-licence">13. Licence</h2>
+<p>All code written for this project is licensed under GPL-3.0-or-later. Vendored code keeps its licence: Uniswap v2 (GPL-3.0), Morpho Blue (<code>Morpho.sol</code> GPL-2.0-or-later, other files MIT), OpenZeppelin Contracts (MIT); the Rust crates of the vault daemon are MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0 or Unlicense (<code>vault/THIRD-PARTY-LICENSES.txt</code>).</p>
+<h2 id="14-references">14. References</h2>
+<p>Primary sources cited by the research reports in <code>research/</code> for the facts used here.</p>
+<ul><li>Rucknium, "Monero's 18-block reorg", 26 Sep 2025. <a href="https://rucknium.me/posts/monero-18-block-reorg/">https://rucknium.me/posts/monero-18-block-reorg/</a></li><li>monero-project/monero releases. <a href="https://github.com/monero-project/monero/releases">https://github.com/monero-project/monero/releases</a></li><li>seraphis-migration/monero, branch <code>fcmp++-stage</code> (FCMP++ staging code). <a href="https://github.com/seraphis-migration/monero/tree/fcmp++-stage/src">https://github.com/seraphis-migration/monero/tree/fcmp++-stage/src</a></li><li>jeffro256, FCMP++/Carrot planner (non-binding working draft). <a href="https://github.com/jeffro256/fcmp-carrot-plan">https://github.com/jeffro256/fcmp-carrot-plan</a></li><li>Monero Docs, "Multisignature". <a href="https://docs.getmonero.org/multisignature/">https://docs.getmonero.org/multisignature/</a></li><li>getmonero.org, "View Only Wallets". <a href="https://www.getmonero.org/resources/user-guides/view_only.html">https://www.getmonero.org/resources/user-guides/view_only.html</a></li><li>Cypher Stack, "Audit of serai/networks/monero/", May 2025 (published Aug 2025). <a href="https://github.com/monero-oxide/monero-oxide/tree/main/audits/Cypher%20Stack%20May%202025">https://github.com/monero-oxide/monero-oxide/tree/main/audits/Cypher%20Stack%20May%202025</a></li><li>Babb, Goodell, Parker, Salazar, Slaughter, Szramowski, "FROSTLASS: Scheme Formalization &amp; Review of Rust Implementation", 13 Aug 2025. <a href="https://github.com/monero-oxide/monero-oxide/tree/main/audits/FROSTLASS">https://github.com/monero-oxide/monero-oxide/tree/main/audits/FROSTLASS</a></li><li>Serai audits, including Cypher Stack crypto audit of March 2023 (<code>modular-frost</code>, <code>dkg</code>). <a href="https://github.com/serai-dex/serai/tree/develop/audits">https://github.com/serai-dex/serai/tree/develop/audits</a></li><li>dapp.org, Uniswap V2 audit report with formal verification, 2020. <a href="https://dapp.org.uk/reports/uniswapv2.html">https://dapp.org.uk/reports/uniswapv2.html</a></li><li>Morpho Blue at the vendored commit, with its audit reports and Certora specifications. <a href="https://github.com/morpho-org/morpho-blue/tree/f8631a27a2ee76ccd63abb945014d31d9efb0aca">https://github.com/morpho-org/morpho-blue/tree/f8631a27a2ee76ccd63abb945014d31d9efb0aca</a></li><li>Chainlink reference data directory (XMR/USD feeds per network). <a href="https://reference-data-directory.vercel.app/feeds-ethereum-mainnet-arbitrum-1.json">https://reference-data-directory.vercel.app/feeds-ethereum-mainnet-arbitrum-1.json</a></li><li>Zama, "The freeze on Zama's cUSDC contract has been lifted", 2 Jun 2026. <a href="https://www.zama.org/post/the-freeze-on-zamas-cusdc-contract-has-been-lifted-and-all-systems-are-back-to-normal">https://www.zama.org/post/the-freeze-on-zamas-cusdc-contract-has-been-lifted-and-all-systems-are-back-to-normal</a></li><li>GENIUS Act, Public Law 119-27, 18 Jul 2025. <a href="https://www.govinfo.gov/content/pkg/PLAW-119publ27/html/PLAW-119publ27.htm">https://www.govinfo.gov/content/pkg/PLAW-119publ27/html/PLAW-119publ27.htm</a></li></ul>
+</main>
+<footer class="footer"><div class="footer-inner">OPEN XMR DEX · GPL-3.0-or-later · The same text is in <code>WHITEPAPER.md</code> at the repository root.</div></footer>
+</body>
+</html>

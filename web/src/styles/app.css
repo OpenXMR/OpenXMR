@@ -365,6 +365,12 @@ a {
   gap: 8px 24px;
   justify-content: space-between;
 }
+.app-footer-link {
+  color: inherit;
+}
+.app-footer-link:hover {
+  color: var(--text-2);
+}
 
 /* Summary band: the figures that matter on each page */
 .band {

@@ -7,7 +7,31 @@ import { parseToolReply } from '../api/devtools'
 import { ApiShapeError } from '../api/validate'
 import { checkXmrAddress, depositAddress, depositOutcome, formatDuration, qrPath, supplyRoom } from './bridge'
 import type { BridgeLimits } from './bridge'
-import { BPS, collateralValue, feeUp, healthOf, isCollateralised, liquidationPrice, previewBorrow, previewRepay, previewWithdraw, psmDaiToOusd, psmOusdToDai, ratioBps, requiredValue } from './cdp'
+import {
+  BPS,
+  MAX_BORROW_RATE_PER_YEAR,
+  RAY,
+  REPAY_ALL_WINDOW_SECONDS,
+  collateralValue,
+  feeUp,
+  healthFactorE18,
+  healthOf,
+  interestUpperBound,
+  isCollateralised,
+  liquidationPrice,
+  liquidationThresholdBps,
+  ltvBps,
+  maxLtvBps,
+  previewBorrow,
+  previewRepay,
+  previewWithdraw,
+  psmDaiToOusd,
+  psmOusdToDai,
+  requiredValue,
+  toDebt,
+  toNormalisedDown,
+  toNormalisedUp,
+} from './cdp'
 import type { CdpParams } from './cdp'
 import { poolProposal } from './governance'
 import { filledBps, limitPrice, makerOutputAfterFee, minOutForPrice, priceBothWays } from './orders'
@@ -97,7 +121,9 @@ describe('CDP maths', () => {
   const params: CdpParams = {
     borrowRatioBps: 20_000n,
     liquidationRatioBps: 15_000n,
-    borrowFeeBps: 50n,
+    borrowRatePerYear: 3n * 10n ** 16n,
+    borrowIndex: RAY,
+    totalNormalisedDebt: 0n,
     minDebt: 50n * 10n ** 18n,
     hardDebtCeiling: 1_000_000n * 10n ** 18n,
     dynamicDebtCeiling: 6_400n * 10n ** 18n,
@@ -109,10 +135,58 @@ describe('CDP maths', () => {
   }
   it('values collateral down and requirements up (README worked example)', () => {
     expect(collateralValue(10n * XMR, 150n * 10n ** 18n)).toBe(1500n * 10n ** 18n)
-    expect(feeUp(700n * 10n ** 18n, 50n)).toBe(35n * 10n ** 17n)
-    expect(ratioBps(10n * XMR, 7035n * 10n ** 17n, 150n * 10n ** 18n)).toBe(21321n)
+    expect(feeUp(1000n * 10n ** 18n, 10n)).toBe(10n ** 18n) // the PSM's 0.1%; borrowing has no fee
+    // 700 OUSD against 1500 USD: loan to value 46.67% (rounded up) of a maximum of 50%; threshold 66.67%
+    expect(ltvBps(10n * XMR, 700n * 10n ** 18n, 150n * 10n ** 18n)).toBe(4667n)
+    expect(ltvBps(10n * XMR, 0n, 150n * 10n ** 18n)).toBeNull()
+    expect(ltvBps(0n, 5n, 150n * 10n ** 18n)).toBeNull()
+    expect(maxLtvBps(20_000n)).toBe(5000n)
+    expect(liquidationThresholdBps(15_000n)).toBe(6667n)
+    expect(healthFactorE18(10n * XMR, 700n * 10n ** 18n, 150n * 10n ** 18n, 15_000n)).toBe(1_428571428571428571n)
     expect(requiredValue(1n, 1n)).toBe(1n)
     expect(BPS).toBe(10_000n)
+  })
+  it('debt follows the interest index, rounded for the protocol (README worked example)', () => {
+    const index = 1029999999999999999948254152n // one year at 3%
+    expect(toDebt(700n * 10n ** 18n, index)).toBe(720_999999999999999964n)
+    expect(toDebt(700n * 10n ** 18n, RAY)).toBe(700n * 10n ** 18n)
+    // at an index of 1.5: borrowing 2 adds 2 normalised (up), repaying 2 removes 1 (down)
+    expect(toNormalisedUp(2n, 15n * 10n ** 26n)).toBe(2n)
+    expect(toNormalisedDown(2n, 15n * 10n ** 26n)).toBe(1n)
+    const p = { ...params, borrowIndex: index, totalNormalisedDebt: 700n * 10n ** 18n }
+    const pos = { collateral: 10n * XMR, debt: toDebt(700n * 10n ** 18n, index), normalisedDebt: 700n * 10n ** 18n }
+    // borrowing 10 more: the debt rises by 10 and a base unit of rounding
+    const borrowed = previewBorrow(p, pos, 10n * 10n ** 18n).position
+    expect(borrowed.normalisedDebt).toBe(700n * 10n ** 18n + 9_708737864077669904n)
+    expect(borrowed.debt).toBe(730_999999999999999965n)
+    // repaying 300: the credit rounds down, so the remainder is never below debt - 300
+    const repaid = previewRepay(p, pos, 300n * 10n ** 18n)
+    expect(repaid.repayAll).toBe(false)
+    expect(repaid.position.debt).toBe(420_999999999999999964n)
+    expect(repaid.position.debt).toBeGreaterThanOrEqual(pos.debt - 300n * 10n ** 18n)
+    // the ceilings count the total debt with its interest: 721 outstanding, a ceiling of 725 has no room for 10
+    expect(previewBorrow({ ...p, hardDebtCeiling: 725n * 10n ** 18n }, pos, 10n * 10n ** 18n).refusals).toContain('hard-ceiling')
+    expect(previewBorrow({ ...p, hardDebtCeiling: 731n * 10n ** 18n }, pos, 10n * 10n ** 18n).refusals).toEqual([])
+  })
+  it('repaying everything pays the debt of the confirming block and needs a margin for the interest until then', () => {
+    const pos = { collateral: 10n * XMR, debt: 700n * 10n ** 18n, normalisedDebt: 700n * 10n ** 18n }
+    // one hour at the highest rate the engine allows (20% a year) on 700 OUSD: 0.016 OUSD
+    const margin = interestUpperBound(pos.debt, MAX_BORROW_RATE_PER_YEAR, REPAY_ALL_WINDOW_SECONDS)
+    expect(margin).toBe(15981735159817352n)
+    for (const amount of [pos.debt, pos.debt + 1n, 5000n * 10n ** 18n]) {
+      const all = previewRepay(params, pos, amount, pos.debt + margin)
+      expect(all).toEqual({ position: { collateral: 10n * XMR, debt: 0n, normalisedDebt: 0n }, refusals: [], repayAll: true })
+    }
+    // holding exactly the debt shown is not enough: it grows before the transaction confirms
+    expect(previewRepay(params, pos, pos.debt, pos.debt).refusals).toEqual(['insufficient-balance'])
+    expect(previewRepay(params, pos, pos.debt, pos.debt + margin - 1n).refusals).toEqual(['insufficient-balance'])
+    // one base unit less than the debt is a partial repayment that would leave dust: refused, never sent
+    const partial = previewRepay(params, pos, pos.debt - 1n, 5000n * 10n ** 18n)
+    expect(partial.repayAll).toBe(false)
+    expect(partial.refusals).toEqual(['below-min-debt'])
+    // the linear bound is never below a year of compounding at the same rate
+    expect(interestUpperBound(100n * 10n ** 18n, 3n * 10n ** 16n, 365n * 86_400n)).toBe(3n * 10n ** 18n)
+    expect(previewRepay(params, { ...pos, debt: 0n, normalisedDebt: 0n }, 1n).refusals).toContain('nothing-to-repay')
   })
   it('liquidation price is the exact edge of isCollateralised', () => {
     for (const [c, d] of [[10n * XMR, 703n * 10n ** 18n], [3n * XMR + 7n, 123_456_789_012_345_678_901n], [1n, 1n]] as const) {
@@ -124,14 +198,18 @@ describe('CDP maths', () => {
     expect(liquidationPrice(5n, 0n, 15_000n)).toBeNull()
   })
   it('previews refusals', () => {
-    const pos = { collateral: 10n * XMR, debt: 0n }
+    const pos = { collateral: 10n * XMR, debt: 0n, normalisedDebt: 0n }
     expect(previewBorrow(params, pos, 700n * 10n ** 18n).refusals).toEqual([])
-    expect(previewBorrow(params, pos, 800n * 10n ** 18n).refusals).toContain('below-borrow-ratio')
+    expect(previewBorrow(params, pos, 700n * 10n ** 18n).position.debt).toBe(700n * 10n ** 18n) // no fee on top
+    // 10 XMR at $160 carry exactly 800 OUSD (loan to value 50%), and not one base unit more
+    expect(previewBorrow(params, pos, 800n * 10n ** 18n).refusals).toEqual([])
+    expect(previewBorrow(params, pos, 800n * 10n ** 18n + 1n).refusals).toContain('below-borrow-ratio')
+    expect(previewBorrow(params, pos, 801n * 10n ** 18n).refusals).toContain('below-borrow-ratio')
     expect(previewBorrow(params, pos, 10n * 10n ** 18n).refusals).toContain('below-min-debt')
     expect(previewBorrow({ ...params, oracleValid: false }, pos, 100n * 10n ** 18n).refusals).toContain('oracle-invalid')
     expect(previewBorrow({ ...params, dynamicDebtCeiling: 100n * 10n ** 18n }, pos, 200n * 10n ** 18n).refusals).toContain('dynamic-ceiling')
     expect(previewBorrow({ ...params, borrowingPaused: true }, pos, 100n * 10n ** 18n).refusals).toContain('borrowing-paused')
-    const withDebt = { collateral: 10n * XMR, debt: 703n * 10n ** 18n }
+    const withDebt = { collateral: 10n * XMR, debt: 703n * 10n ** 18n, normalisedDebt: 703n * 10n ** 18n }
     expect(previewWithdraw(params, withDebt, 2n * XMR).refusals).toContain('below-borrow-ratio')
     expect(previewWithdraw(params, withDebt, XMR / 2n).refusals).toEqual([])
     expect(previewRepay(params, withDebt, 700n * 10n ** 18n).refusals).toContain('below-min-debt')
@@ -215,11 +293,11 @@ describe('CDP health in plain words', () => {
   const price = 160n * 10n ** 18n
   const p = { priceE18: price, borrowRatioBps: 20_000n, liquidationRatioBps: 15_000n }
   it('has no factor without debt', () => {
-    expect(healthOf({ collateral: 10n * XMR, debt: 0n }, p)).toEqual({ factorBps: null, risk: 'no-debt' })
+    expect(healthOf({ collateral: 10n * XMR, debt: 0n }, p)).toEqual({ factorE18: null, risk: 'no-debt' })
   })
   it('is safe at or above the borrow ratio, with the factor against the liquidation ratio', () => {
-    // 10 XMR at $160 = $1600; 800 debt needs $1200 at 150%: factor 1.3333
-    expect(healthOf({ collateral: 10n * XMR, debt: 800n * 10n ** 18n }, p)).toEqual({ factorBps: 13_333n, risk: 'safe' })
+    // 10 XMR at $160 = $1600; 800 debt needs $1200 at 150%: factor 1.3333 (the engine's 18 decimals)
+    expect(healthOf({ collateral: 10n * XMR, debt: 800n * 10n ** 18n }, p)).toEqual({ factorE18: 1_333333333333333333n, risk: 'safe' })
   })
   it('is at risk between the liquidation and the borrow ratio', () => {
     expect(healthOf({ collateral: 10n * XMR, debt: 900n * 10n ** 18n }, p).risk).toBe('at-risk')
@@ -227,6 +305,7 @@ describe('CDP health in plain words', () => {
   it('is liquidatable exactly when the contract comparison fails', () => {
     const debt = (1600n * 10n ** 18n * BPS) / 15_000n
     expect(healthOf({ collateral: 10n * XMR, debt }, p).risk).toBe('at-risk')
-    expect(healthOf({ collateral: 10n * XMR, debt: debt + 1n }, p)).toEqual({ factorBps: 9_999n, risk: 'liquidatable' })
+    expect(healthOf({ collateral: 10n * XMR, debt }, p).factorE18).toBe(10n ** 18n) // exactly one: not liquidatable
+    expect(healthOf({ collateral: 10n * XMR, debt: debt + 1n }, p)).toEqual({ factorE18: 10n ** 18n - 1n, risk: 'liquidatable' })
   })
 })

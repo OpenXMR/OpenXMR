@@ -39,7 +39,7 @@ lists every problem and does nothing else. `public/config.example.json` is a tem
   "chain": { "id": 31337, "name": "Local devnet", "rpcUrl": "http://localhost:8545", "explorerUrl": null, "nativeSymbol": "ETH" },
   "monero": { "network": 0, "confirmations": 10 },
   "contracts": { "factory": "0x…", "router": "0x…", "weth": "0x…", "oxmr": "0x…", "bridge": null },
-  "tokens": [ { "symbol": "OXMR", "name": "Wrapped Monero", "address": "0x…", "decimals": 12, "freezable": false, "role": "oxmr" } ],
+  "tokens": [ { "symbol": "OXMR", "name": "Open Monero", "address": "0x…", "decimals": 12, "freezable": false, "role": "oxmr" } ],
   "signerApis": [],
   "devnet": null
 }
@@ -136,8 +136,13 @@ Behaviour worth knowing:
 - Event history (routes, proposals, orders, swaps for volume) is read with `getContractEvents` from block 0, fine for a devnet or
   testnet; a public chain would need a start block in the config or an indexer.
 - Stats: volume and fees are counted from `Swap` events over the last 24 h, or since the chain started when it is younger.
-- Repaying a whole position needs a little more OUSD than a borrower receives (the borrow fee is added to debt but paid to the
-  treasury); the Borrow page says so and points to the PSM.
+- OUSD debt grows with interest (3% a year at the start; the page reads `borrowRatePerYear`). The Borrow page shows
+  the rate, the loan to value in use and its maximum, the liquidation threshold, the health factor (the engine's own
+  formula, `lib/cdp.ts` `healthFactorE18`) and the liquidation price. Repaying a whole position needs more OUSD than
+  was borrowed; the page says so and points to the PSM. "Repay everything" (Max, or an amount at or above the debt)
+  sends `type(uint256).max`, so the engine takes the debt of the block the transaction lands in and nothing is
+  left over; the wallet must hold the debt shown plus one hour of interest at the engine's highest rate (20% a
+  year), and the unused part stays in the wallet.
 
 ### Development stack
 

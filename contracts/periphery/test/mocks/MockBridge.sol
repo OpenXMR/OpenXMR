@@ -8,7 +8,7 @@ import {IXmrBridge} from "../../src/interfaces/IXmrBridge.sol";
 contract MockOXMR is ERC20 {
     address public immutable BRIDGE = msg.sender;
 
-    constructor() ERC20("Wrapped Monero", "OXMR") {}
+    constructor() ERC20("Open Monero", "OXMR") {}
 
     function decimals() public pure override returns (uint8) {
         return 12;

@@ -28,7 +28,7 @@ contract OUSD is ERC20, ERC20Permit, IOUSD {
     /// @notice Deploys the token and fixes its minters for ever.
     /// @dev Callable by anyone (deployment). Reverts on an empty list, a zero address or a duplicate.
     /// @param minters_ Addresses allowed to mint and burn: the `CdpEngine` and the `PegStabilityModule`.
-    constructor(address[] memory minters_) ERC20("OUSD", "OUSD") ERC20Permit("OUSD") {
+    constructor(address[] memory minters_) ERC20("Open USD", "OUSD") ERC20Permit("Open USD") {
         uint256 count = minters_.length;
         if (count == 0) revert NoMinters();
         for (uint256 i = 0; i < count; ++i) {

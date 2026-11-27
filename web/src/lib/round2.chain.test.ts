@@ -8,7 +8,7 @@ import type { Address, Hex } from 'viem'
 import { startAnvil } from '../../dev/anvil'
 import type { AnvilHandle } from '../../dev/anvil'
 import { fakeId, mintToRoute, signMint } from '../../dev/bridge-signing'
-import { send } from '../../dev/chain-tools'
+import { increaseTime, send } from '../../dev/chain-tools'
 import { USER_KEYS, deployDevnet } from '../../dev/deploy'
 import type { DevDeployment } from '../../dev/deploy'
 import { cdpEngineAbi } from '../abi/cdpEngine'
@@ -19,8 +19,8 @@ import { twapOracleAbi } from '../abi/twapOracle'
 import { xmrBridgeAbi } from '../abi/xmrBridge'
 import { depositOutcome } from './bridge'
 import type { BridgeLimits } from './bridge'
-import { liquidationPrice, previewBorrow, previewRepay, previewWithdraw, psmDaiToOusd, psmOusdToDai } from './cdp'
-import type { CdpParams } from './cdp'
+import { MAX_BORROW_RATE_PER_YEAR, REPAY_ALL_WINDOW_SECONDS, healthFactorE18, interestUpperBound, liquidationPrice, liquidationThresholdBps, maxLtvBps, previewBorrow, previewRepay, previewWithdraw, psmDaiToOusd, psmOusdToDai } from './cdp'
+import type { CdpParams, Position } from './cdp'
 import { minOutForPrice } from './orders'
 
 const XMR = 10n ** 12n
@@ -32,34 +32,57 @@ let me: Address
 
 const a = (k: string): Address => d.addresses[k] as Address
 
-async function reads(): Promise<{ params: CdpParams; position: { collateral: bigint; debt: bigint } }> {
+/**
+ * Everything the page reads, at ONE block: the debt moves with every block's timestamp, so numbers read at
+ * different blocks would not belong together.
+ */
+async function reads(): Promise<{ params: CdpParams; position: Position; blockNumber: bigint }> {
   const pub = d.clients.pub
-  const get = (fn: string): Promise<unknown> => pub.readContract({ address: a('cdpEngine'), abi: cdpEngineAbi, functionName: fn } as never)
-  const [price, borrowRatio, liq, fee, minDebt, hard, dynamic, totalDebt, badDebt, paused, pos] = await Promise.all([
-    pub.readContract({ address: a('oracle'), abi: twapOracleAbi, functionName: 'price' }),
+  const blockNumber = await pub.getBlockNumber({ cacheTime: 0 }) // never a cached number: the test moves the clock
+  const get = (fn: string, args: readonly unknown[] = []): Promise<unknown> => pub.readContract({ address: a('cdpEngine'), abi: cdpEngineAbi, functionName: fn, args, blockNumber } as never)
+  const [price, borrowRatio, liq, rate, index, totalNormalised, minDebt, hard, dynamic, totalDebt, badDebt, paused, pos, normalised] = await Promise.all([
+    pub.readContract({ address: a('oracle'), abi: twapOracleAbi, functionName: 'price', blockNumber }),
     get('borrowRatioBps'),
     get('liquidationRatioBps'),
-    get('borrowFeeBps'),
+    get('borrowRatePerYear'),
+    get('borrowIndex'),
+    get('totalNormalisedDebt'),
     get('minDebt'),
     get('hardDebtCeiling'),
     get('dynamicDebtCeiling'),
     get('totalDebt'),
     get('badDebt'),
     get('borrowingPaused'),
-    pub.readContract({ address: a('cdpEngine'), abi: cdpEngineAbi, functionName: 'position', args: [me] }),
+    get('position', [me]),
+    get('normalisedDebtOf', [me]),
   ])
   const p = price as readonly [bigint, boolean]
   const position = pos as readonly [bigint, bigint]
   return {
-    params: { borrowRatioBps: borrowRatio as bigint, liquidationRatioBps: liq as bigint, borrowFeeBps: fee as bigint, minDebt: minDebt as bigint, hardDebtCeiling: hard as bigint, dynamicDebtCeiling: dynamic as bigint, totalDebt: totalDebt as bigint, badDebt: badDebt as bigint, borrowingPaused: paused as boolean, oracleValid: p[1], priceE18: p[0] },
-    position: { collateral: position[0], debt: position[1] },
+    params: {
+      borrowRatioBps: borrowRatio as bigint,
+      liquidationRatioBps: liq as bigint,
+      borrowRatePerYear: rate as bigint,
+      borrowIndex: index as bigint,
+      totalNormalisedDebt: totalNormalised as bigint,
+      minDebt: minDebt as bigint,
+      hardDebtCeiling: hard as bigint,
+      dynamicDebtCeiling: dynamic as bigint,
+      totalDebt: totalDebt as bigint,
+      badDebt: badDebt as bigint,
+      borrowingPaused: paused as boolean,
+      oracleValid: p[1],
+      priceE18: p[0],
+    },
+    position: { collateral: position[0], debt: position[1], normalisedDebt: normalised as bigint },
+    blockNumber,
   }
 }
 
-/** True when the contract would accept the call. */
-async function accepts(address: Address, abi: readonly unknown[], functionName: string, args: readonly unknown[]): Promise<boolean> {
+/** True when the contract would accept the call, executed on top of `blockNumber` (the block the preview read). */
+async function accepts(address: Address, abi: readonly unknown[], functionName: string, args: readonly unknown[], blockNumber?: bigint): Promise<boolean> {
   try {
-    await d.clients.pub.simulateContract({ address, abi, functionName, args, account: me } as never)
+    await d.clients.pub.simulateContract({ address, abi, functionName, args, account: me, ...(blockNumber === undefined ? {} : { blockNumber }) } as never)
     return true
   } catch {
     return false
@@ -82,26 +105,79 @@ describe('collateralised debt positions', () => {
     await send(d.clients, user, { address: engine, abi: cdpEngineAbi, functionName: 'deposit', args: [10n * XMR] })
     let s = await reads()
     expect(s.params.oracleValid).toBe(true)
-    expect(s.position).toEqual({ collateral: 10n * XMR, debt: 0n })
+    expect(s.position).toEqual({ collateral: 10n * XMR, debt: 0n, normalisedDebt: 0n })
+    // the lending-market reading of the two ratios is the engine's own
+    const view = (fn: string, args: readonly unknown[] = []): Promise<unknown> => d.clients.pub.readContract({ address: engine, abi: cdpEngineAbi, functionName: fn, args, blockNumber: s.blockNumber } as never)
+    expect(await view('maxLtvBps')).toBe(maxLtvBps(s.params.borrowRatioBps))
+    expect(await view('liquidationThresholdBps')).toBe(liquidationThresholdBps(s.params.liquidationRatioBps))
+    expect(s.params.borrowRatePerYear).toBe(3n * 10n ** 16n)
 
-    for (const amount of [10n * E18, 49n * E18, 50n * E18, 700n * E18, 780n * E18, 800n * E18, 6_000n * E18]) {
+    // the largest borrow the engine accepts at this block, and one base unit more: the preview draws the same line
+    const maxBorrow = (await view('maxBorrow', [me])) as bigint
+    expect(maxBorrow).toBeGreaterThan(700n * E18)
+    for (const amount of [10n * E18, 49n * E18, 50n * E18, 700n * E18, 780n * E18, maxBorrow, maxBorrow + 1n, 6_000n * E18]) {
       const preview = previewBorrow(s.params, s.position, amount)
-      expect(await accepts(engine, cdpEngineAbi, 'borrow', [amount]), `borrow ${amount / E18}`).toBe(preview.refusals.length === 0)
+      expect(await accepts(engine, cdpEngineAbi, 'borrow', [amount], s.blockNumber), `borrow ${amount}`).toBe(preview.refusals.length === 0)
     }
     await send(d.clients, user, { address: engine, abi: cdpEngineAbi, functionName: 'borrow', args: [700n * E18] })
     s = await reads()
-    expect(s.position.debt).toBe(previewBorrow(s.params, { collateral: 10n * XMR, debt: 0n }, 700n * E18).position.debt)
+    // no fee: the debt is what was borrowed (normalised debt rounds up, at most two base units)
+    expect(s.position.debt).toBeGreaterThanOrEqual(700n * E18)
+    expect(s.position.debt).toBeLessThanOrEqual(700n * E18 + 2n)
+    expect(await view('healthFactor', [me])).toBe(healthFactorE18(s.position.collateral, s.position.debt, s.params.priceE18, s.params.liquidationRatioBps))
 
     for (const amount of [XMR / 2n, XMR, 2n * XMR, 5n * XMR, 10n * XMR]) {
       const preview = previewWithdraw(s.params, s.position, amount)
-      expect(await accepts(engine, cdpEngineAbi, 'withdraw', [amount]), `withdraw ${amount}`).toBe(preview.refusals.length === 0)
+      expect(await accepts(engine, cdpEngineAbi, 'withdraw', [amount], s.blockNumber), `withdraw ${amount}`).toBe(preview.refusals.length === 0)
     }
-    for (const amount of [E18, 400n * E18, 653n * E18, 654n * E18, 704n * E18, 5_000n * E18]) {
-      const ousdBalance = (await d.clients.pub.readContract({ address: a('ousd'), abi: erc20Abi, functionName: 'balanceOf', args: [me] })) as bigint
+    // interest: half a day later (the dev oracle stays valid for a day) the debt has grown by
+    // 700 x (1.03^(0.5/365) - 1) = 0.0283 OUSD (tolerance 1e9 base units)
+    const debtBefore = s.position.debt
+    const timeBefore = (await d.clients.pub.getBlock({ blockNumber: s.blockNumber })).timestamp
+    await increaseTime(d.clients, 43_200)
+    s = await reads()
+    const elapsed = Number((await d.clients.pub.getBlock({ blockNumber: s.blockNumber })).timestamp - timeBefore)
+    const expectedGrowth = Number(debtBefore) * Math.expm1(Math.log1p(0.03) * (elapsed / (365 * 86_400)))
+    expect(elapsed).toBeGreaterThanOrEqual(43_200)
+    expect(expectedGrowth).toBeGreaterThan(2e16)
+    expect(Math.abs(Number(s.position.debt - debtBefore) - expectedGrowth)).toBeLessThanOrEqual(1e9)
+
+    // partial repayments: the preview and the engine agree at the block that was read
+    const ousdBalance = (await d.clients.pub.readContract({ address: a('ousd'), abi: erc20Abi, functionName: 'balanceOf', args: [me] })) as bigint
+    expect(ousdBalance).toBe(700n * E18)
+    for (const amount of [E18, 400n * E18, s.position.debt - s.params.minDebt - E18, s.position.debt - s.params.minDebt + E18, s.position.debt - 1n]) {
       const preview = previewRepay(s.params, s.position, amount, ousdBalance)
-      const capped = amount > s.position.debt ? 2n ** 256n - 1n : amount
-      expect(await accepts(engine, cdpEngineAbi, 'repay', [me, capped]), `repay ${amount / E18}`).toBe(preview.refusals.length === 0)
+      expect(preview.repayAll).toBe(false)
+      expect(await accepts(engine, cdpEngineAbi, 'repay', [me, amount], s.blockNumber), `repay ${amount}`).toBe(preview.refusals.length === 0)
     }
+    // repaying everything: with only the 700 that were borrowed the wallet cannot pay the interest, and both say so
+    const max = 2n ** 256n - 1n
+    for (const amount of [s.position.debt, 5_000n * E18]) {
+      const preview = previewRepay(s.params, s.position, amount, ousdBalance)
+      expect(preview.repayAll).toBe(true)
+      expect(preview.refusals).toEqual(['insufficient-balance'])
+    }
+    expect(await accepts(engine, cdpEngineAbi, 'repay', [me, max])).toBe(false)
+    // the PSM supplies the difference; the stale quote alone would now leave dust and be refused by the engine,
+    // which is why the app sends "everything" instead of the amount it showed
+    await send(d.clients, user, { address: a('DAI'), abi: erc20Abi, functionName: 'approve', args: [a('psm'), 10n * E18] })
+    await send(d.clients, user, { address: a('psm'), abi: pegStabilityModuleAbi, functionName: 'swapDaiForOusd', args: [10n * E18, me] })
+    const quoted = s.position.debt
+    const funded = (await d.clients.pub.readContract({ address: a('ousd'), abi: erc20Abi, functionName: 'balanceOf', args: [me] })) as bigint
+    expect(funded).toBeGreaterThanOrEqual(quoted + interestUpperBound(quoted, MAX_BORROW_RATE_PER_YEAR, REPAY_ALL_WINDOW_SECONDS))
+    await increaseTime(d.clients, 600) // ten minutes pass between the quote and the transaction
+    expect(await accepts(engine, cdpEngineAbi, 'repay', [me, quoted])).toBe(false)
+    expect(previewRepay(s.params, s.position, quoted, funded)).toMatchObject({ refusals: [], repayAll: true })
+    await send(d.clients, user, { address: engine, abi: cdpEngineAbi, functionName: 'repay', args: [me, max] })
+    const paid = funded - ((await d.clients.pub.readContract({ address: a('ousd'), abi: erc20Abi, functionName: 'balanceOf', args: [me] })) as bigint)
+    expect(paid).toBeGreaterThan(quoted) // the interest of those ten minutes was paid too
+    expect(paid - quoted).toBeLessThanOrEqual(interestUpperBound(quoted, MAX_BORROW_RATE_PER_YEAR, REPAY_ALL_WINDOW_SECONDS))
+    s = await reads()
+    expect(s.position).toEqual({ collateral: 10n * XMR, debt: 0n, normalisedDebt: 0n }) // nothing left, no dust
+
+    // borrow again for the checks below
+    await send(d.clients, user, { address: engine, abi: cdpEngineAbi, functionName: 'borrow', args: [700n * E18] })
+    s = await reads()
     // The position is not liquidatable at the oracle price, and the app's edge is above the 150% line only.
     const edge = liquidationPrice(s.position.collateral, s.position.debt, s.params.liquidationRatioBps) as bigint
     expect(edge).toBeLessThan(s.params.priceE18)

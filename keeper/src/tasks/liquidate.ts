@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { erc20Abi, parseAbi, type Address } from "viem";
+import { erc20Abi, maxUint256, parseAbi, type Address } from "viem";
 import { cdpEngineAbi } from "../abi/CdpEngine.js";
 import type { Ctx, Task, TaskReport } from "../context.js";
 import { LogCursor, latestBlock } from "../logscan.js";
@@ -78,9 +78,12 @@ export class LiquidationTask implements Task {
         functionName: "balanceOf",
         args: [ctx.sender.address],
       });
-      if (balance < repay) {
+      // The debt grows with interest every second, so the engine will ask for a little more than `repay` when
+      // the transaction is mined: keep 0.01% in hand (hours of interest at the highest rate the engine allows).
+      const needed = repay + repay / 10_000n + 1n;
+      if (balance < needed) {
         ctx.stats.skipped++;
-        this.note(ctx, owner, `keeper holds ${balance} OUSD, needs ${repay}`);
+        this.note(ctx, owner, `keeper holds ${balance} OUSD, needs ${needed}`);
         continue;
       }
       const profit = liquidationProfit(repay, collateral, bonus, priceE18);
@@ -93,7 +96,10 @@ export class LiquidationTask implements Task {
         address: dep.cdpEngine,
         abi: cdpEngineAbi,
         functionName: "liquidate",
-        args: [owner, repay],
+        // "The limit of the block the transaction lands in" (the engine's meaning of the maximum value). The
+        // amount read above is stale by then: for a position that may be closed completely it would leave a
+        // few base units of interest behind, which the engine refuses (DustRemainder).
+        args: [owner, maxUint256],
       });
       switch (outcome.status) {
         case "success":

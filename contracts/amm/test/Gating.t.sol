@@ -118,7 +118,7 @@ contract GatingTest is AmmBase {
     // ---- AM-05 LP token name, symbol, permit ----
     function test_lpNameAndSymbol() public {
         IPair p = _create(address(oxmr), address(usdt));
-        assertEq(p.name(), "OPEN XMR DEX LP");
+        assertEq(p.name(), "OPEN XMR LP");
         assertEq(p.symbol(), "OXD-LP");
         assertEq(p.decimals(), 18);
     }
@@ -128,7 +128,7 @@ contract GatingTest is AmmBase {
         bytes32 expected = keccak256(
             abi.encode(
                 keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
-                keccak256(bytes("OPEN XMR DEX LP")),
+                keccak256(bytes("OPEN XMR LP")),
                 keccak256(bytes("1")),
                 block.chainid,
                 address(p)

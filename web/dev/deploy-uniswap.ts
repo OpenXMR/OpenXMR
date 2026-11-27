@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createPublicClient, createWalletClient, defineChain, http, parseUnits } from 'viem'
-import type { Abi, Address, Hex } from 'viem'
+import type { Abi, Address, Hex, PublicClient } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
+import { gasLimitFor } from './chain-tools.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const uniswap = join(here, '..', 'node_modules', '@uniswap')
@@ -61,7 +62,7 @@ interface TokenSpec {
 }
 
 const TOKENS: TokenSpec[] = [
-  { symbol: 'OXMR', name: 'Wrapped Monero', decimals: 12, freezable: false, role: 'oxmr', artifact: 'TestToken' },
+  { symbol: 'OXMR', name: 'Open Monero', decimals: 12, freezable: false, role: 'oxmr', artifact: 'TestToken' },
   { symbol: 'WBTC', name: 'Wrapped Bitcoin (test)', decimals: 8, freezable: false, role: null, artifact: 'TestToken' },
   { symbol: 'USDT', name: 'Tether USD (test, no return values)', decimals: 6, freezable: true, role: null, artifact: 'NoReturnToken' },
   { symbol: 'USDC', name: 'USD Coin (test)', decimals: 6, freezable: true, role: null, artifact: 'TestToken' },
@@ -86,7 +87,8 @@ export async function deployDevnet(options: DeployOptions): Promise<DevDeploymen
     return receipt.contractAddress
   }
   const send = async (address: Address, abi: Abi, functionName: string, args: readonly unknown[]): Promise<void> => {
-    const hash = await wallet.writeContract({ address, abi, functionName, args })
+    const gas = await gasLimitFor(publicClient as PublicClient, { address, abi, functionName, args, account })
+    const hash = await wallet.writeContract({ address, abi, functionName, args, gas })
     const receipt = await publicClient.waitForTransactionReceipt({ hash })
     if (receipt.status !== 'success') throw new Error(`${functionName} reverted`)
   }

@@ -24,17 +24,22 @@ Research behind these decisions is in `research/` (numbered reports, with source
 | D8 | A development fee on every swap. |
 | D9 | Testnet first; mainnet only after an outside audit, with low limits. Testnet code = mainnet code (testnet is pre-production). |
 | D10 | Published anonymously. Nothing in the repo may identify a person or a machine. |
-| D11 | Signers: **one signer (the owner)**, on the testnet and on mainnet, until the owner decides otherwise (confirmed 2026-11-27). More signers can join later through a key ceremony and a vault migration. Whether the vault is split into an automatic daily vault and a vault whose key is kept offline is open (question page, round 5). |
+| D11 | Custody (owner, 2026-11-27, final for now): **2 of 3**. Machine A faces the network (public read API, relayer). Machine B has no public port and talks to A only over a private tunnel. Key C is offline: produced during the setup ceremony, handed to the owner as a standard seed phrase, never stored on a running machine. Day-to-day signing is A + B; each verifies every deposit and every withdrawal by itself on its own nodes and keeps its own in/out ledger that a payout must fit. If A or B is lost or compromised, the other plus C sweep the vault to a fresh one; a recovery drill on the testnet proves it. |
 | D12 | Vault signing: move to **threshold signing with `monero-oxide`** (FROSTLASS) now, before the public testnet. It runs 1-of-1 today and t-of-n later on the same software. Replaces A7. |
-| D13 | **No deposit limits** (owner, 2026-11-27, replaces the earlier launch limits): no total cap, no per-hour cap, no size above which a mint is queued. A deposit that passes the signer's checks is credited in full. The bridge's `Limits` fields are deployed at their maximum values and `largeMintDelay` at 0; the mechanisms stay in the contract unused. |
-| D14 | Mainnet deposit confirmations: **20** (about 40 minutes). The deepest known reorganisation was 18 blocks (research 01). |
+| D13 | **No deposit limits** (owner, 2026-11-27, replaces the earlier launch limits): no total cap, no per-hour cap, no size above which a mint is queued. A deposit that passes the signer's checks is credited in full. The bridge's `Limits` fields are deployed at their maximum values and `largeMintDelay` at its minimum of 1 second; the mechanisms stay in the contract unused. |
+| D14 | Deposit confirmations (owner, 2026-11-27): **10** when the vault received less than 50 XMR in the rolling 10-block window around the deposit, **30** when that window holds 50 XMR or more (the threshold applies to the sum of all deposits in the window, so a large deposit cannot be split to get the fast lane). The deepest known reorganisation was 18 blocks (research 01). |
 | D15 | Development fee: the built-in fee switch, on from the start (0.05% of volume to the treasury, 0.25% to liquidity providers). |
 | D16 | Bitcoin token on mainnet: **tBTC**. |
 | D17 | Licence: GPL-3.0-or-later for everything. |
 | D18 | Mainnet chain: **Ethereum mainnet**. Public testnet: Sepolia + Monero stagenet. |
 | D19 | Waiting time for loosening bridge changes on mainnet (`adminDelay`): 48 hours. |
 | D20 | Borrowing, both forms (owner, 2026-11-27): (a) OUSD stays and is made Aave-like: health factor, loan to value 50%, liquidation threshold 66.7%, interest over time (3% a year to start) replacing the one-time fee, ceiling 50,000 OUSD at mainnet start; (b) a lending market in `contracts/lend`: supply DAI/USDC/USDT for interest, borrow them against OXMR. |
-| D21 | Published at `github.com/OpenXMR/open-xmr`, public from the first push. Token long names: OXMR "Open Monero", OUSD "Open USD", pool share token "OPEN XMR LP". |
+| D21 | Published at `github.com/OpenXMR/OpenXMR`, public from the first push. Token long names: OXMR "Open Monero", OUSD "Open USD", pool share token "OPEN XMR LP". |
+| D22 | Mainnet may launch in phases (owner, 2026-11-27): phase 1 = bridge, pools (swap, liquidity), proof of reserves; borrowing (OUSD), the lending market and limit orders can follow once reviewed and audited. Every contract set deploys on its own and the app hides pages whose contracts are absent. Hard gate for mainnet: all internal reviews done, findings fixed, and an outside audit. The public testnet does not wait for the reviews, only for green unit and invariant tests. |
+| D23 | Slogan: "Open-source DeFi for Monero: swap, borrow, and earn." |
+| D24 | Lending market (owner, 2026-11-27): Morpho Blue vendored unchanged; the 50% borrow limit is kept by the app's router, the market itself liquidates at 66.7%. **Testnet only** until a second, independent XMR price source exists; no mainnet lending market on the pool TWAP alone. Any future supply cap must be enforced in a contract, not in the app. Testnet rates: 1% a year at 0% use, 7% at 80% use. |
+| D25 | Mainnet phase 1 is strictly: bridge, pools (swap and liquidity), proof of reserves. Phase 2, after their own reviews and audit: limit orders, pool voting, OUSD, lending. The voting findings and a second XMR price source are closed before phase 2. |
+| D26 | Pool voting on mainnet: timelock delay 2 days, voting period 4 days, voting delay 1 day, an absolute minimum quorum worth 50,000 USD of pool value, proposal threshold worth 1,000 USD. A cancel-only guardian on the timelock: a separate 2-of-3 Safe with hardware wallets, never the bridge's server keys; the role can be renounced later. Voting power is taken from a snapshot before voting opens (already so; kept under test). |
 
 ### 1.2 Decided by the architect to unblock the build (owner may overrule)
 
@@ -55,7 +60,7 @@ Research behind these decisions is in `research/` (numbered reports, with source
 
 ### 1.3 Explicitly not in this build (tracked in `TASKS.md` under "Before mainnet" / "Later")
 
-External audits; FROST backend; hot/cold vault split; hardware key storage; encrypted withdrawal
+External audits; hot/cold vault split; hardware key storage; encrypted withdrawal
 addresses; open/bonded validator set; liquidity mining; lending; shielded pools; redemption
 mechanism for OUSD; mainnet chain choice; stance on handling stolen funds.
 
@@ -148,7 +153,7 @@ arithmetic; invariant tests for the accounting statements listed below; `forge t
 ### 4.1 `contracts/bridge`
 
 #### OXMR
-ERC-20 + ERC-2612 permit. Name `Wrapped Monero`, symbol `OXMR`, `decimals() == 12`.
+ERC-20 + ERC-2612 permit. Name `Open Monero`, symbol `OXMR`, `decimals() == 12`.
 `bridge` is immutable (the deployer, which is the bridge). `mint(to, amount)` and
 `bridgeBurn(from, amount)` are `onlyBridge`. Nothing else.
 
@@ -221,7 +226,7 @@ Vendored from the canonical Uniswap v2 repositories (`v2-core`, `v2-periphery`),
 versions (0.5.16 / 0.6.6), plus canonical `WETH9`. `CHANGES.md` lists every difference from upstream,
 with the upstream commit hashes. Allowed changes, nothing else:
 1. `UniswapV2Factory.createPair` requires `msg.sender == pairCreator`; `pairCreator` is set in the constructor and changed by `setPairCreator` (callable by the current `pairCreator`).
-2. LP token `name`/`symbol` constants: `OPEN XMR DEX LP` / `OXD-LP` *(default)*.
+2. LP token `name`/`symbol` constants: `OPEN XMR LP` / `OXD-LP` *(default)*.
 3. `UniswapV2Library.pairFor` init-code hash updated to the hash of the compiled pair.
 
 Tests (written in 0.8 against the compiled artifacts): pair creation gating; add/remove liquidity;
@@ -311,7 +316,7 @@ One process per signer, next to that signer's own `monero-wallet-rpc` (which hol
   - **Peer traffic is encrypted end to end,** not only signed: multisig blobs are protected by nothing but the view key, which this system publishes. Each request body is sealed for the receiving signer (ECDH on the two signers' secp256k1 keys → HKDF → an AEAD cipher from `@noble/ciphers`).
 - `VaultBackend` interface (so the backend can be swapped for FROST): `getAddress`, `getHeight`, `listIncomingOutputs`, `getBalance`, `exportSyncData`/`importSyncData`, `proposeTransfer(destinations)`, `describeTransfer(txSet)`, `signTransfer(txSet)`, `submitTransfer(txSet)`.
 - `setup` command: runs the M-of-N multisig key ceremony with the peers and prints the vault address, public spend key and private view key.
-- **Deposit watcher.** For every incoming output to account 0, subaddress index ≥ 1: require `unlock_time == 0`, confirmations ≥ `DEPOSIT_CONFIRMATIONS` (devnet 10; **mainnet default 20** (D14) — an 18-block reorg happened on 14 Sep 2025 and no consensus-level fix is deployed, research 01), amount ≥ `minDeposit`, route exists on-chain, output key not seen before. Before signing, re-check that the transaction is still in the chain at the recorded block hash (reorg guard). Then sign the `Mint` typed message and store it. Outputs that fail a check are recorded with the reason and never signed.
+- **Deposit watcher.** For every incoming output to account 0, subaddress index ≥ 1: require `unlock_time == 0`, confirmations ≥ `DEPOSIT_CONFIRMATIONS` (devnet 10; **mainnet: tiered 10 / 30, see D14** (being built; the code default until then is 20) — an 18-block reorg happened on 14 Sep 2025 and no consensus-level fix is deployed, research 01), amount ≥ `minDeposit`, route exists on-chain, output key not seen before. Before signing, re-check that the transaction is still in the chain at the recorded block hash (reorg guard). Then sign the `Mint` typed message and store it. Outputs that fail a check are recorded with the reason and never signed.
 - **Relayer** (optional per signer, on in the devnet): collects M signatures from peers and submits `mint`; executes queued mints when due; offers `POST /v1/routes`.
 - **Withdrawal processor.** Reads `WithdrawalRequested` events after `EVM_CONFIRMATIONS`. Validates the Monero address fully (network, checksum); invalid → sign `Refund`. The leader (signer with the lowest address among those online; fixed per time slot) batches up to 15 payouts, syncs multisig data with peers, builds the transaction (network fee is deducted from the payouts, split equally), and sends the transaction set to peers. **Every peer independently checks, before signing:** each payout matches a Pending on-chain withdrawal it has not co-signed before, amounts are `amount − feeShare`, the fee is below `MAX_FEE_PER_PAYOUT`, there is no other recipient, change returns to the vault. After broadcast and one confirmation: sign and submit `markWithdrawalsPaid`.
 - **Never pay twice:** each signer keeps a durable record of withdrawal ids it has signed for and refuses to sign a second transaction for the same id unless the first one can no longer be mined (documented manual recovery in this build).

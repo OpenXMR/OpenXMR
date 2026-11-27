@@ -243,4 +243,66 @@ contract StableMathTest is Test {
         if (diff * 10_000 > uint256(base) * bps) assertTrue(got);
         if (!got) assertLe(diff * 10_000, uint256(base) * bps + 9_999);
     }
+
+    // ---------------------------------------------------------------- lending-market terms
+
+    function test_maxDebt_healthFactor_liquidationPrice_examples() public pure {
+        // 10 XMR at 150 USD = 1500 USD: at 200% it carries 750 OUSD
+        assertEq(StableMath.maxDebt(10e12, 150e18, 20_000), 750e18);
+        assertEq(StableMath.maxDebt(0, 150e18, 20_000), 0);
+        // debt 700 against a threshold of 150%: 1500 / 1050
+        assertEq(StableMath.healthFactor(10e12, 700e18, 150e18, 15_000), 1_428571428571428571);
+        // exactly at the threshold the factor is exactly one
+        assertEq(StableMath.healthFactor(10e12, 700e18, 105e18, 15_000), 1e18);
+        assertEq(StableMath.liquidationPrice(10e12, 700e18, 15_000), 105e18);
+        // rounds up: 3 units of debt need 4.5 -> 5 of value from 2 units of collateral: 2.5e12
+        assertEq(StableMath.liquidationPrice(2, 3, 15_000), 2.5e12);
+        assertEq(StableMath.liquidationPrice(3, 3, 15_000), 1_666_666_666_667);
+    }
+
+    /// @dev `maxDebt` is the largest debt that passes `isCollateralised`.
+    function testFuzz_maxDebt_isTheLargestCollateralisedDebt(uint96 c, uint128 price, uint16 ratio) public pure {
+        price = uint128(bound(price, 1, 1e24));
+        uint256 r = bound(ratio, 12_000, 40_000);
+        uint256 d = StableMath.maxDebt(c, price, r);
+        assertTrue(StableMath.isCollateralised(c, d, price, r));
+        assertFalse(StableMath.isCollateralised(c, d + 1, price, r));
+    }
+
+    /// @dev The health factor is below one exactly when the position is not collateralised at the ratio.
+    function testFuzz_healthFactor_matchesIsCollateralised(uint96 c, uint96 debt, uint128 price, uint16 ratio)
+        public
+        pure
+    {
+        price = uint128(bound(price, 1, 1e24));
+        uint256 d = bound(debt, 1, type(uint96).max);
+        uint256 r = bound(ratio, 12_000, 40_000);
+        assertEq(StableMath.healthFactor(c, d, price, r) >= 1e18, StableMath.isCollateralised(c, d, price, r));
+    }
+
+    /// @dev The liquidation price is the lowest price at which the position is collateralised.
+    function testFuzz_liquidationPrice_isTheEdge(uint96 c, uint96 debt, uint16 ratio) public pure {
+        uint256 col = bound(c, 1, type(uint96).max);
+        uint256 d = bound(debt, 1, type(uint96).max);
+        uint256 r = bound(ratio, 12_000, 40_000);
+        uint256 p = StableMath.liquidationPrice(col, d, r);
+        assertTrue(StableMath.isCollateralised(col, d, p, r));
+        assertFalse(StableMath.isCollateralised(col, d, p - 1, r));
+    }
+
+    /// @dev Loan-to-value forms of the two ratios, as the engine publishes them: the maximum loan to value
+    ///      rounds down and the liquidation threshold rounds up, so for every allowed ratio
+    ///      - a debt within `maxLtv` of the value always passes the exact borrow rule, and
+    ///      - a position the exact rule calls safe is never above the published threshold.
+    function testFuzz_ltvForms_neverContradictTheExactRule(uint96 value, uint96 debt, uint16 ratio) public pure {
+        uint256 r = bound(ratio, 12_000, 40_000);
+        uint256 maxLtv = uint256(10_000) * 10_000 / r;
+        uint256 threshold = (uint256(10_000) * 10_000 + r - 1) / r;
+        bool exactOk = uint256(value) * 10_000 >= uint256(debt) * r;
+        if (uint256(debt) * 10_000 <= uint256(value) * maxLtv) assertTrue(exactOk);
+        if (exactOk) assertLe(uint256(debt) * 10_000, uint256(value) * threshold);
+        // the defaults: 200% is exactly 50%; 150% is 66.666..% and is published as 66.67%
+        assertEq(uint256(10_000) * 10_000 / 20_000, 5_000);
+        assertEq((uint256(10_000) * 10_000 + 15_000 - 1) / 15_000, 6_667);
+    }
 }

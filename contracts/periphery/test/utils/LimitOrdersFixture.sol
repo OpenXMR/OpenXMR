@@ -38,7 +38,7 @@ abstract contract LimitOrdersFixture is AmmFixture {
     function _deployLimitOrders() internal {
         _deployAmm();
         dai = new MockERC20("Mock DAI", "DAI", 18);
-        oxmr = new MockERC20("Wrapped Monero", "OXMR", 12);
+        oxmr = new MockERC20("Open Monero", "OXMR", 12);
         wbtc = new MockERC20("Mock WBTC", "WBTC", 8);
         usdc = new MockERC20("Mock USDC", "USDC", 6);
         usdt = new MockUSDT();

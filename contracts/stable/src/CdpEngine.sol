@@ -4,6 +4,7 @@ pragma solidity 0.8.28;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {ICdpEngine} from "./interfaces/ICdpEngine.sol";
@@ -11,15 +12,26 @@ import {IPriceOracle} from "./interfaces/IPriceOracle.sol";
 import {IOUSD} from "./interfaces/IOUSD.sol";
 import {IUniswapV2PairMinimal} from "./interfaces/external/IUniswapV2PairMinimal.sol";
 import {StableMath} from "./libraries/StableMath.sol";
+import {InterestMath} from "./libraries/InterestMath.sol";
 
 /// @title CdpEngine
 /// @notice OXMR-backed debt positions that mint OUSD. See `ICdpEngine` for the behaviour of each function.
-/// @dev Accounting statement (checked by the invariant tests): with `minted` and `burned` the sums of all
-///      OUSD this engine ever minted or burned,
-///      `minted - burned == totalDebt + badDebt`, and `totalDebt == Σ position.debt`.
-///      Together with the PSM: `OUSD.totalSupply() == totalDebt + badDebt + psm.ousdOutstanding()`.
-///      Borrow fees are part of the debt (minted to the treasury, repaid by the borrower), so there is no
-///      separate fee term.
+/// @dev Interest: a global index grows every second at `borrowRatePerSecond` (`InterestMath`, MakerDAO's
+///      `rpow` formulation). A position stores normalised debt; its debt is
+///      `ceil(normalisedDebt * index / 1e27)`. There is no fee on borrowing.
+///
+///      Accounting statement (checked by the invariant tests). `totalMinted` and `totalBurned` are the
+///      sums of all OUSD this engine ever minted or burned, and
+///      `totalDebt() = ceil(totalNormalisedDebt * index / 1e27)`. Then, exactly,
+///      `totalMinted - totalBurned == totalDebt() + badDebt - pendingInterest()`,
+///      where `pendingInterest()` is the interest (and rounding dust) that accrued and has not been minted
+///      to the treasury yet; `collectInterest()` mints it. Together with the PSM:
+///      `OUSD.totalSupply() == totalDebt() + badDebt + psm.ousdOutstanding() - pendingInterest()`.
+///      `pendingInterest()` can never be negative: every operation changes
+///      `totalDebt() + badDebt + totalBurned - totalMinted` by zero or more (borrowing adds normalised debt
+///      rounded up, repaying removes it rounded down, the index only grows).
+///      Position debts are rounded up one by one, so `totalDebt() <= Σ position debt <= totalDebt() + n - 1`
+///      for `n` positions with debt: OUSD supply is never above the debts that back it.
 ///
 ///      Safety notes: every state-changing function is `nonReentrant`; collateral and OUSD move after the
 ///      accounting is updated; a fee-on-transfer collateral is rejected on deposit.
@@ -43,7 +55,10 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
     uint256 public constant MIN_BONUS_BPS = 200;
     uint256 public constant MAX_BONUS_BPS = 2_000;
     uint256 public constant MIN_CLOSE_FACTOR_BPS = 2_000;
-    uint256 public constant MAX_BORROW_FEE_BPS = 200;
+    /// @dev Lowest per-second rate: `1e27`, no interest.
+    uint256 public constant MIN_BORROW_RATE_PER_SECOND = InterestMath.RAY;
+    /// @dev Highest per-second rate: 20% a year compounded (`rate ** 365 days = 1.20`).
+    uint256 public constant MAX_BORROW_RATE_PER_SECOND = 1_000000005781378656804591712;
     uint256 public constant MIN_MIN_DEBT = 10e18;
     uint256 public constant MAX_MIN_DEBT = 5_000e18;
     uint256 public constant MIN_CEILING_BPS = 100;
@@ -60,7 +75,8 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
     uint256 public constant DEFAULT_LIQUIDATION_RATIO_BPS = 15_000;
     uint256 public constant DEFAULT_BONUS_BPS = 1_000;
     uint256 public constant DEFAULT_CLOSE_FACTOR_BPS = 5_000;
-    uint256 public constant DEFAULT_BORROW_FEE_BPS = 50;
+    /// @dev 3% a year compounded (`rate ** 365 days = 1.03`).
+    uint256 public constant DEFAULT_BORROW_RATE_PER_SECOND = 1_000000000937303470807876289;
     uint256 public constant DEFAULT_MIN_DEBT = 50e18;
     uint256 public constant DEFAULT_CEILING_BPS = 1_000;
 
@@ -68,7 +84,7 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
     bytes32 private constant N_LIQ_RATIO = "liquidationRatioBps";
     bytes32 private constant N_BONUS = "liquidationBonusBps";
     bytes32 private constant N_CLOSE = "closeFactorBps";
-    bytes32 private constant N_FEE = "borrowFeeBps";
+    bytes32 private constant N_RATE = "borrowRatePerSecond";
     bytes32 private constant N_MIN_DEBT = "minDebt";
     bytes32 private constant N_CEILING_BPS = "ceilingBps";
     bytes32 private constant N_HARD_CEILING = "debtCeiling";
@@ -79,7 +95,8 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
 
     struct Position {
         uint256 collateral;
-        uint256 debt;
+        /// @dev Debt divided by the index: the debt is `ceil(normalisedDebt * index / 1e27)`.
+        uint256 normalisedDebt;
     }
 
     /// @notice The stablecoin.
@@ -110,7 +127,22 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
     bool public borrowingPaused;
 
     /// @inheritdoc ICdpEngine
-    uint256 public totalDebt;
+    uint256 public totalNormalisedDebt;
+
+    /// @inheritdoc ICdpEngine
+    uint256 public totalMinted;
+
+    /// @inheritdoc ICdpEngine
+    uint256 public totalBurned;
+
+    /// @inheritdoc ICdpEngine
+    uint256 public borrowRatePerSecond = DEFAULT_BORROW_RATE_PER_SECOND;
+
+    /// @inheritdoc ICdpEngine
+    uint256 public lastAccrual;
+
+    /// @dev The index as of `lastAccrual`, in ray. Starts at 1e27 and never decreases.
+    uint256 private _borrowIndex = InterestMath.RAY;
 
     /// @inheritdoc ICdpEngine
     uint256 public totalCollateral;
@@ -132,9 +164,6 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
 
     /// @inheritdoc ICdpEngine
     uint256 public closeFactorBps = DEFAULT_CLOSE_FACTOR_BPS;
-
-    /// @inheritdoc ICdpEngine
-    uint256 public borrowFeeBps = DEFAULT_BORROW_FEE_BPS;
 
     /// @inheritdoc ICdpEngine
     uint256 public minDebt = DEFAULT_MIN_DEBT;
@@ -161,7 +190,7 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
     /// @param oracle_ Price source (usually an `OracleRouter` or a `ChainlinkOracle`).
     /// @param owner_ Owner (the timelock).
     /// @param guardian_ Address that may pause borrowing (may be zero).
-    /// @param treasury_ Receiver of borrow fees.
+    /// @param treasury_ Receiver of the interest.
     /// @param hardDebtCeiling_ Initial hard ceiling, at most `ABSOLUTE_MAX_DEBT_CEILING`.
     constructor(
         address ousd_,
@@ -200,6 +229,7 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
         guardian = guardian_;
         treasury = treasury_;
         hardDebtCeiling = hardDebtCeiling_;
+        lastAccrual = block.timestamp;
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -226,9 +256,10 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
         pos.collateral -= amount;
         totalCollateral -= amount;
 
-        if (pos.debt != 0) {
+        if (pos.normalisedDebt != 0) {
             uint256 p = _validPrice();
-            if (!StableMath.isCollateralised(pos.collateral, pos.debt, p, borrowRatioBps)) {
+            uint256 debt = InterestMath.toDebt(pos.normalisedDebt, _accrue());
+            if (!StableMath.isCollateralised(pos.collateral, debt, p, borrowRatioBps)) {
                 revert Undercollateralised();
             }
         }
@@ -241,34 +272,41 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
         if (borrowingPaused) revert BorrowingPaused();
         if (amount == 0) revert ZeroAmount();
         uint256 p = _validPrice();
+        uint256 index = _accrue();
 
         Position storage pos = _positions[msg.sender];
-        uint256 fee = StableMath.feeUp(amount, borrowFeeBps);
-        uint256 newDebt = pos.debt + amount + fee;
+        uint256 added = InterestMath.toNormalisedUp(amount, index);
+        uint256 newNormalised = pos.normalisedDebt + added;
+        uint256 newDebt = InterestMath.toDebt(newNormalised, index);
         if (newDebt < minDebt) revert BelowMinDebt();
-        uint256 newOutstanding = totalDebt + badDebt + amount + fee;
+        uint256 newTotalNormalised = totalNormalisedDebt + added;
+        uint256 newOutstanding = InterestMath.toDebt(newTotalNormalised, index) + badDebt;
         if (newOutstanding > hardDebtCeiling) revert HardCeilingExceeded();
         if (newOutstanding > dynamicDebtCeiling()) revert DynamicCeilingExceeded();
         if (!StableMath.isCollateralised(pos.collateral, newDebt, p, borrowRatioBps)) revert Undercollateralised();
 
-        pos.debt = newDebt;
-        totalDebt += amount + fee;
+        pos.normalisedDebt = newNormalised;
+        totalNormalisedDebt = newTotalNormalised;
+        totalMinted += amount;
         ousd.mint(msg.sender, amount);
-        if (fee != 0) ousd.mint(treasury, fee);
-        emit Borrowed(msg.sender, amount, fee);
+        emit Borrowed(msg.sender, amount);
     }
 
     /// @inheritdoc ICdpEngine
     function repay(address owner, uint256 amount) external nonReentrant {
+        uint256 index = _accrue();
         Position storage pos = _positions[owner];
-        uint256 debt = pos.debt;
+        uint256 normalised = pos.normalisedDebt;
+        uint256 debt = InterestMath.toDebt(normalised, index);
         uint256 pay = amount < debt ? amount : debt;
         if (pay == 0) revert NothingToRepay();
-        uint256 remaining = debt - pay;
+        uint256 newNormalised = _normalisedAfterRepay(normalised, debt, pay, index);
+        uint256 remaining = InterestMath.toDebt(newNormalised, index);
         if (remaining != 0 && remaining < minDebt) revert BelowMinDebt();
 
-        pos.debt = remaining;
-        totalDebt -= pay;
+        pos.normalisedDebt = newNormalised;
+        totalNormalisedDebt -= normalised - newNormalised;
+        totalBurned += pay;
         ousd.burn(msg.sender, pay);
         emit Repaid(owner, msg.sender, pay);
     }
@@ -276,14 +314,18 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
     /// @inheritdoc ICdpEngine
     function liquidate(address owner, uint256 repayAmount) external nonReentrant {
         uint256 p = _validPrice();
+        uint256 index = _accrue();
         Position storage pos = _positions[owner];
-        uint256 debt = pos.debt;
+        uint256 normalised = pos.normalisedDebt;
+        uint256 debt = InterestMath.toDebt(normalised, index);
         uint256 collateral = pos.collateral;
         if (debt == 0 || StableMath.isCollateralised(collateral, debt, p, liquidationRatioBps)) {
             revert PositionHealthy();
         }
         if (repayAmount == 0) revert ZeroAmount();
         uint256 limit = _maxRepay(debt);
+        // The debt grows every second: `type(uint256).max` asks for the limit of this block (see ICdpEngine).
+        if (repayAmount == type(uint256).max) repayAmount = limit;
         if (repayAmount > limit) revert RepayTooLarge(limit);
 
         uint256 repaid = repayAmount;
@@ -297,18 +339,20 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
             if (needed < repaid) repaid = needed;
             newBadDebt = debt - repaid;
             pos.collateral = 0;
-            pos.debt = 0;
-            totalDebt -= debt;
+            pos.normalisedDebt = 0;
+            totalNormalisedDebt -= normalised;
             badDebt += newBadDebt;
         } else {
             if (seized == 0) revert ZeroSeize();
-            uint256 remaining = debt - repaid;
+            uint256 newNormalised = _normalisedAfterRepay(normalised, debt, repaid, index);
+            uint256 remaining = InterestMath.toDebt(newNormalised, index);
             if (remaining != 0 && remaining < minDebt) revert DustRemainder();
             pos.collateral = collateral - seized;
-            pos.debt = remaining;
-            totalDebt -= repaid;
+            pos.normalisedDebt = newNormalised;
+            totalNormalisedDebt -= normalised - newNormalised;
         }
         totalCollateral -= seized;
+        totalBurned += repaid;
 
         ousd.burn(msg.sender, repaid);
         collateralToken.safeTransfer(msg.sender, seized);
@@ -320,8 +364,24 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
         if (amount == 0) revert ZeroAmount();
         if (amount > badDebt) revert ExceedsBadDebt(badDebt);
         badDebt -= amount;
+        totalBurned += amount;
         ousd.burn(msg.sender, amount);
         emit BadDebtCovered(msg.sender, amount);
+    }
+
+    /// @inheritdoc ICdpEngine
+    function accrue() external nonReentrant returns (uint256) {
+        return _accrue();
+    }
+
+    /// @inheritdoc ICdpEngine
+    function collectInterest() external nonReentrant returns (uint256 amount) {
+        amount = _pendingInterest(_accrue());
+        if (amount != 0) {
+            totalMinted += amount;
+            ousd.mint(treasury, amount);
+            emit InterestCollected(treasury, amount);
+        }
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -387,10 +447,14 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc ICdpEngine
-    function setBorrowFeeBps(uint256 newValue) external onlyOwner {
-        if (newValue > MAX_BORROW_FEE_BPS) revert ParameterOutOfRange(N_FEE);
-        emit ParameterSet(N_FEE, borrowFeeBps, newValue);
-        borrowFeeBps = newValue;
+    function setBorrowRatePerSecond(uint256 newValue) external onlyOwner {
+        if (newValue < MIN_BORROW_RATE_PER_SECOND || newValue > MAX_BORROW_RATE_PER_SECOND) {
+            revert ParameterOutOfRange(N_RATE);
+        }
+        // Interest up to this moment is charged at the old rate.
+        _accrue();
+        emit ParameterSet(N_RATE, borrowRatePerSecond, newValue);
+        borrowRatePerSecond = newValue;
     }
 
     /// @inheritdoc ICdpEngine
@@ -454,7 +518,12 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
     /// @inheritdoc ICdpEngine
     function position(address owner) external view returns (uint256 collateral, uint256 debt) {
         Position storage pos = _positions[owner];
-        return (pos.collateral, pos.debt);
+        return (pos.collateral, InterestMath.toDebt(pos.normalisedDebt, borrowIndex()));
+    }
+
+    /// @inheritdoc ICdpEngine
+    function normalisedDebtOf(address owner) external view returns (uint256) {
+        return _positions[owner].normalisedDebt;
     }
 
     /// @inheritdoc ICdpEngine
@@ -462,12 +531,86 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
         (uint256 p, bool ok) = oracle.price();
         if (!ok || p == 0) return false;
         Position storage pos = _positions[owner];
-        return pos.debt != 0 && !StableMath.isCollateralised(pos.collateral, pos.debt, p, liquidationRatioBps);
+        uint256 debt = InterestMath.toDebt(pos.normalisedDebt, borrowIndex());
+        return debt != 0 && !StableMath.isCollateralised(pos.collateral, debt, p, liquidationRatioBps);
     }
 
     /// @inheritdoc ICdpEngine
     function maxRepay(address owner) external view returns (uint256) {
-        return _maxRepay(_positions[owner].debt);
+        return _maxRepay(InterestMath.toDebt(_positions[owner].normalisedDebt, borrowIndex()));
+    }
+
+    /// @inheritdoc ICdpEngine
+    function totalDebt() public view returns (uint256) {
+        return InterestMath.toDebt(totalNormalisedDebt, borrowIndex());
+    }
+
+    /// @inheritdoc ICdpEngine
+    function borrowIndex() public view returns (uint256) {
+        return InterestMath.compound(_borrowIndex, borrowRatePerSecond, block.timestamp - lastAccrual);
+    }
+
+    /// @inheritdoc ICdpEngine
+    function pendingInterest() external view returns (uint256) {
+        return _pendingInterest(borrowIndex());
+    }
+
+    /// @inheritdoc ICdpEngine
+    function borrowRatePerYear() external view returns (uint256) {
+        return InterestMath.ratePerYear(borrowRatePerSecond);
+    }
+
+    /// @inheritdoc ICdpEngine
+    function maxLtvBps() external view returns (uint256) {
+        return StableMath.BPS * StableMath.BPS / borrowRatioBps;
+    }
+
+    /// @inheritdoc ICdpEngine
+    function liquidationThresholdBps() external view returns (uint256) {
+        return Math.ceilDiv(StableMath.BPS * StableMath.BPS, liquidationRatioBps);
+    }
+
+    /// @inheritdoc ICdpEngine
+    function healthFactor(address owner) external view returns (uint256) {
+        Position storage pos = _positions[owner];
+        uint256 debt = InterestMath.toDebt(pos.normalisedDebt, borrowIndex());
+        if (debt == 0) return type(uint256).max;
+        return StableMath.healthFactor(pos.collateral, debt, _validPrice(), liquidationRatioBps);
+    }
+
+    /// @inheritdoc ICdpEngine
+    function liquidationPrice(address owner) external view returns (uint256) {
+        Position storage pos = _positions[owner];
+        uint256 debt = InterestMath.toDebt(pos.normalisedDebt, borrowIndex());
+        if (debt == 0) return 0;
+        if (pos.collateral == 0) return type(uint256).max;
+        return StableMath.liquidationPrice(pos.collateral, debt, liquidationRatioBps);
+    }
+
+    /// @inheritdoc ICdpEngine
+    function maxBorrow(address owner) external view returns (uint256) {
+        if (borrowingPaused) return 0;
+        (uint256 p, bool ok) = oracle.price();
+        if (!ok || p == 0) return 0;
+        uint256 index = borrowIndex();
+        Position storage pos = _positions[owner];
+
+        // Largest normalised debt the collateral carries: ceil(n * index / RAY) <= maxDebt.
+        uint256 room = InterestMath.toNormalisedDown(StableMath.maxDebt(pos.collateral, p, borrowRatioBps), index);
+        if (room <= pos.normalisedDebt) return 0;
+        room -= pos.normalisedDebt;
+
+        // Largest normalised debt the two ceilings leave for everyone.
+        uint256 ceiling = Math.min(hardDebtCeiling, dynamicDebtCeiling());
+        if (ceiling <= badDebt) return 0;
+        uint256 systemRoom = InterestMath.toNormalisedDown(ceiling - badDebt, index);
+        if (systemRoom <= totalNormalisedDebt) return 0;
+        room = Math.min(room, systemRoom - totalNormalisedDebt);
+
+        // Largest amount whose normalised debt (rounded up) fits: floor(room * index / RAY).
+        uint256 amount = Math.mulDiv(room, index, InterestMath.RAY);
+        uint256 newDebt = InterestMath.toDebt(pos.normalisedDebt + InterestMath.toNormalisedUp(amount, index), index);
+        return newDebt < minDebt ? 0 : amount;
     }
 
     /// @inheritdoc ICdpEngine
@@ -485,6 +628,37 @@ contract CdpEngine is ICdpEngine, Ownable2Step, ReentrancyGuardTransient {
     // ------------------------------------------------------------------------------------------------
     // Internals
     // ------------------------------------------------------------------------------------------------
+
+    /// @dev Brings the index to the current block and returns it. Does nothing the second time in a block.
+    function _accrue() private returns (uint256 index) {
+        index = _borrowIndex;
+        uint256 elapsed = block.timestamp - lastAccrual;
+        if (elapsed == 0) return index;
+        lastAccrual = block.timestamp;
+        uint256 next = InterestMath.compound(index, borrowRatePerSecond, elapsed);
+        if (next != index) {
+            _borrowIndex = next;
+            index = next;
+            emit InterestAccrued(next);
+        }
+    }
+
+    /// @dev Interest and rounding dust not yet minted to the treasury; see the accounting statement above.
+    function _pendingInterest(uint256 index) private view returns (uint256) {
+        return InterestMath.toDebt(totalNormalisedDebt, index) + badDebt + totalBurned - totalMinted;
+    }
+
+    /// @dev Normalised debt left after `pay` of `debt` is repaid. Paying the whole debt leaves exactly zero;
+    ///      a smaller payment removes its normalised value rounded down, which is always less than
+    ///      `normalised` (`floor(pay * RAY / index) >= normalised` would mean `pay >= debt`).
+    function _normalisedAfterRepay(uint256 normalised, uint256 debt, uint256 pay, uint256 index)
+        private
+        pure
+        returns (uint256)
+    {
+        if (pay >= debt) return 0;
+        return normalised - InterestMath.toNormalisedDown(pay, index);
+    }
 
     /// @dev Close factor with its 100% exception when the remainder would be below `minDebt`.
     function _maxRepay(uint256 debt) private view returns (uint256) {

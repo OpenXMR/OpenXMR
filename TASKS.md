@@ -11,7 +11,7 @@
 
 | # | Workstream | Prefix | Total | Done |
 |---|---|---|---|---|
-| 1 | Setup | SU | 18 | 1 |
+| 1 | Setup | SU | 18 | 2 |
 | 2 | Bridge contracts | BR | 35 | 34 |
 | 3 | AMM contracts | AM | 26 | 24 |
 | 4 | Periphery contracts | PE | 10 | 9 |
@@ -26,14 +26,14 @@
 | 13 | Web app | WB | 18 | 13 |
 | 14 | End-to-end tests | E2 | 11 | 11 |
 | 15 | Review and security | RV | 8 | 0 |
-| 16 | Public testnet (needs the owner) | PT | 7 | 0 |
-| 17 | Before mainnet | BM | 33 | 2 |
+| 16 | Public testnet (needs the owner) | PT | 7 | 1 |
+| 17 | Before mainnet | BM | 33 | 5 |
 | 18 | Later | LT | 8 | 0 |
-| | **All** | | **268** | **179** |
+| | **All** | | **268** | **184** |
 
 ## 1. Setup (SU)
 
-- [ ] **SU-01** Start the git repository under a pseudonym (D10) — _where_: repo root · _needs_: – · _done when_: `git log --format="%an %ae %ai"` shows only the project pseudonym, an address under a reserved test domain and `+0000` offsets, and the identity is set with `git config --local` so the machine's global identity is never used.
+- [x] **SU-01** Start the git repository under a pseudonym (D10) — _where_: repo root · _needs_: – · _done when_: `git log --format="%an %ae %ai"` shows only the project pseudonym, an address under a reserved test domain and `+0000` offsets, and the identity is set with `git config --local` so the machine's global identity is never used. · **DONE** 2026-11-27 — git started 2026-11-27 with repo-local identity Oxmr, UTC commit time; staged files scanned for user name, e-mail, paths and keys before the first commit
 - [ ] **SU-02** Toolchain check (`npm run doctor`) — _where_: infra/scripts/, package.json · _needs_: SU-01 · _done when_: `npm run doctor` exits 0 when Node 24 or newer, Docker with Compose and the pinned Foundry version are present, and exits 1 naming each missing tool otherwise.
 - [ ] **SU-03** Pin and install Foundry — _where_: contracts/foundry.version · _needs_: SU-02 · _done when_: `forge --version` equals the version in `contracts/foundry.version`, every Dockerfile that uses Foundry reads the same file, and `npm run doctor` fails on a different version.
 - [ ] **SU-04** Six Foundry project skeletons — _where_: contracts/bridge/, contracts/amm/, contracts/periphery/, contracts/gov/, contracts/stable/, contracts/deploy/ · _needs_: SU-03 · _done when_: each folder has the standard `foundry.toml` from `contracts/README.md`, `src/` and `test/`, and `forge build` and `forge fmt --check` exit 0 in all six after `npm ci` in `contracts/`.
@@ -298,7 +298,7 @@
 
 ## 16. Public testnet — needs the owner (PT)
 
-- [ ] **PT-01** (owner) Choose the pseudonym and make the first commit under it — _where_: repo root · _needs_: RV-04 · _done when_: the repository has its first commit with the pseudonymous identity only.
+- [x] **PT-01** (owner) Choose the pseudonym and make the first commit under it — _where_: repo root · _needs_: RV-04 · _done when_: the repository has its first commit with the pseudonymous identity only. · **DONE** 2026-11-27 — git started 2026-11-27 with repo-local identity Oxmr, UTC commit time; staged files scanned for user name, e-mail, paths and keys before the first commit
 - [ ] **PT-02** (owner) Each signer generates their own keys on their own machine — _where_: signer machines · _needs_: SG-28 · _done when_: every team signer has an EVM signer key and has taken part in the vault key ceremony; no key was ever sent to anyone.
 - [ ] **PT-03** (owner) Test ETH for the deployer and relayers — _where_: EVM testnet · _needs_: DP-08 · _done when_: the addresses printed by the deploy wizard hold test ETH.
 - [ ] **PT-04** (owner) Stagenet XMR for testing — _where_: Monero stagenet · _needs_: IN-09 · _done when_: a test wallet holds stagenet XMR.
@@ -311,15 +311,15 @@
 - [ ] **BM-01** Outside audit of the bridge contracts and the signer — _done when_: report received, every finding fixed or accepted in writing.
 - [ ] **BM-02** Outside audit of periphery, governance and stablecoin; review of the three AMM changes — _done when_: as above.
 - [ ] **BM-03** Bug bounty — _done when_: a public programme with a stated maximum is live before funds arrive.
-- [~] **BM-04** Decision and, if chosen, implementation of the FROST signing backend (monero-oxide) behind `VaultBackend` — _done when_: the cryptography engineer has decided in writing; if yes, the integration suite passes on it.
+- [x] **BM-04** Decision and, if chosen, implementation of the FROST signing backend (monero-oxide) behind `VaultBackend` — _done when_: the cryptography engineer has decided in writing; if yes, the integration suite passes on it. · **DONE** 2026-11-27 — owner decided 2026-11-27; vault/ daemon on monero-oxide + signer oxide backend; 41 regtest tests re-run by the orchestrator; devnet e2e 10/10 twice with 1 signer and with 2-of-3 (integrator's runs)
 - [ ] **BM-05** FCMP++ migration plan: new signing backend and vault move before Monero v18 — _done when_: a dated plan exists and has been rehearsed on stagenet.
 - [ ] **BM-06** Hot and cold vaults: never all XMR under one key (R05 #6) — _done when_: payouts come from a small hot vault refilled from a cold vault with a different signer quorum.
 - [ ] **BM-07** Hardware-backed key storage for signer keys — _done when_: no signer key share or EVM key sits unencrypted on a networked disk.
 - [ ] **BM-08** Signer hosting rules: own Monero node, private network between signers, nothing public except the read API (R05 #3) — _done when_: an external scan of each signer shows only the read API.
 - [ ] **BM-09** Key ceremony and backup procedure, rehearsed — _done when_: a written procedure has been run once on stagenet, including recovery of one lost share.
 - [ ] **BM-10** Signer onboarding and offboarding (new vault and sweep), rehearsed (R05 #2) — _done when_: one rotation has been completed on stagenet with funds in the vault.
-- [ ] **BM-11** Launch limits set (page question 2) (R05 #13, #22) — _done when_: supply cap, per-window cap, instant maximum and delay are chosen and deployed.
-- [ ] **BM-12** Deposit confirmations set (page question 3) — _done when_: the mainnet value is chosen (default 32) and configured on every signer.
+- [x] **BM-11** Launch limits set (page question 2) (R05 #13, #22) — _done when_: supply cap, per-window cap, instant maximum and delay are chosen and deployed. · **DONE** 2026-11-27 — superseded by owner decisions of 2026-11-27: no deposit limits (SPEC D13); confirmations tiered 10/30 (D14, implementation tracked with the custody work)
+- [x] **BM-12** Deposit confirmations set (page question 3) — _done when_: the mainnet value is chosen (default 32) and configured on every signer. · **DONE** 2026-11-27 — superseded by owner decisions of 2026-11-27: no deposit limits (SPEC D13); confirmations tiered 10/30 (D14, implementation tracked with the custody work)
 - [ ] **BM-13** Loss waterfall written and published (R05 #12) — _done when_: a public document says who bears a shortfall, in which order.
 - [ ] **BM-14** Incident runbook and pause drills (R05 #11) — _done when_: each signer has paused and the quorum has unpaused the testnet at least once from the runbook.
 - [ ] **BM-15** Monitoring and alerting: solvency, queue, signing failures, RPC health — _done when_: each alert has fired in a test and reached a person.

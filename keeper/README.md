@@ -6,7 +6,7 @@ low-value key, and keeps no database: after a restart it rebuilds its view of th
 | Duty | Calls | Switch |
 |---|---|---|
 | Oracle (KP-03) | `pair.sync()` then `TwapOracle.update()` once per period | `ORACLE` |
-| Liquidations (KP-04, off by default) | `CdpEngine.liquidate(owner, maxRepay)` | `LIQUIDATE` |
+| Liquidations (KP-04, off by default) | `CdpEngine.liquidate(owner, type(uint256).max)` (= `maxRepay` of that block) | `LIQUIDATE` |
 | Limit orders (KP-01) | `LimitOrders.executeAgainstPool(id)` | `ORDERS` |
 | Deposit-swap intents (KP-02) | `DepositSwapper.execute(route)` | `INTENTS` |
 
@@ -73,7 +73,8 @@ Only the deployment entries a switched-on feature needs must be present: orders 
   `/status` shows validity, price and `secondsUntilStale`.
 - **Liquidations.** Borrowers come from `Borrowed` events. Nothing happens while the oracle's `price()` is
   invalid. For an unsafe position (`isLiquidatable`) the keeper repays `maxRepay` and sends only if it holds
-  that much OUSD and the profit `value(collateral received) - OUSD repaid` (at the oracle price) is at least
+  that much OUSD plus 0.01% (the debt grows with interest until the transaction is mined, so the keeper calls
+  `liquidate(owner, type(uint256).max)`, which the engine reads as "the limit of this block") and the profit `value(collateral received) - OUSD repaid` (at the oracle price) is at least
   `max(LIQ_MIN_PROFIT_OUSD, 1)`. The profit ignores gas: set `LIQ_MIN_PROFIT_OUSD` above your gas cost in USD.
   With `LIQUIDATE=0` the liquidation task is never created.
 

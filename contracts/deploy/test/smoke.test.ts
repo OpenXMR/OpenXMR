@@ -139,22 +139,45 @@ describe('smoke run through the deployed system', () => {
     expect(cfg.contracts.cdpEngine).toBe(o.file.cdpEngine);
   });
 
-  it('borrow OUSD against OXMR; the borrow fee goes to the treasury', async () => {
+  it('borrow OUSD against OXMR; interest accrues at 3% a year and goes to the treasury', async () => {
     const d = o.file;
     const engine = d.cdpEngine!;
+    const engineView = <T>(fn: string, args: readonly unknown[] = []) => view<T>(engine, abi(cdpEngineAbi), fn, args);
+    expect(await engineView<bigint>('borrowRatePerYear')).toBe(3n * E18 / 100n);
+    expect(await engineView<bigint>('maxLtvBps')).toBe(5000n);
+    expect(await engineView<bigint>('liquidationThresholdBps')).toBe(6667n);
     await approve(ALICE, d.oxmr, engine);
     await tx(ALICE, engine, abi(cdpEngineAbi), 'deposit', [10n * XMR]);
-    await tx(ALICE, engine, abi(cdpEngineAbi), 'borrow', [700n * E18]);
+    const borrowHash = await tx(ALICE, engine, abi(cdpEngineAbi), 'borrow', [700n * E18]);
+    const borrowedAt = (await pub.getBlock({ blockNumber: (await pub.getTransactionReceipt({ hash: borrowHash })).blockNumber })).timestamp;
+    // no fee: alice receives what she borrowed and the treasury nothing at this point
     expect(await bal(d.ousd!, alice)).toBe(700n * E18);
-    expect(await bal(d.ousd!, treasury)).toBe(35n * E18 / 10n);
-    const [collateral, debt] = await view<readonly [bigint, bigint]>(engine, abi(cdpEngineAbi), 'position', [alice]);
-    expect(collateral).toBe(10n * XMR);
-    expect(debt).toBe(7035n * E18 / 10n);
-    // borrowing more than the 200% ratio allows is refused
+    expect(await bal(d.ousd!, treasury)).toBe(0n);
+    expect(await engineView<bigint>('normalisedDebtOf', [alice])).toBeGreaterThanOrEqual(700n * E18 * 999_999n / 1_000_000n);
+    // borrowing more than the 200% ratio (a loan to value of 50%) allows is refused
     expect((await expectRevert(ALICE, engine, abi(cdpEngineAbi), 'borrow', [300n * E18])).length).toBeGreaterThan(0);
+    expect(await engineView<bigint>('healthFactor', [alice])).toBeGreaterThan(E18);
     // the oracle the engine reads is the deployed one
-    expect(await view<Address>(engine, abi(cdpEngineAbi), 'oracle')).toBe(d.oracle);
+    expect(await engineView<Address>('oracle')).toBe(d.oracle);
     expect((await view<readonly [bigint, boolean]>(d.oracle!, abi(oracleRouterAbi), 'price'))[1]).toBe(true);
+
+    // one day later the debt has grown by 700 x (1.03^(1/365) - 1) = 0.0567 OUSD (tolerance 1e9 base units)
+    await warp(86_400);
+    const block = await pub.getBlock();
+    const [collateral, debt] = (await pub.readContract({ address: engine, abi: abi(cdpEngineAbi), functionName: 'position', args: [alice], blockNumber: block.number })) as readonly [bigint, bigint];
+    expect(collateral).toBe(10n * XMR);
+    const elapsed = Number(block.timestamp - borrowedAt);
+    const expected = 700e18 * Math.expm1(Math.log1p(0.03) * (elapsed / (365 * 86_400)));
+    expect(expected).toBeGreaterThan(5e16);
+    expect(Math.abs(Number(debt - 700n * E18) - expected)).toBeLessThanOrEqual(1e9);
+    // anyone can have the interest minted to the treasury; the supply then equals debt + bad debt
+    const pending = (await pub.readContract({ address: engine, abi: abi(cdpEngineAbi), functionName: 'pendingInterest', blockNumber: block.number })) as bigint;
+    expect(pending).toBe(debt - 700n * E18);
+    await tx(BOB, engine, abi(cdpEngineAbi), 'collectInterest');
+    const collected = await bal(d.ousd!, treasury);
+    expect(collected).toBeGreaterThanOrEqual(pending);
+    expect(await engineView<bigint>('totalMinted')).toBe(700n * E18 + collected);
+    expect(await bal(d.ousd!, bob)).toBe(0n);
   });
 
   it('PSM round trip: DAI -> OUSD -> DAI, minus the 0.1% fee both ways', async () => {

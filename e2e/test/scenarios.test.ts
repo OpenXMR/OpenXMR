@@ -9,6 +9,7 @@ import {
   lpVotesAbi,
   pairAbi,
   poolGovernorAbi,
+  ousdAbi,
   psmAbi,
   routerAbi,
   timelockAbi,
@@ -16,7 +17,7 @@ import {
   oxmrAbi,
   xmrBridgeAbi,
 } from '@xmrdex/abis';
-import { encodeFunctionData, keccak256, parseEventLogs, toBytes, type Address, type Hex } from 'viem';
+import { encodeFunctionData, keccak256, parseEventLogs, toBytes, type Abi, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { validateAddress } from '@xmrdex/xmr-utils';
 import { beforeAll, describe, expect, test } from 'vitest';
@@ -368,12 +369,97 @@ describe('OPEN XMR DEX end to end', () => {
     expect(ceiling, 'no room under the dynamic debt ceiling even after adding liquidity').toBeGreaterThanOrEqual(needCeiling);
     const debt = wanted;
     expect(debt).toBeGreaterThan(minDebt);
-    // OXMR needed for 'debt' at the borrow ratio, plus 12% so that the 1% borrow fee still fits
+    // OXMR needed for 'debt' at the borrow ratio (a loan to value of 50%), plus 12% of room for the interest that
+    // accrues while the scenario runs
     const collateral = (((debt * borrowRatio) / 10_000n) * 10n ** 12n * 112n) / (oraclePrice * 100n);
     await approve(carol, oxmr, engine, collateral);
     await send(carol, { address: engine, abi: cdpEngineAbi, functionName: 'deposit', args: [collateral] });
     await send(carol, { address: engine, abi: cdpEngineAbi, functionName: 'borrow', args: [debt] });
     expect(await balanceOf(ousd, carol.address)).toBeGreaterThanOrEqual(debt - debt / 100n);
+    expect(await read<boolean>(engine, cdpEngineAbi, 'isLiquidatable', [carol.address])).toBe(false);
+
+    // ---- interest: the debt grows at the engine's yearly rate, "repay everything" pays the debt of the block it
+    //      runs in, and the interest goes to the treasury ----
+    const YEAR = 365 * 86_400;
+    const ratePerYear = await read<bigint>(engine, cdpEngineAbi, 'borrowRatePerYear'); // 18 decimals
+    expect(ratePerYear).toBe(3n * 10n ** 16n); // 3% a year
+    expect(await read<bigint>(engine, cdpEngineAbi, 'maxLtvBps')).toBe(5000n);
+    expect(await read<bigint>(engine, cdpEngineAbi, 'liquidationThresholdBps')).toBe(6667n);
+    expect(await read<Address>(engine, cdpEngineAbi, 'treasury')).toBe(TREASURY);
+    // Anvil mines a block every two seconds: every reading of a moving number is pinned to one block.
+    const engineAt = async (blockNumber: bigint) => {
+      const at = <T>(functionName: string, args: readonly unknown[] = []): Promise<T> =>
+        pub.readContract({ address: engine, abi: cdpEngineAbi as Abi, functionName, args: args as unknown[], blockNumber }) as Promise<T>;
+      const [, positionDebt] = await at<readonly [bigint, bigint]>('position', [carol.address]);
+      return {
+        debt: positionDebt,
+        index: await at<bigint>('borrowIndex'),
+        totalDebt: await at<bigint>('totalDebt'),
+        badDebt: await at<bigint>('badDebt'),
+        pendingInterest: await at<bigint>('pendingInterest'),
+        time: (await pub.getBlock({ blockNumber })).timestamp,
+      };
+    };
+    const before = await engineAt(await pub.getBlockNumber({ cacheTime: 0 })); // never a cached block number
+    expect(before.debt).toBeGreaterThanOrEqual(debt);
+    // health factor above 1: not liquidatable (it needs a valid price, so it is read before the clock moves)
+    expect(await read<bigint>(engine, cdpEngineAbi, 'healthFactor', [carol.address])).toBeGreaterThan(10n ** 18n);
+    await warp(86_400); // one day on the devnet clock
+    const after = await engineAt(await pub.getBlockNumber({ cacheTime: 0 }));
+    const elapsed = Number(after.time - before.time);
+    expect(elapsed).toBeGreaterThanOrEqual(86_400);
+    expect(after.index).toBeGreaterThan(before.index);
+    // Expected growth: debt x ((1 + rate)^(elapsed / year) - 1), about 0.0162 OUSD on 200 OUSD in a day.
+    // Tolerance: 1e9 base units (0.000000001 OUSD). The engine compounds per second with 27 decimals and rounds
+    // debts up by less than one base unit; the estimate below is double precision (about 1e5 base units here).
+    const growth = after.debt - before.debt;
+    const expectedGrowth = Number(before.debt) * Math.expm1(Math.log1p(Number(ratePerYear) / 1e18) * (elapsed / YEAR));
+    expect(expectedGrowth).toBeGreaterThan(1e16);
+    expect(Math.abs(Number(growth) - expectedGrowth)).toBeLessThanOrEqual(1e9);
+
+    // repay in full: carol holds what she borrowed and buys the interest from the PSM (1 OUSD is plenty)
+    await approve(carol, dai, psm, 2n ** 255n);
+    await send(carol, { address: psm, abi: psmAbi, functionName: 'swapDaiForOusd', args: [10n ** 18n, carol.address] });
+    const carolOusd = await balanceOf(ousd, carol.address);
+    const treasuryOusd = await balanceOf(ousd, TREASURY);
+    const repayReceipt = await send(carol, { address: engine, abi: cdpEngineAbi, functionName: 'repay', args: [carol.address, 2n ** 256n - 1n] });
+    const paid = carolOusd - (await balanceOf(ousd, carol.address));
+    const repaidEvents = parseEventLogs({ abi: cdpEngineAbi as Abi, logs: repayReceipt.logs, eventName: 'Repaid' }) as unknown as { args: { amount: bigint } }[];
+    expect(repaidEvents).toHaveLength(1);
+    expect(repaidEvents[0]!.args.amount).toBe(paid);
+    // she paid the debt as of the transaction's block: at least the debt read above, and no more than the interest
+    // of the few blocks in between (bound: 1e15 base units, more than an hour of interest on this position)
+    expect(paid).toBeGreaterThanOrEqual(after.debt);
+    expect(paid - after.debt).toBeLessThan(10n ** 15n);
+    const [, debtLeft] = await read<readonly [bigint, bigint]>(engine, cdpEngineAbi, 'position', [carol.address]);
+    expect(debtLeft).toBe(0n); // nothing left, no dust
+    expect(await read<bigint>(engine, cdpEngineAbi, 'normalisedDebtOf', [carol.address])).toBe(0n);
+    expect(await balanceOf(ousd, TREASURY)).toBe(treasuryOusd); // repaying mints nothing
+
+    // the treasury receives the interest when anybody calls collectInterest
+    const collectReceipt = await send(alice, { address: engine, abi: cdpEngineAbi, functionName: 'collectInterest' });
+    const collectedEvents = parseEventLogs({ abi: cdpEngineAbi as Abi, logs: collectReceipt.logs, eventName: 'InterestCollected' }) as unknown as { args: { treasury: Address; amount: bigint } }[];
+    expect(collectedEvents).toHaveLength(1);
+    const collected = collectedEvents[0]!.args.amount;
+    expect(collectedEvents[0]!.args.treasury).toBe(TREASURY);
+    expect((await balanceOf(ousd, TREASURY)) - treasuryOusd).toBe(collected);
+    expect(collected).toBeGreaterThanOrEqual(paid - debt); // at least what carol paid on top of what she borrowed
+    // the supply statement at that block, exact: supply == debt + bad debt + PSM, nothing pending
+    const settled = await engineAt(collectReceipt.blockNumber);
+    expect(settled.pendingInterest).toBe(0n);
+    const supply = (await pub.readContract({ address: ousd, abi: ousdAbi as Abi, functionName: 'totalSupply', blockNumber: collectReceipt.blockNumber })) as bigint;
+    const psmOutstanding = (await pub.readContract({ address: psm, abi: psmAbi as Abi, functionName: 'ousdOutstanding', blockNumber: collectReceipt.blockNumber })) as bigint;
+    expect(supply).toBe(settled.totalDebt + settled.badDebt + psmOutstanding);
+
+    // The day without updates can leave the TWAP stale, and the engine lends only on a valid price: bring the
+    // oracle back (a restart needs two more windows), then carol borrows again for the liquidation part.
+    for (let i = 0; i < 10 && !(await oracleValid(cfg)); i++) {
+      await refreshOracle(cfg, alice);
+      await warp(650);
+      await refreshOracle(cfg, alice);
+    }
+    expect(await oracleValid(cfg)).toBe(true);
+    await send(carol, { address: engine, abi: cdpEngineAbi, functionName: 'borrow', args: [debt] });
     expect(await read<boolean>(engine, cdpEngineAbi, 'isLiquidatable', [carol.address])).toBe(false);
 
     // Price drop in steps the oracle can follow (maxMoveBps per window). The target comes from the position:

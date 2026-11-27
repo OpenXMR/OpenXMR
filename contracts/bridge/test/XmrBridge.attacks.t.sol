@@ -628,7 +628,7 @@ contract XmrBridgeAttackTest is BridgeFixture {
             keccak256(
                 abi.encode(
                     keccak256(bytes(BridgeTypedData.DOMAIN_TYPE)),
-                    keccak256("Wrapped Monero"),
+                    keccak256("Open Monero"),
                     keccak256("1"),
                     block.chainid,
                     address(bridge)

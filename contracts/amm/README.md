@@ -49,7 +49,7 @@ these were derived and verified (unmodified sources compile to the canonical byt
 ## Init-code hash
 
 `keccak256(UniswapV2Pair creation code)` =
-`0x06d3b11828c097e0d9f23d2ca21452e1481b352e11423c01c0fc3d939ba3b76d`, the constant in `UniswapV2Library.pairFor`.
+`0xb21718983f5f1169cdfa8237539b18e9b97513361f736d23c0531410b93f9e47`, the constant in `UniswapV2Library.pairFor`.
 It was identical across repeated `forge build --force` runs. It must be recomputed after any change under
 `src/v2-core` (the test suite fails until the library constant matches).
 
@@ -84,7 +84,7 @@ pair creation for good. The init-code hash baked into the router build is only v
 
 ## Behaviour notes
 
-- **LP token**: name `OPEN XMR DEX LP`, symbol `OXD-LP`, 18 decimals; EIP-712 domain separator uses the new name
+- **LP token**: name `OPEN XMR LP`, symbol `OXD-LP`, 18 decimals; EIP-712 domain separator uses the new name
   (tested with a permit).
 - **Fee switch (D8)**: with `feeTo` set, LP tokens worth 1/6 of the fee growth are minted to `feeTo` on the next
   mint or burn (`test/FeeSwitch.t.sol`, fuzzed). Growth between the last mint/burn and the moment `feeTo` is unset is

@@ -72,11 +72,29 @@ function friendlyReason(reason: string): string {
   return reason
 }
 
-/** Simulates (so a revert reason is available) and then sends one contract call. */
+/**
+ * Gas limit for a contract call: the node's estimate plus half, or `undefined` (the wallet decides) when the
+ * node gives no estimate.
+ * The estimate is made for one block and the transaction runs in a later one, where the same call can need
+ * more gas: a pool writes its price accumulators on the first trade of every second, and the OUSD engine
+ * compounds its interest over the seconds since its last update. A transaction sent with the bare estimate
+ * then runs out of gas and fails although nothing is wrong with it. Unused gas is not charged.
+ */
+async function gasLimitFor(config: Config, params: ContractCall & { account: Address }): Promise<bigint | undefined> {
+  try {
+    const estimate = await getPublicClient(config)?.estimateContractGas(params as never)
+    return estimate === undefined ? undefined : (estimate * 3n) / 2n
+  } catch {
+    return undefined
+  }
+}
+
+/** Simulates (so a revert reason is available) and then sends one contract call, with gas headroom. */
 export async function sendContractCall(config: Config, account: Address, call: ContractCall): Promise<Hex> {
-  const params = { ...call, account } as never
-  await simulateContract(config, params)
-  return writeContract(config, params)
+  const params = { ...call, account }
+  await simulateContract(config, params as never)
+  const gas = await gasLimitFor(config, params)
+  return writeContract(config, (gas === undefined ? params : { ...params, gas }) as never)
 }
 
 export function contractStep(config: Config, account: Address, label: string, call: ContractCall): TxStepSpec {

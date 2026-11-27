@@ -21,6 +21,19 @@ server {
         try_files /config.json =404;
     }
 
+    # The whitepaper is one static document with inline styles and no scripts: it gets its own policy
+    # (no script, no connection of any kind). add_header here replaces the server-level headers.
+    location = /whitepaper.html {
+        expires -1;
+        add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        try_files /whitepaper.html =404;
+    }
+
     # Hashed build output.
     location /assets/ {
         expires 1y;

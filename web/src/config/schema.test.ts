@@ -10,7 +10,7 @@ function valid(): Record<string, unknown> {
     monero: { network: 1, confirmations: 10 },
     contracts: { factory: A(1), router: A(2), weth: A(3), bridge: null },
     tokens: [
-      { symbol: 'OXMR', name: 'Wrapped Monero', address: A(10), decimals: 12, freezable: false, role: 'oxmr' },
+      { symbol: 'OXMR', name: 'Open Monero', address: A(10), decimals: 12, freezable: false, role: 'oxmr' },
       { symbol: 'WETH', name: 'Wrapped Ether', address: A(3), decimals: 18, freezable: false, role: 'weth' },
       { symbol: 'USDC', name: 'USD Coin', address: A(11), decimals: 6, freezable: true, role: null },
     ],

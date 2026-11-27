@@ -10,12 +10,15 @@ import {Handler} from "./Handler.sol";
 /// Supply accounting statement (exact, in OUSD base units, after every call sequence):
 ///
 ///   OUSD.totalSupply()
-///     == (borrowed + borrow fees minted - repaid - liquidation repayments - bad debt covered)   [engine side]
+///     == (borrowed + interest collected - repaid - liquidation repayments - bad debt covered)   [engine side]
 ///      + (minted by the PSM - burned by the PSM)                                               [PSM side]
 ///     == CdpEngine.totalDebt() + CdpEngine.badDebt() + PegStabilityModule.ousdOutstanding()
+///        - CdpEngine.pendingInterest()
 ///
-/// and CdpEngine.totalDebt() == the sum of position debts. Borrow fees are part of the debt, so they have
-/// no term of their own.
+/// `totalDebt()` is the debt of all positions at the current index, interest included, and
+/// `pendingInterest()` is the interest that accrued and has not been minted to the treasury yet. Position
+/// debts are rounded up one by one: `totalDebt() <= sum of position debts <= totalDebt() + positions - 1`,
+/// while the normalised debts add up exactly.
 contract InvariantsTest is Base {
     Handler internal handler;
 
@@ -23,7 +26,7 @@ contract InvariantsTest is Base {
         super.setUp();
         handler = new Handler(oxmr, dai, mockOracle, ousd, engine, psm);
         targetContract(address(handler));
-        bytes4[] memory selectors = new bytes4[](17);
+        bytes4[] memory selectors = new bytes4[](23);
         selectors[0] = Handler.movePrice.selector;
         selectors[1] = Handler.crashPrice.selector;
         selectors[2] = Handler.deposit.selector;
@@ -41,6 +44,12 @@ contract InvariantsTest is Base {
         selectors[14] = Handler.openPosition.selector;
         selectors[15] = Handler.crashAndLiquidate.selector;
         selectors[16] = Handler.crashAndLiquidate.selector;
+        selectors[17] = Handler.passLongTime.selector;
+        selectors[18] = Handler.passLongTime.selector;
+        selectors[19] = Handler.accrue.selector;
+        selectors[20] = Handler.setRate.selector;
+        selectors[21] = Handler.collectInterest.selector;
+        selectors[22] = Handler.collectInterest.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
     }
 
@@ -48,6 +57,18 @@ contract InvariantsTest is Base {
         for (uint256 i = 0; i < handler.actorCount(); ++i) {
             (, uint256 d) = engine.position(handler.actors(i));
             sum += d;
+        }
+    }
+
+    function _sumNormalisedDebt() internal view returns (uint256 sum) {
+        for (uint256 i = 0; i < handler.actorCount(); ++i) {
+            sum += engine.normalisedDebtOf(handler.actors(i));
+        }
+    }
+
+    function _positionsWithDebt() internal view returns (uint256 count) {
+        for (uint256 i = 0; i < handler.actorCount(); ++i) {
+            if (engine.normalisedDebtOf(handler.actors(i)) != 0) ++count;
         }
     }
 
@@ -65,13 +86,54 @@ contract InvariantsTest is Base {
         assertEq(ousd.totalSupply(), minted - burned);
     }
 
-    /// Supply accounting, version 2: from the contracts' own state.
-    function invariant_supplyEqualsDebtPlusBadDebtPlusPsm() public view {
-        assertEq(ousd.totalSupply(), engine.totalDebt() + engine.badDebt() + psm.ousdOutstanding());
+    /// The engine's own mint and burn counters are the ghost ones.
+    function invariant_engineCountersMatchGhosts() public view {
+        assertEq(engine.totalMinted(), handler.engineMinted());
+        assertEq(engine.totalBurned(), handler.engineBurned());
     }
 
+    /// Supply accounting, version 2: from the contracts' own state, with the interest that accrued and has
+    /// not been collected. `pendingInterest()` reverts if it would be negative, so this also shows that the
+    /// supply is never above debt + bad debt + PSM.
+    function invariant_supplyEqualsDebtPlusBadDebtPlusPsm() public view {
+        assertEq(
+            ousd.totalSupply() + engine.pendingInterest(), engine.totalDebt() + engine.badDebt() + psm.ousdOutstanding()
+        );
+        assertLe(ousd.totalSupply(), _sumDebt() + engine.badDebt() + psm.ousdOutstanding());
+    }
+
+    /// Normalised debts add up exactly; debts (each rounded up) add up to the total or at most one base unit
+    /// per additional position more.
     function invariant_totalDebtIsSumOfPositions() public view {
-        assertEq(engine.totalDebt(), _sumDebt());
+        assertEq(engine.totalNormalisedDebt(), _sumNormalisedDebt());
+        uint256 sum = _sumDebt();
+        uint256 total = engine.totalDebt();
+        uint256 positions = _positionsWithDebt();
+        assertGe(sum, total);
+        assertLe(sum, total + (positions == 0 ? 0 : positions - 1));
+        if (positions == 0) assertEq(total, 0);
+    }
+
+    /// The interest index starts at 1e27, never decreases and never passes its cap.
+    function invariant_indexNeverDecreases() public view {
+        assertFalse(handler.indexDecreased());
+        assertGe(engine.borrowIndex(), 1e27);
+        assertGe(engine.borrowIndex(), handler.lastIndex());
+        assertLe(engine.borrowIndex(), 1e36);
+    }
+
+    /// Nobody's debt goes down except through repay or liquidate; a borrow raises the debt by at least what
+    /// it paid out; a repayment lowers it by at most what was paid.
+    function invariant_debtOnlyFallsByRepayOrLiquidation() public view {
+        assertFalse(handler.debtDecreasedWithoutRepayment());
+        assertFalse(handler.debtRoseLessThanBorrowed());
+        assertFalse(handler.repaymentCreditedMoreThanPaid());
+    }
+
+    /// Interest reaches the treasury only through collectInterest, and exactly the pending amount.
+    function invariant_interestGoesToTreasury() public view {
+        assertFalse(handler.interestCollectionMismatch());
+        assertEq(ousd.balanceOf(treasury), handler.ghostInterestCollected());
     }
 
     /// Sum of recorded collateral equals the engine's OXMR balance (nobody donates in this handler).
@@ -122,6 +184,8 @@ contract InvariantsTest is Base {
     function afterInvariant() public view {
         console.log("borrows / liquidations / bad-debt liquidations / psm swaps:");
         console.log(handler.okBorrows(), handler.okLiquidations(), handler.okBadDebtLiquidations(), handler.okPsm());
+        console.log("rate changes / interest collections / index:");
+        console.log(handler.okRateChanges(), handler.okCollections(), engine.borrowIndex());
     }
 
     /// Guards the handler itself: a scripted run reaches a partial liquidation and a bad-debt liquidation.
@@ -143,5 +207,34 @@ contract InvariantsTest is Base {
         invariant_supplyEqualsDebtPlusBadDebtPlusPsm();
         invariant_badDebtOnlyFromEmptiedPositions();
         invariant_collateralAccounting();
+    }
+
+    /// Guards the interest paths of the handler: a scripted run accrues, changes the rate, collects, and every
+    /// invariant holds with interest that is partly collected and partly pending.
+    function test_handlerReachesInterestPaths() public {
+        handler.openPosition(0, 100e12, 50);
+        handler.openPosition(1, 60e12, 50);
+        handler.openPosition(2, 30e12, 50);
+        handler.passLongTime(365 days);
+        assertGt(engine.pendingInterest(), 0);
+        handler.collectInterest();
+        assertEq(handler.okCollections(), 1);
+        assertGt(ousd.balanceOf(treasury), 0);
+        handler.setRate(type(uint256).max); // 20% a year
+        handler.passLongTime(200 days);
+        handler.accrue();
+        handler.psmMint(0, 5_000e18);
+        handler.repay(0, 1, 1e30);
+        handler.passTime(1 days);
+        assertGt(engine.pendingInterest(), 0);
+        assertGt(engine.borrowIndex(), 1.03e27);
+        invariant_supplyEqualsMintedMinusBurned();
+        invariant_engineCountersMatchGhosts();
+        invariant_supplyEqualsDebtPlusBadDebtPlusPsm();
+        invariant_totalDebtIsSumOfPositions();
+        invariant_indexNeverDecreases();
+        invariant_debtOnlyFallsByRepayOrLiquidation();
+        invariant_interestGoesToTreasury();
+        invariant_debtIsZeroOrAtLeastMinDebt();
     }
 }

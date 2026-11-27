@@ -1,15 +1,40 @@
-# OPEN XMR PriFi  
+# OPEN XMR PriFi
 
-A Monero-centred exchange. Monero is held in a multisig vault; a federation of signers (2 of 3 on the devnet)
-watches deposits and withdrawals and attests them on an EVM chain, where a bridge mints and burns wrapped XMR
-(OXMR). OXMR trades in public Uniswap-v2 style pools against WBTC, WETH, USDT, USDC and DAI. Around the pools
-there are limit orders, a "send XMR, receive another asset" deposit swap, liquidity-provider voting that decides
-which pools are created, and an experimental stablecoin (OUSD) that can be borrowed against OXMR.
+**Open-source DeFi for Monero: swap, borrow, and earn.**
 
-Trust model: the signers hold the XMR. If enough of them collude or lose their keys, the vault can be emptied or
-frozen; the on-chain limits, delay queue and pause switch only reduce that risk. The pools are public contracts
-that anyone can use. The stablecoin is experimental. **Nothing here has been audited and it must not be used with
-real funds.**
+An open-source protocol that brings Monero (XMR) into decentralised finance. You send XMR to a vault and receive
+the same amount of the token OXMR ("Open Monero") on Ethereum; you can turn OXMR back into XMR at any time. With
+OXMR you can:
+
+- **swap** against BTC, ETH, USDT, USDC and DAI in public liquidity pools, or place **limit orders**;
+- **provide liquidity** and earn the swap fees of your pool (you can end up with less than if you had simply held);
+- **borrow against your XMR**: mint the stablecoin OUSD ("Open USD") against OXMR, or borrow DAI, USDC and USDT
+  that other users supply for interest (lending market, in development);
+- **vote**, as a liquidity provider, on which new pools are created;
+- **check the reserves yourself**: the vault's view key is public, so anyone can verify that every OXMR is backed
+  by one XMR.
+
+## What is private and what is not
+
+**Private: XMR settlement.** **Transparent: everything on Ethereum.**
+
+Monero itself stays private: nobody can see where your XMR came from before a deposit or where it goes after a
+withdrawal. Everything you do with OXMR happens on Ethereum and is **public** like any other token there: swaps,
+pool positions, loans and balances are visible to everyone, and so are the amount and time of every deposit and
+withdrawal. The Monero address of a withdrawal is currently written to the chain in clear text. Shielded pools
+are a later goal, not part of this version. Do not use this software expecting private swaps.
+
+## How it works, and what you trust
+
+Signers watch the Monero vault and the bridge contract. Each signer checks every deposit and every withdrawal by
+itself, on its own nodes, before it signs: OXMR is only created for XMR that really arrived and has enough
+confirmations, and XMR only leaves the vault for OXMR that was really burned, once. The vault key is split between
+the signers with threshold signing (`monero-oxide`), so no single machine holds it when there is more than one
+signer. The local test network runs one signer by default.
+
+Whoever controls enough signers controls the XMR in the vault. The pools, orders, voting and borrowing are
+contracts without an admin key that can take funds; a bug in them can still lose money. The stablecoin and the
+lending market are experimental. **Nothing here has been audited and it must not be used with real funds.**
 
 ## Prerequisites
 

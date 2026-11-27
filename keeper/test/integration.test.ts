@@ -296,7 +296,11 @@ describe("liquidations (KP-04)", () => {
     await k.keeper.runOnce();
     expect(k.calls).not.toContain("liquidate");
     expect(k.sender.sent).toBe(0);
-    expect((await position(c))[1]).toBe(703_500_000_000_000_000_000n);
+    // untouched: the 700 OUSD that were borrowed (no fee) plus the interest of the seconds this test took
+    // (3% a year is about 6.6e11 base units per second on 700 OUSD; bound: 1e15, more than twenty minutes)
+    const debt = (await position(c))[1];
+    expect(debt).toBeGreaterThanOrEqual(700n * E18);
+    expect(debt).toBeLessThan(700n * E18 + 10n ** 15n);
   });
 
   it("with LIQUIDATE=1 liquidates an unsafe position once, and not while the oracle is invalid", async () => {
@@ -312,14 +316,57 @@ describe("liquidations (KP-04)", () => {
 
     await setPrice(c, 100n * E18, true);
     const before = await balanceOf(c.oxmr, keeperAccount.address);
+    const debtBefore = (await position(c))[1];
     await k.keeper.runOnce();
     await k.keeper.runOnce();
     expect(k.calls).toEqual(["liquidate"]);
     expect(k.ctx.stats.liquidations).toBe(1);
-    // price 100, close factor 50%: repays 351.75 OUSD, receives 351.75 * 1.1 / 100 = 3.86925 XMR
-    expect((await position(c))[1]).toBe(351_750_000_000_000_000_000n);
-    expect((await balanceOf(c.oxmr, keeperAccount.address)) - before).toBe(3_869_250_000_000n);
-    expect(await balanceOf(c.ousd, keeperAccount.address)).toBe(500n * E18 - 351_750_000_000_000_000_000n);
+    // price 100, close factor 50% of the debt at that block: 700 OUSD borrowed (no fee) plus a few seconds of
+    // interest (bound 1e15 base units, see above). The keeper repays half and receives repaid * 1.1 / 100 XMR.
+    const repaid = 500n * E18 - (await balanceOf(c.ousd, keeperAccount.address));
+    expect(repaid).toBeGreaterThanOrEqual(350n * E18);
+    expect(repaid).toBeLessThan(350n * E18 + 10n ** 15n);
+    expect(repaid * 2n).toBeGreaterThanOrEqual(debtBefore - 1n); // half of a debt that was at least debtBefore
+    // exactly the engine's formula for what was repaid: floor(repaid * 1.1 * 1e12 / price), 3.85 XMR
+    expect((await balanceOf(c.oxmr, keeperAccount.address)) - before).toBe((repaid * 11_000n * XMR) / (100n * E18 * 10_000n));
+    // the remaining debt is the other half (the credit rounds down by at most two base units; interest keeps accruing)
+    const debtAfter = (await position(c))[1];
+    expect(debtAfter).toBeGreaterThanOrEqual(repaid);
+    expect(debtAfter).toBeLessThan(repaid + 10n ** 15n);
+  });
+
+  it("closes a small position completely although its debt grew between the keeper's reading and its transaction", async () => {
+    const c = await setup();
+    // a second borrower: 1 XMR, 74 OUSD. Half of it would leave 37, below the minimum debt of 50, so the
+    // engine lets a liquidator repay everything, and then nothing may be left over.
+    const small = maker; // any other funded test account
+    await giveOxmr(c, small.address, XMR);
+    await send(small, c.oxmr, abis.erc20, "approve", [c.cdpEngine, XMR]);
+    await send(small, c.cdpEngine, abis.engine, "deposit", [XMR]);
+    await send(small, c.cdpEngine, abis.engine, "borrow", [74n * E18]);
+    // 108 USD: the small position needs 111 and is unsafe; the large one (1080 against a need of 1050) is safe
+    await setPrice(c, 108n * E18);
+    const read = (fn: string) => pub.readContract({ address: c.cdpEngine, abi: abis.engine, functionName: fn, args: [small.address] });
+    expect(await read("isLiquidatable")).toBe(true);
+    const [, quotedDebt] = (await read("position")) as readonly [bigint, bigint];
+    expect(await read("maxRepay")).toBe(quotedDebt);
+    const k = makeKeeper(c, { ORACLE: "0", ORDERS: "0", INTENTS: "0", LIQUIDATE: "1" });
+    const ousdBefore = await balanceOf(c.ousd, keeperAccount.address);
+    const oxmrBefore = await balanceOf(c.oxmr, keeperAccount.address);
+    // the keeper's transaction lands 12 seconds after the block it read: the debt is higher by then
+    await pub.request({ method: "evm_setNextBlockTimestamp" as never, params: [Number((await blockTime()) + 12n)] as never });
+    await k.keeper.runOnce();
+    expect(k.calls).toEqual(["liquidate"]);
+    expect(k.ctx.stats.liquidations).toBe(1);
+    expect(k.ctx.stats.txReverted).toBe(0);
+    expect((await read("position")) as readonly [bigint, bigint]).toEqual([expect.any(BigInt), 0n]);
+    expect(await read("normalisedDebtOf")).toBe(0n);
+    // it paid the debt of the block of its transaction: the quote plus 12 seconds of interest (about 8e11 base units)
+    const repaid = ousdBefore - (await balanceOf(c.ousd, keeperAccount.address));
+    expect(repaid).toBeGreaterThan(quotedDebt);
+    expect(repaid - quotedDebt).toBeLessThan(10n ** 13n);
+    expect((await balanceOf(c.oxmr, keeperAccount.address)) - oxmrBefore).toBe((repaid * 11_000n * XMR) / (108n * E18 * 10_000n));
+    expect((await position(c))[1]).toBeGreaterThanOrEqual(700n * E18); // the safe position is untouched
   });
 
   it("does not liquidate when the keeper holds too little OUSD", async () => {

@@ -74,7 +74,7 @@ export const cdpEngineAbi = [
   },
   {
     "type": "function",
-    "name": "DEFAULT_BORROW_FEE_BPS",
+    "name": "DEFAULT_BORROW_RATE_PER_SECOND",
     "inputs": [],
     "outputs": [
       {
@@ -165,7 +165,7 @@ export const cdpEngineAbi = [
   },
   {
     "type": "function",
-    "name": "MAX_BORROW_FEE_BPS",
+    "name": "MAX_BORROW_RATE_PER_SECOND",
     "inputs": [],
     "outputs": [
       {
@@ -231,6 +231,19 @@ export const cdpEngineAbi = [
   {
     "type": "function",
     "name": "MIN_BONUS_BPS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_BORROW_RATE_PER_SECOND",
     "inputs": [],
     "outputs": [
       {
@@ -367,6 +380,19 @@ export const cdpEngineAbi = [
   },
   {
     "type": "function",
+    "name": "accrue",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "badDebt",
     "inputs": [],
     "outputs": [
@@ -393,7 +419,33 @@ export const cdpEngineAbi = [
   },
   {
     "type": "function",
-    "name": "borrowFeeBps",
+    "name": "borrowIndex",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "borrowRatePerSecond",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "borrowRatePerYear",
     "inputs": [],
     "outputs": [
       {
@@ -478,6 +530,19 @@ export const cdpEngineAbi = [
   },
   {
     "type": "function",
+    "name": "collectInterest",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "amount",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "coverBadDebt",
     "inputs": [
       {
@@ -550,6 +615,25 @@ export const cdpEngineAbi = [
   },
   {
     "type": "function",
+    "name": "healthFactor",
+    "inputs": [
+      {
+        "name": "owner",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "isLiquidatable",
     "inputs": [
       {
@@ -563,6 +647,19 @@ export const cdpEngineAbi = [
         "name": "",
         "type": "bool",
         "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "lastAccrual",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -600,7 +697,71 @@ export const cdpEngineAbi = [
   },
   {
     "type": "function",
+    "name": "liquidationPrice",
+    "inputs": [
+      {
+        "name": "owner",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "liquidationRatioBps",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "liquidationThresholdBps",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "maxBorrow",
+    "inputs": [
+      {
+        "name": "owner",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "maxLtvBps",
     "inputs": [],
     "outputs": [
       {
@@ -645,6 +806,25 @@ export const cdpEngineAbi = [
   },
   {
     "type": "function",
+    "name": "normalisedDebtOf",
+    "inputs": [
+      {
+        "name": "owner",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "oracle",
     "inputs": [],
     "outputs": [
@@ -652,6 +832,19 @@ export const cdpEngineAbi = [
         "name": "",
         "type": "address",
         "internalType": "contract IPriceOracle"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "ousd",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IOUSD"
       }
     ],
     "stateMutability": "view"
@@ -688,6 +881,19 @@ export const cdpEngineAbi = [
     "inputs": [],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "pendingInterest",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -784,7 +990,7 @@ export const cdpEngineAbi = [
   },
   {
     "type": "function",
-    "name": "setBorrowFeeBps",
+    "name": "setBorrowRatePerSecond",
     "inputs": [
       {
         "name": "newValue",
@@ -901,6 +1107,19 @@ export const cdpEngineAbi = [
   },
   {
     "type": "function",
+    "name": "totalBurned",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "totalCollateral",
     "inputs": [],
     "outputs": [
@@ -915,6 +1134,32 @@ export const cdpEngineAbi = [
   {
     "type": "function",
     "name": "totalDebt",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "totalMinted",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "totalNormalisedDebt",
     "inputs": [],
     "outputs": [
       {
@@ -972,19 +1217,6 @@ export const cdpEngineAbi = [
     "stateMutability": "nonpayable"
   },
   {
-    "type": "function",
-    "name": "ousd",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IOUSD"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
     "type": "event",
     "name": "BadDebtCovered",
     "inputs": [
@@ -1015,12 +1247,6 @@ export const cdpEngineAbi = [
       },
       {
         "name": "amount",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "fee",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -1081,6 +1307,38 @@ export const cdpEngineAbi = [
         "type": "address",
         "indexed": true,
         "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "InterestAccrued",
+    "inputs": [
+      {
+        "name": "borrowIndex",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "InterestCollected",
+    "inputs": [
+      {
+        "name": "treasury",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
       }
     ],
     "anonymous": false

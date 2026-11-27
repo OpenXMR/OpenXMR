@@ -676,6 +676,19 @@ export const xmrBridgeAbi = [
   },
   {
     "type": "function",
+    "name": "oxmr",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IOXMR"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "pause",
     "inputs": [],
     "outputs": [],
@@ -1187,19 +1200,6 @@ export const xmrBridgeAbi = [
         "name": "xmrAddress",
         "type": "string",
         "internalType": "string"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "oxmr",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IOXMR"
       }
     ],
     "stateMutability": "view"

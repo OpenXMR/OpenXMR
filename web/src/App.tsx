@@ -127,6 +127,9 @@ function Shell({ config, pages }: { config: AppConfig; pages: PageDef[] }) {
           <span>
             {PRODUCT_NAME} is open source ({LICENSE}). Swaps and liquidity carry risk: read the details before you confirm.
           </span>
+          <a className="app-footer-link" href="/whitepaper.html">
+            Whitepaper
+          </a>
         </div>
       </footer>
     </>

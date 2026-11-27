@@ -31,7 +31,7 @@ abstract contract PairFixture is Test {
         // A realistic clock: governance timepoints are block timestamps.
         vm.warp(1_800_000_000);
 
-        oxmr = new ERC20Mock("Wrapped Monero", "OXMR", 12);
+        oxmr = new ERC20Mock("Open Monero", "OXMR", 12);
         dai = new ERC20Mock("Mock DAI", "DAI", 18);
         wbtc = new ERC20Mock("Mock WBTC", "WBTC", 8);
 

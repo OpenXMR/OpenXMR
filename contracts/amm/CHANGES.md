@@ -47,9 +47,9 @@ runs, EVM version) and the `uniswap` entry of `additional_compiler_profiles`; th
 1. `UniswapV2Factory.sol`: constructor `(address _feeToSetter, address _pairCreator)`, new public state
    `pairCreator`, `createPair` requires `msg.sender == pairCreator` (error string `UniswapV2: FORBIDDEN`),
    new `setPairCreator(address)` callable only by the current `pairCreator`.
-2. `UniswapV2ERC20.sol`: `name` = `OPEN XMR DEX LP`, `symbol` = `OXD-LP`.
+2. `UniswapV2ERC20.sol`: `name` = `OPEN XMR LP`, `symbol` = `OXD-LP`.
 3. `UniswapV2Library.sol`: the init-code hash in `pairFor` is `keccak256` of the pair creation code compiled in
-   this project: `0x06d3b11828c097e0d9f23d2ca21452e1481b352e11423c01c0fc3d939ba3b76d`
+   this project: `0xb21718983f5f1169cdfa8237539b18e9b97513361f736d23c0531410b93f9e47`
    (two clean builds give the same value; `test/PairFor.t.sol` and `test/Gating.t.sol` fail if the constant
    and the compiled code ever disagree). Changing any line of any file that the pair imports, including the
    LP name, changes the hash, so it must be recomputed after any change to `src/v2-core`.
@@ -145,7 +145,7 @@ The last column is the first 16 hex characters of the SHA-256 of the upstream fi
  
 -    string public constant name = 'Uniswap V2';
 -    string public constant symbol = 'UNI-V2';
-+    string public constant name = 'OPEN XMR DEX LP';
++    string public constant name = 'OPEN XMR LP';
 +    string public constant symbol = 'OXD-LP';
      uint8 public constant decimals = 18;
      uint  public totalSupply;
@@ -160,7 +160,7 @@ The last column is the first 16 hex characters of the SHA-256 of the upstream fi
                  factory,
                  keccak256(abi.encodePacked(token0, token1)),
 -                hex'96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f' // init code hash
-+                hex'06d3b11828c097e0d9f23d2ca21452e1481b352e11423c01c0fc3d939ba3b76d' // init code hash
++                hex'b21718983f5f1169cdfa8237539b18e9b97513361f736d23c0531410b93f9e47' // init code hash
              ))));
      }
  

@@ -85,7 +85,7 @@ describe('web config validator', () => {
     chain: { id: 31337, name: 'Local devnet', rpcUrl: 'http://localhost:8545', explorerUrl: null, nativeSymbol: 'ETH' },
     monero: { network: 2, confirmations: 10 },
     contracts: (({ chainId: _c, tokens: _t, pairs: _p, ...c }) => c)(sampleDeployments()),
-    tokens: [{ symbol: 'OXMR', name: 'Wrapped Monero', address: A(2), decimals: 12, freezable: false, role: 'oxmr' }],
+    tokens: [{ symbol: 'OXMR', name: 'Open Monero', address: A(2), decimals: 12, freezable: false, role: 'oxmr' }],
     signerApis: ['http://localhost:7101'],
     devnet: { toolsUrl: 'http://localhost:7200', testKeys: [] },
   });

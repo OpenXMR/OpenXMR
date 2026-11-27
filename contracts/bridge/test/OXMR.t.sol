@@ -31,7 +31,7 @@ contract OXMRTest is Test {
     // ------------------------------------------------------------------ metadata
 
     function test_Metadata_NameSymbolDecimals() public view {
-        assertEq(token.name(), "Wrapped Monero");
+        assertEq(token.name(), "Open Monero");
         assertEq(token.symbol(), "OXMR");
         assertEq(token.decimals(), 12);
     }
@@ -55,7 +55,7 @@ contract OXMRTest is Test {
             uint256[] memory extensions
         ) = token.eip712Domain();
         assertEq(fields, hex"0f");
-        assertEq(name, "Wrapped Monero");
+        assertEq(name, "Open Monero");
         assertEq(version, "1");
         assertEq(chainId, block.chainid);
         assertEq(verifyingContract, address(token));
@@ -255,9 +255,10 @@ contract OXMRTest is Test {
     // ------------------------------------------------------------------ helpers
 
     function _domainSeparator() private view returns (bytes32) {
-        return keccak256(
-            abi.encode(DOMAIN_TYPEHASH, keccak256("Wrapped Monero"), keccak256("1"), block.chainid, address(token))
-        );
+        return
+            keccak256(
+                abi.encode(DOMAIN_TYPEHASH, keccak256("Open Monero"), keccak256("1"), block.chainid, address(token))
+            );
     }
 
     function _permitDigest(address owner, address spender, uint256 value, uint256 nonce, uint256 deadline)

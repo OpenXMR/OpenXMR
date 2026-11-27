@@ -1,0 +1,43 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+cache_path = "cache"
+libs = ["../lib", "../node_modules"]
+allow_paths = ["../lib", "../node_modules"]
+auto_detect_remappings = false
+# No global `solc`: our files pin 0.8.28 in their pragma and the vendored `Morpho.sol` pins 0.8.19. It is built with the upstream
+# settings (via-IR, 999999 runs, paris, no metadata hash) through compilation_restrictions.
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+remappings = [
+  "forge-std/=../lib/forge-std/src/",
+  "@openzeppelin/contracts/=../node_modules/@openzeppelin/contracts/",
+]
+additional_compiler_profiles = [
+  { name = "morpho", via_ir = true, optimizer_runs = 999999, evm_version = "paris", bytecode_hash = "None" },
+]
+compilation_restrictions = [
+  { paths = "src/morpho-blue/Morpho.sol", version = "=0.8.19", via_ir = true, optimizer_runs = 999999, evm_version = "paris", bytecode_hash = "None" },
+]
+# Tests deploy the vendored Morpho from its compiled artifact (it cannot be imported by 0.8.28 files).
+fs_permissions = [{ access = "read", path = "out" }]
+
+[fmt]
+# Vendored files are never reformatted. Globs ending in /** do not match on every platform; list by depth.
+ignore = [
+  "src/morpho-blue/*.sol",
+  "src/morpho-blue/*/*.sol",
+  "src/morpho-blue/*/*/*.sol",
+]
+
+[fuzz]
+runs = 1000
+
+[invariant]
+runs = 256
+depth = 64
+
+[lint]
+lint_on_build = false

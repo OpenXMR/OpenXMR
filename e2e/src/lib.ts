@@ -117,19 +117,26 @@ export function contract(cfg: WebConfig, key: string): Address {
   return a;
 }
 
-/** Sends a transaction and waits for a successful receipt. */
+/**
+ * Sends a transaction and waits for a successful receipt.
+ * The gas limit is the node's estimate plus half. The estimate is made for one block and the transaction is
+ * mined in a later one (a block every two seconds here), where the same call can need more gas: a pair writes
+ * its price accumulators on the first trade of a second, and the OUSD engine compounds interest over the
+ * seconds since its last update. With the bare estimate such a transaction runs out of gas now and then.
+ */
 export async function send(
   who: Actor,
   call: { address: Address; abi: Abi | readonly unknown[]; functionName: string; args?: readonly unknown[] },
 ) {
-  const hash = await who.wallet.writeContract({
+  const request = {
     address: call.address,
     abi: call.abi as Abi,
     functionName: call.functionName,
     args: call.args as unknown[],
     account: who.wallet.account!,
-    chain: foundry,
-  });
+  };
+  const gas = ((await pub.estimateContractGas(request)) * 3n) / 2n;
+  const hash = await who.wallet.writeContract({ ...request, gas, chain: foundry });
   const receipt = await pub.waitForTransactionReceipt({ hash });
   if (receipt.status !== 'success') throw new Error(`${call.functionName} reverted (${hash})`);
   return receipt;

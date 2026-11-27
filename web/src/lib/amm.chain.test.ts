@@ -5,10 +5,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createPublicClient, createWalletClient, defineChain, http, parseUnits } from 'viem'
-import type { Address, Chain, Hex, PublicClient, WalletClient } from 'viem'
+import type { Account, Address, Chain, Hex, PublicClient, WalletClient } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { startAnvil } from '../../dev/anvil'
 import type { AnvilHandle } from '../../dev/anvil'
+import { gasLimitFor } from '../../dev/chain-tools'
 import { ANVIL_TEST_KEYS, deployDevnet } from '../../dev/deploy-uniswap'
 import type { DevDeployment } from '../../dev/deploy-uniswap'
 import { erc20Abi } from '../abi/erc20'
@@ -59,7 +60,9 @@ function hop(pool: Pool, tokenIn: Address): HopReserves {
 }
 
 async function write(client: WalletClient, call: { address: Address; abi: readonly unknown[]; functionName: string; args?: readonly unknown[]; value?: bigint }) {
-  const hash = await client.writeContract({ ...call, chain, account: client.account } as never)
+  // With headroom over the estimate: the pair costs more gas on the first trade of a new second (see gasLimitFor).
+  const gas = await gasLimitFor(pub, { ...call, account: client.account as Account })
+  const hash = await client.writeContract({ ...call, gas, chain, account: client.account } as never)
   const receipt = await pub.waitForTransactionReceipt({ hash })
   expect(receipt.status).toBe('success')
   return receipt

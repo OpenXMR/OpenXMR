@@ -81,8 +81,6 @@ contract AttacksTest is Base {
     ///      their own debt, but that collateral was theirs already: equity (at a constant price) never rises.
     function testFuzz_attack_selfLiquidationForProfit(uint128 price, uint96 repay) public {
         _openAlice();
-        vm.prank(treasury);
-        ousd.transfer(alice, 3.5e18);
         // solvent range: with the collateral worth more than the debt a self-liquidation cannot gain; below it
         // the owner defaults on a loan that is worth more than the collateral (bad debt), see SECURITY.md
         price = uint128(bound(price, 70e18, 105e18));
@@ -155,11 +153,30 @@ contract AttacksTest is Base {
         engine.setDebtCeiling(1_005e18);
         vm.startPrank(alice);
         engine.deposit(100 * XMR);
-        // amount 1000 + fee 5 = 1005 hits the ceiling exactly
-        engine.borrow(1_000e18);
+        // 1005 hits the ceiling exactly
+        engine.borrow(1_005e18);
         assertEq(engine.totalDebt(), 1_005e18);
         vm.expectRevert(ICdpEngine.HardCeilingExceeded.selector);
-        engine.borrow(1); // 1 wei + fee 1 wei
+        engine.borrow(1);
+        vm.stopPrank();
+    }
+
+    /// @dev Interest alone takes the debt over the ceiling: nothing is forced, but not one more wei is lent,
+    ///      and repaying makes room again only below the ceiling.
+    function test_attack_ceilingEdge_interestPushesDebtOverCeiling() public {
+        vm.prank(owner);
+        engine.setDebtCeiling(1_005e18);
+        vm.startPrank(alice);
+        engine.deposit(100 * XMR);
+        engine.borrow(1_005e18);
+        vm.warp(block.timestamp + 1);
+        assertGt(engine.totalDebt(), 1_005e18);
+        vm.expectRevert(ICdpEngine.HardCeilingExceeded.selector);
+        engine.borrow(1);
+        engine.repay(alice, 100e18);
+        vm.expectRevert(ICdpEngine.HardCeilingExceeded.selector);
+        engine.borrow(100e18);
+        engine.borrow(99e18);
         vm.stopPrank();
     }
 
@@ -169,7 +186,7 @@ contract AttacksTest is Base {
         vm.startPrank(alice);
         engine.deposit(100 * XMR);
         vm.expectRevert(ICdpEngine.HardCeilingExceeded.selector);
-        engine.borrow(1_000e18 + 1); // fee rounds up: 1005e18 + 2 wei
+        engine.borrow(1_005e18 + 1);
         vm.stopPrank();
     }
 
@@ -285,7 +302,7 @@ contract AttacksTest is Base {
         vm.startPrank(alice);
         oxmr.approve(address(e), type(uint256).max);
         e.deposit(1 * XMR);
-        // at the pumped spot (~300 USD) 1 XMR would carry 150 OUSD; at the TWAP (150) only 74.6
+        // at the pumped spot (~300 USD) 1 XMR would carry 150 OUSD; at the TWAP (150) only 75
         vm.expectRevert(ICdpEngine.Undercollateralised.selector);
         e.borrow(120e18);
         e.borrow(74e18);
@@ -342,9 +359,13 @@ contract AttacksTest is Base {
         vm.prank(alice);
         ousd.transfer(address(engine), 10e18);
         (, uint256 d) = engine.position(alice);
-        assertEq(d, 703.5e18);
-        assertEq(engine.totalDebt(), 703.5e18);
+        assertEq(d, 700e18);
+        assertEq(engine.totalDebt(), 700e18);
         assertEq(ousd.totalSupply(), engine.totalDebt() + engine.badDebt());
+        // the donated OUSD is not interest: nothing can be collected and no accounting moved
+        assertEq(engine.pendingInterest(), 0);
+        assertEq(engine.collectInterest(), 0);
+        assertEq(ousd.balanceOf(address(engine)), 10e18);
     }
 
     function test_attack_directDonation_daiToPsm_isSurplusOnly() public {
@@ -372,13 +393,15 @@ contract AttacksTest is Base {
     // ---------------------------------------------------------------- hook-token reentrancy
 
     function _reentrantCalls(address victim) internal pure returns (bytes[] memory calls) {
-        calls = new bytes[](6);
+        calls = new bytes[](8);
         calls[0] = abi.encodeCall(CdpEngine.withdraw, (1));
         calls[1] = abi.encodeCall(CdpEngine.borrow, (100e18));
         calls[2] = abi.encodeCall(CdpEngine.liquidate, (victim, 1e18));
         calls[3] = abi.encodeCall(CdpEngine.deposit, (1));
         calls[4] = abi.encodeCall(CdpEngine.repay, (victim, 1));
         calls[5] = abi.encodeCall(CdpEngine.coverBadDebt, (1));
+        calls[6] = abi.encodeCall(CdpEngine.accrue, ());
+        calls[7] = abi.encodeCall(CdpEngine.collectInterest, ());
     }
 
     function test_attack_hookTokenReentrancy_onWithdraw() public {
@@ -395,7 +418,7 @@ contract AttacksTest is Base {
         atk.call_(address(engine), abi.encodeCall(CdpEngine.borrow, (500e18)));
         atk.arm(true);
         atk.call_(address(engine), abi.encodeCall(CdpEngine.withdraw, (5 * XMR)));
-        assertEq(atk.attemptsMade(), 6);
+        assertEq(atk.attemptsMade(), 8);
         assertEq(atk.attemptsSucceeded(), 0);
         (uint256 c,) = engine.position(address(atk));
         assertEq(c, 15 * XMR);
@@ -415,12 +438,13 @@ contract AttacksTest is Base {
         // while receiving the seized collateral from alice's position it tries to liquidate bob too
         atk.addAttempt(abi.encodeCall(CdpEngine.liquidate, (bob, 100e18)));
         atk.addAttempt(abi.encodeCall(CdpEngine.liquidate, (alice, 100e18)));
+        atk.addAttempt(abi.encodeCall(CdpEngine.collectInterest, ()));
         atk.arm(true);
         atk.call_(address(engine), abi.encodeCall(CdpEngine.liquidate, (alice, 100e18)));
-        assertEq(atk.attemptsMade(), 2);
+        assertEq(atk.attemptsMade(), 3);
         assertEq(atk.attemptsSucceeded(), 0);
         (, uint256 dBob) = engine.position(bob);
-        assertEq(dBob, 703.5e18);
+        assertEq(dBob, 700e18);
     }
 
     function test_attack_hookTokenReentrancy_onPsm() public {
@@ -450,19 +474,52 @@ contract AttacksTest is Base {
         assertFalse(engine.isLiquidatable(alice));
 
         _openAlice();
-        // alice needs the 3.5 fee to repay everything: buy it from the PSM
+        // a year later alice owes 721 and holds 700: she buys the interest from the PSM
+        vm.warp(block.timestamp + 365 days);
         vm.startPrank(alice);
-        psm.swapDaiForOusd(10e18, alice);
+        psm.swapDaiForOusd(30e18, alice);
         engine.repay(alice, type(uint256).max);
         engine.withdraw(10 * XMR);
         vm.stopPrank();
         assertEq(engine.totalDebt(), 0);
+        assertEq(engine.totalNormalisedDebt(), 0);
         assertEq(engine.totalCollateral(), 0);
         assertEq(oxmr.balanceOf(address(engine)), 0);
         assertEq(engine.badDebt(), 0);
-        // supply left: treasury fee 3.5 + the PSM OUSD alice still holds
+        // the interest she paid was burned and is still owed to the treasury: collecting mints it
+        assertEq(ousd.balanceOf(treasury), 0);
+        assertEq(engine.pendingInterest(), 20_999999999999999964);
+        assertEq(ousd.totalSupply() + engine.pendingInterest(), psm.ousdOutstanding());
+        engine.collectInterest();
+        assertEq(engine.pendingInterest(), 0);
+        // supply left: the treasury's interest + the PSM OUSD alice still holds
+        assertEq(ousd.balanceOf(treasury), 20_999999999999999964);
         assertEq(ousd.totalSupply(), ousd.balanceOf(treasury) + ousd.balanceOf(alice) + 0);
         assertEq(ousd.totalSupply(), psm.ousdOutstanding() + engine.totalDebt() + engine.badDebt());
+    }
+
+    /// @dev The first borrower cannot push interest or rounding onto a later one: after any sequence of
+    ///      borrow, time and repay by one account, the next account's debt starts at what it borrowed.
+    function test_attack_firstBorrower_cannotInflateIndexForOthers() public {
+        _openAlice();
+        vm.warp(block.timestamp + 365 days);
+        // tiny repayments and re-borrows around an index above one
+        vm.startPrank(alice);
+        for (uint256 i = 0; i < 20; ++i) {
+            engine.repay(alice, 1e18 + i);
+            engine.borrow(1e18 - i);
+        }
+        vm.stopPrank();
+        uint256 indexBefore = engine.borrowIndex();
+        _open(bob, 10 * XMR, 500e18);
+        assertEq(engine.borrowIndex(), indexBefore);
+        (, uint256 dBob) = engine.position(bob);
+        assertGe(dBob, 500e18);
+        assertLe(dBob, 500e18 + 2);
+        // every rounding went to the protocol: alice repaid 380 base units more than she re-borrowed, and owes no less than that implies
+        (, uint256 dAlice) = engine.position(alice);
+        assertGe(dAlice, 720_999999999999999964 - 380);
+        assertGe(engine.pendingInterest(), 20_999999999999999964);
     }
 
     function test_attack_lastRepayer_cannotLeaveDustForOthers() public {
@@ -472,10 +529,10 @@ contract AttacksTest is Base {
         ousd.transfer(bob, 700e18);
         vm.prank(bob);
         vm.expectRevert(ICdpEngine.BelowMinDebt.selector);
-        engine.repay(alice, 700e18); // remaining 3.5
+        engine.repay(alice, 651e18); // remaining 49
         // leaving exactly minDebt is fine
         vm.prank(bob);
-        engine.repay(alice, 653.5e18);
+        engine.repay(alice, 650e18);
         (, uint256 d) = engine.position(alice);
         assertEq(d, 50e18);
     }
@@ -502,7 +559,7 @@ contract AttacksTest is Base {
         vm.startPrank(alice);
         engine.deposit(1 * XMR);
         vm.expectRevert(ICdpEngine.Undercollateralised.selector);
-        engine.borrow(75e18); // 75 + 0.375 fee > 75
+        engine.borrow(75e18 + 1); // more than half of 150 USD
         engine.borrow(74e18);
         vm.stopPrank();
 
@@ -511,7 +568,7 @@ contract AttacksTest is Base {
         mockOracle.set(60e18, true);
         vm.prank(bob);
         ousd.transfer(liquidator, 100e18);
-        // alice (1 XMR, debt 74.37) is liquidatable at 60: 60 < 1.5 * 74.37
+        // alice (1 XMR, debt 74) is liquidatable at 60: 60 < 1.5 * 74
         vm.prank(alice);
         ousd.transfer(liquidator, 10e18);
         vm.prank(owner);

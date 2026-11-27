@@ -56,7 +56,7 @@ describe('deployment from nothing', () => {
     expect(cfg.signerApis).toHaveLength(3);
     expect(cfg.devnet?.toolsUrl).toBe('http://localhost:7200');
     const by = Object.fromEntries(cfg.tokens.map((t) => [t.symbol, t]));
-    expect(by.OXMR).toMatchObject({ decimals: 12, freezable: false, role: 'oxmr', name: 'Wrapped Monero' });
+    expect(by.OXMR).toMatchObject({ decimals: 12, freezable: false, role: 'oxmr', name: 'Open Monero' });
     expect(by.USDT).toMatchObject({ decimals: 6, freezable: true, role: null });
     expect(by.USDC).toMatchObject({ decimals: 6, freezable: true, role: null });
     expect(by.DAI).toMatchObject({ decimals: 18, freezable: false, role: 'dai' });

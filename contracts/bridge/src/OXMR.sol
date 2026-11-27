@@ -9,7 +9,7 @@ import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC2
 import {IOXMR} from "./interfaces/IOXMR.sol";
 
 /// @title OXMR
-/// @notice Wrapped Monero: ERC-20 with ERC-2612 permit and 12 decimals (1 unit = 1 piconero).
+/// @notice Open Monero: ERC-20 with ERC-2612 permit and 12 decimals (1 unit = 1 piconero).
 /// @dev Deployed by `XmrBridge` in its constructor. The deployer is the only minter and burner, for
 ///      ever: there is no owner, no role that can be handed over and no upgrade path.
 contract OXMR is IOXMR, ERC20Permit {
@@ -25,7 +25,7 @@ contract OXMR is IOXMR, ERC20Permit {
     }
 
     /// @notice Deploys the token. The deployer becomes the bridge.
-    constructor() ERC20("Wrapped Monero", "OXMR") ERC20Permit("Wrapped Monero") {
+    constructor() ERC20("Open Monero", "OXMR") ERC20Permit("Open Monero") {
         bridge = msg.sender;
     }
 

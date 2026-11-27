@@ -281,7 +281,7 @@ export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: Verify
       ['liquidationRatioBps', 'DEFAULT_LIQUIDATION_RATIO_BPS'],
       ['liquidationBonusBps', 'DEFAULT_BONUS_BPS'],
       ['closeFactorBps', 'DEFAULT_CLOSE_FACTOR_BPS'],
-      ['borrowFeeBps', 'DEFAULT_BORROW_FEE_BPS'],
+      ['borrowRatePerSecond', 'DEFAULT_BORROW_RATE_PER_SECOND'],
       ['minDebt', 'DEFAULT_MIN_DEBT'],
       ['ceilingBps', 'DEFAULT_CEILING_BPS'],
     ] as const) {
@@ -290,6 +290,10 @@ export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: Verify
         await c.eq(`engine ${getter} == default`, d.cdpEngine!, ce, getter, dv);
       });
     }
+    // Interest and the lending-market reading of the two ratios: 3% a year, loan to value 50%, threshold 66.67%.
+    await c.eq('engine borrowRatePerYear == 3%', d.cdpEngine, ce, 'borrowRatePerYear', 3n * 10n ** 16n);
+    await c.eq('engine maxLtvBps', d.cdpEngine, ce, 'maxLtvBps', 5000n);
+    await c.eq('engine liquidationThresholdBps', d.cdpEngine, ce, 'liquidationThresholdBps', 6667n);
     const ps = abiOf('PegStabilityModule');
     await c.eq('psm ousd', d.psm, ps, 'ousd', d.ousd);
     await c.eq('psm dai', d.psm, ps, 'dai', d.tokens.DAI);

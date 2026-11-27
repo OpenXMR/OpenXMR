@@ -142,7 +142,7 @@ contract DifferentialTest is AmmBase {
     function test_canonicalArtifactsAreTheUpstreamOnes() public view {
         // sanity: the canonical pair differs from ours only by the LP name (and thus the init-code hash)
         assertEq(_pairOf(canon).name(), "Uniswap V2");
-        assertEq(_pairOf(ours).name(), "OPEN XMR DEX LP");
+        assertEq(_pairOf(ours).name(), "OPEN XMR LP");
         assertTrue(address(_pairOf(canon)) != address(_pairOf(ours)));
     }
 

@@ -234,17 +234,36 @@ test('borrow: deposit, borrow, PSM, repay', async ({ page }) => {
   await page.getByTestId('cdp-amount').fill('900')
   await expect(page.getByTestId('refusal-below-borrow-ratio')).toBeVisible()
   await expect(page.getByTestId('cdp-submit')).toBeDisabled()
+  // Lending-market terms: the interest rate, the maximum loan to value and the liquidation threshold.
+  await expect(page.getByTestId('cdp-market-rate')).toHaveText('3% a year')
+  await expect(page.getByTestId('cdp-max-ltv')).toHaveText('50%')
+  await expect(page.getByTestId('cdp-liq-threshold')).toHaveText('66.67%')
   await page.getByTestId('cdp-amount').fill('700')
-  await expect(page.getByTestId('preview-ratio')).toHaveText('227.43%')
+  // 700 OUSD against 10 OXMR at the oracle price (just under $160): loan to value, rounded up
+  await expect(page.getByTestId('preview-ltv')).toHaveText('43.76% (maximum 50%)')
   await page.getByTestId('cdp-submit').click()
   await expect(page.getByTestId('tx-step-0').first()).toHaveText('Confirmed')
-  await expect(page.getByTestId('cdp-debt')).toHaveText('703.5 OUSD')
-  const position = await chain.readContract({ address: cfg.contracts.cdpEngine as Address, abi: cdpEngineAbi, functionName: 'position', args: [ME] })
-  expect(position[1]).toBe(703_500_000_000_000_000_000n)
-  // Repaying everything needs 3.5 more OUSD than the user holds: refused with a reason.
+  // No fee: the debt is what was borrowed (normalised debt rounds up, so at most two base units more).
+  const engine = cfg.contracts.cdpEngine as Address
+  const position = await chain.readContract({ address: engine, abi: cdpEngineAbi, functionName: 'position', args: [ME] })
+  expect(position[1]).toBeGreaterThanOrEqual(700_000_000_000_000_000_000n)
+  expect(position[1]).toBeLessThanOrEqual(700_000_000_000_000_000_002n)
+  await expect(page.getByTestId('cdp-debt')).toHaveText(`${formatExact(position[1], 18)} OUSD`)
+  await expect(page.getByTestId('cdp-ltv')).toHaveText('43.76% of 50% maximum')
+  await expect(page.getByTestId('cdp-rate')).toHaveText('3% a year')
+  expect(await balanceOf(cfg.contracts.ousd as Address)).toBe(700_000_000_000_000_000_000n)
+  // The debt grows: an hour later the page shows more than was borrowed (0.0024 OUSD of interest).
+  await mock(page.request, '/_mock/time', { seconds: 3600 })
+  const grown = await chain.readContract({ address: engine, abi: cdpEngineAbi, functionName: 'position', args: [ME] })
+  expect(grown[1] - position[1]).toBeGreaterThan(2_000_000_000_000_000n)
+  expect(grown[1] - position[1]).toBeLessThan(3_000_000_000_000_000n)
+  await expect(page.getByTestId('cdp-debt')).toHaveText(`${formatExact(grown[1], 18)} OUSD`)
+  // Repaying everything needs more OUSD than the 700 the user holds (the interest): refused with a reason.
   await page.getByTestId('tab-repay').click()
-  await page.getByTestId('cdp-amount').fill('703.5')
+  await page.locator('section[aria-label="Your position"]').getByRole('button', { name: 'Max' }).click()
+  await expect(page.getByTestId('preview-repay-all')).toBeVisible()
   await expect(page.getByTestId('refusal-insufficient-balance')).toBeVisible()
+  await expect(page.getByTestId('cdp-submit')).toBeDisabled()
   // The PSM supplies the missing OUSD.
   await page.getByTestId('tab-in').click()
   await page.getByTestId('psm-amount').fill('100')
@@ -252,9 +271,24 @@ test('borrow: deposit, borrow, PSM, repay', async ({ page }) => {
   await page.getByTestId('psm-submit').click()
   await expect(page.getByTestId('tx-step-1').last()).toHaveText('Confirmed')
   await expect(page.getByTestId('refusal-insufficient-balance')).toHaveCount(0)
+  // More time passes between the quote and the transaction: the amount in the field is now below the debt, and
+  // "repay everything" still repays all of it, with nothing left over.
+  await mock(page.request, '/_mock/time', { seconds: 600 })
+  const owed = await chain.readContract({ address: engine, abi: cdpEngineAbi, functionName: 'position', args: [ME] })
+  expect(owed[1]).toBeGreaterThan(grown[1])
+  await expect(page.getByTestId('cdp-debt')).toHaveText(`${formatExact(owed[1], 18)} OUSD`)
+  await expect(page.getByTestId('refusal-below-min-debt')).toHaveCount(0)
+  const ousdBefore = await balanceOf(cfg.contracts.ousd as Address)
   await page.getByTestId('cdp-submit').click()
   await expect(page.getByTestId('tx-step-0').first()).toHaveText('Confirmed')
   await expect(page.getByTestId('cdp-debt')).toHaveText('0 OUSD')
+  const closed = await chain.readContract({ address: engine, abi: cdpEngineAbi, functionName: 'position', args: [ME] })
+  expect(closed[1]).toBe(0n)
+  expect(await chain.readContract({ address: engine, abi: cdpEngineAbi, functionName: 'normalisedDebtOf', args: [ME] })).toBe(0n)
+  // paid: at least the debt read before the click, and no more than a few seconds of interest above it
+  const paid = ousdBefore - (await balanceOf(cfg.contracts.ousd as Address))
+  expect(paid).toBeGreaterThanOrEqual(owed[1])
+  expect(paid - owed[1]).toBeLessThan(1_000_000_000_000_000n)
 })
 
 test('vote: stake, propose a pool, vote, queue, execute, and the pool appears', async ({ page, request }) => {

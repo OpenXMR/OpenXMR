@@ -20,7 +20,25 @@ contract OUSDTest is Test {
 
     function test_metadata() public view {
         assertEq(ousd.decimals(), 18);
-        assertEq(ousd.name(), "OUSD");
+        assertEq(ousd.name(), "Open USD");
+        // the permit (EIP-712) domain carries the same name
+        (, string memory domainName, string memory version, uint256 chainId, address verifying,,) = ousd.eip712Domain();
+        assertEq(domainName, "Open USD");
+        assertEq(version, "1");
+        assertEq(chainId, block.chainid);
+        assertEq(verifying, address(ousd));
+        assertEq(
+            ousd.DOMAIN_SEPARATOR(),
+            keccak256(
+                abi.encode(
+                    keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+                    keccak256("Open USD"),
+                    keccak256("1"),
+                    block.chainid,
+                    address(ousd)
+                )
+            )
+        );
         assertEq(ousd.symbol(), "OUSD");
         assertEq(ousd.totalSupply(), 0);
     }

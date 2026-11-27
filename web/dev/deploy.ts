@@ -174,13 +174,13 @@ export async function deployDevnet(options: DeployOptions): Promise<DevDeploymen
     monero: { network: 0, confirmations: 10 },
     contracts: { bridge, oxmr, factory, router, weth, limitOrders, depositSwapper, lpVotes, governor, timelock, ousd: ousdAddress, cdpEngine: engineAddress, psm: psmAddress, oracle },
     tokens: [
-      token('OXMR', 'Wrapped Monero', 'oxmr', false),
+      token('OXMR', 'Open Monero', 'oxmr', false),
       token('WETH', 'Wrapped Ether', 'weth', false),
       token('WBTC', 'Wrapped Bitcoin (test)', null, false),
       token('USDT', 'Tether USD (test, no return values)', null, true),
       token('USDC', 'USD Coin (test)', null, true),
       token('DAI', 'Dai (test)', 'dai', false),
-      token('OUSD', 'XMR-backed dollar (experimental)', 'ousd', false),
+      token('OUSD', 'Open USD', 'ousd', false),
     ],
     signerApis: options.signerApis ?? [],
     // Public Anvil test keys: development only.

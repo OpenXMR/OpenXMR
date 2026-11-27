@@ -15,6 +15,19 @@ export const bridgeAbi = [
   },
   {
     "type": "function",
+    "name": "oxmr",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IOXMR"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "registerRoute",
     "inputs": [
       {
@@ -86,19 +99,6 @@ export const bridgeAbi = [
         "name": "",
         "type": "bytes32",
         "internalType": "bytes32"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "oxmr",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IOXMR"
       }
     ],
     "stateMutability": "view"

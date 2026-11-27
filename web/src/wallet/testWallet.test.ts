@@ -14,7 +14,7 @@ function config(devnet: unknown): AppConfig {
     chain: { id: 31337, name: 'Local', rpcUrl: 'http://127.0.0.1:8555', explorerUrl: null, nativeSymbol: 'ETH' },
     monero: { network: 1, confirmations: 10 },
     contracts: { factory: a(1), router: a(2) },
-    tokens: [{ symbol: 'OXMR', name: 'Wrapped Monero', address: a(3), decimals: 12, freezable: false, role: 'oxmr' }],
+    tokens: [{ symbol: 'OXMR', name: 'Open Monero', address: a(3), decimals: 12, freezable: false, role: 'oxmr' }],
     devnet,
   })
 }

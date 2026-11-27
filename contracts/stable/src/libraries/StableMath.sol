@@ -58,8 +58,34 @@ library StableMath {
         return collateralValue(collateral, priceE18) >= requiredValue(debt, ratioBps);
     }
 
+    /// @notice Largest debt that `collateral` carries at `ratioBps`. Rounds DOWN.
+    /// @dev `floor(collateralValue * 10_000 / ratioBps)`: the largest `debt` for which
+    ///      `isCollateralised(collateral, debt, priceE18, ratioBps)` is true.
+    function maxDebt(uint256 collateral, uint256 priceE18, uint256 ratioBps) internal pure returns (uint256) {
+        return Math.mulDiv(collateralValue(collateral, priceE18), BPS, ratioBps);
+    }
+
+    /// @notice Health factor of a position with `debt > 0`, 18 decimals. Rounds DOWN.
+    /// @dev `floor(collateralValue * 10_000 * 1e18 / (debt * ratioBps))` with `ratioBps` the liquidation
+    ///      ratio. It is the same rule as `isCollateralised`, exactly: the result is at least `1e18` iff the
+    ///      position is collateralised at `ratioBps`, and below `1e18` iff it can be liquidated.
+    function healthFactor(uint256 collateral, uint256 debt, uint256 priceE18, uint256 ratioBps)
+        internal
+        pure
+        returns (uint256)
+    {
+        return Math.mulDiv(collateralValue(collateral, priceE18) * BPS, 1e18, debt * ratioBps);
+    }
+
+    /// @notice Price below which a position with `collateral > 0` can be liquidated. Rounds UP.
+    /// @dev `ceil(requiredValue(debt, ratioBps) * 1e12 / collateral)`: `isCollateralised` is true at this
+    ///      price and at every higher one, and false at every lower one.
+    function liquidationPrice(uint256 collateral, uint256 debt, uint256 ratioBps) internal pure returns (uint256) {
+        return Math.mulDiv(requiredValue(debt, ratioBps), COLLATERAL_UNIT, collateral, Math.Rounding.Ceil);
+    }
+
     /// @notice Fee on `amount` at `feeBps`. Rounds UP (the payer never pays less than the exact fee).
-    /// @dev `ceil(amount * feeBps / 10_000)`. Used for the borrow fee and for both PSM fees.
+    /// @dev `ceil(amount * feeBps / 10_000)`. Used for both PSM fees.
     function feeUp(uint256 amount, uint256 feeBps) internal pure returns (uint256) {
         return Math.mulDiv(amount, feeBps, BPS, Math.Rounding.Ceil);
     }

@@ -51,13 +51,26 @@ export function makeClients(rpcUrl: string, chainId = 31337): Clients {
   }
 }
 
+/**
+ * Gas limit for a contract call: the node's estimate plus half.
+ * The estimate is made for the block that is pending at that moment. A block mined one second later can need
+ * more gas for the same call: a Uniswap v2 pair writes its price accumulators on the first trade of every
+ * second, and the OUSD engine accrues interest per second. A transaction sent with the bare estimate then runs
+ * out of gas (seen as a swap that "reverted" about once in ten runs of the chain tests).
+ */
+export async function gasLimitFor(pub: PublicClient, request: { address: Address; abi: Abi | readonly unknown[]; functionName: string; args?: readonly unknown[]; value?: bigint; account: Account | Address }): Promise<bigint> {
+  const estimate = await pub.estimateContractGas(request as never)
+  return (estimate * 3n) / 2n
+}
+
 /** Sends a transaction and waits for it; throws when it reverts. */
 export async function send(
   c: Clients,
   wallet: WalletClient,
   call: { address: Address; abi: Abi | readonly unknown[]; functionName: string; args?: readonly unknown[]; value?: bigint },
 ) {
-  const hash = await wallet.writeContract({ ...call, chain: c.chain, account: wallet.account as Account } as never)
+  const gas = await gasLimitFor(c.pub, { ...call, account: wallet.account as Account })
+  const hash = await wallet.writeContract({ ...call, gas, chain: c.chain, account: wallet.account as Account } as never)
   const receipt = await c.pub.waitForTransactionReceipt({ hash })
   if (receipt.status !== 'success') throw new Error(`${call.functionName} reverted`)
   return receipt
