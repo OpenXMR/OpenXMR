@@ -28,3 +28,7 @@ data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# local testnet wallets: generated keys, addresses and helper pages never leave this PC
+testnet/wallets/*
+!testnet/wallets/README.md
