@@ -278,9 +278,10 @@ services:
 
   # Limit orders, deposit-swap intents, TWAP updates. ORACLE is 0 until the stablecoin phase
   # has deployed the oracle (devnet.mjs recreates the keeper with KEEPER_ORACLE=1 afterwards).
+  # DEVNET_KEEPER_CONTEXT is set by devnet.mjs (DEVNET_KEEPER_IMPL=rust builds keeper-rs/ instead of keeper/).
   keeper:
     build:
-      context: ../keeper
+      context: ${DEVNET_KEEPER_CONTEXT:-../keeper}
     image: xmrdex/keeper:${DEVNET_IMAGE_TAG:-dev}
     logging: *logging
     depends_on:

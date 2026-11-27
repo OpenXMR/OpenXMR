@@ -73,6 +73,12 @@ port becomes N + port modulo 1000: with 38000 the web app is on 38080, Anvil 385
 devtools 38200, keeper 38300, monerod 38081) and `DEVNET_IMAGE_TAG=<tag>` (images are built as
 `xmrdex/<service>:<tag>` instead of `:dev`). Set all three for every command, `npm run e2e` included.
 
+### Which keeper
+
+`DEVNET_KEEPER_IMPL=rust` runs the Rust keeper (`keeper-rs/`, SPEC D31) in the `keeper` service instead of the
+TypeScript one (`keeper/`, the default). The environment, the port and the health check are the same. Set it
+for every command, like the variables above.
+
 ## Services and ports
 
 | Service | What | Inside the compose network | Host port |

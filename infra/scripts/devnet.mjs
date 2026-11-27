@@ -24,6 +24,9 @@
 // 38545, signer1 38101, devtools 38200, keeper 38300, monerod 38081) and DEVNET_IMAGE_TAG=<tag> (the
 // images are built as xmrdex/<service>:<tag>). All three must be set for every command.
 //
+// Keeper: DEVNET_KEEPER_IMPL=rust runs the Rust keeper (keeper-rs/, no Node.js at run time) instead of the
+// TypeScript one (keeper/, the default). Set it for every command, like the others.
+//
 // Without a "signer1" service in the compose file the vault ceremony cannot run. "up" then stops
 // at step 3 with a clear error, unless DEVNET_TEMP_VAULT=1 is set: that deploys with a fixed
 // TEST vault key (from the xmr-utils test vectors) so the rest of the stack can be tried. In that
@@ -116,7 +119,17 @@ if (TOPOLOGY === 'paper') {
 const SIGNER_PROFILES = TOPOLOGY === 'three' ? ['machine-b', 'signers3'] : TOPOLOGY === 'paper' ? ['machine-b'] : [];
 const ALL_PROFILES = ['init', 'machine-b', 'signers3', 'ceremony'];
 const COMPOSE_FILES = [COMPOSE_FILE, ...(TOPOLOGY === 'three' ? [join(INFRA, 'docker-compose.devnet.signers3.yml')] : [])];
-const IMAGE_ENV = process.env.DEVNET_IMAGE_TAG ? { DEVNET_IMAGE_TAG: process.env.DEVNET_IMAGE_TAG } : {};
+// Which keeper the devnet runs: DEVNET_KEEPER_IMPL=ts (default, keeper/) or rust (keeper-rs/, SPEC D31). Same
+// environment and ports; only the image build context of the `keeper` service differs.
+const KEEPER_IMPL = process.env.DEVNET_KEEPER_IMPL || 'ts';
+if (KEEPER_IMPL !== 'ts' && KEEPER_IMPL !== 'rust') {
+  console.error('error: DEVNET_KEEPER_IMPL must be "ts" or "rust"');
+  process.exit(2);
+}
+const IMAGE_ENV = {
+  ...(process.env.DEVNET_IMAGE_TAG ? { DEVNET_IMAGE_TAG: process.env.DEVNET_IMAGE_TAG } : {}),
+  ...(KEEPER_IMPL === 'rust' ? { DEVNET_KEEPER_CONTEXT: '../keeper-rs' } : {}),
+};
 // Public test vector from packages/xmr-utils (mainnet format). Only for DEVNET_TEMP_VAULT=1.
 const TEMP_VAULT = {
   VAULT_SPEND_PUB: '0x86c48f7b665c8f76dae2df538047958af2a21db70716982ad7faf80054f432eb',

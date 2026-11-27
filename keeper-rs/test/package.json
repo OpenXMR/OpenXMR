@@ -1,0 +1,23 @@
+{
+  "name": "@xmrdex/keeper-rs-tests",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TEST TOOLING ONLY for keeper-rs: golden vectors made with viem, and the Anvil integration tests that drive the Rust keeper. Nothing here runs in production.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "golden": "node --experimental-transform-types --no-warnings gen-golden.mjs",
+    "errors": "node gen-errors.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "viem": "2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3",
+    "vitest": "4.0.14"
+  }
+}
