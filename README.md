@@ -1,4 +1,4 @@
-# OPEN XMR DEX (working title)
+# OPEN XMR PriFi  
 
 A Monero-centred exchange. Monero is held in a multisig vault; a federation of signers (2 of 3 on the devnet)
 watches deposits and withdrawals and attests them on an EVM chain, where a bridge mints and burns wrapped XMR
