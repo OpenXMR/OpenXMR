@@ -14,6 +14,15 @@
     "devnet:logs": "node infra/scripts/devnet.mjs logs",
     "devnet:status": "node infra/scripts/devnet.mjs status",
     "e2e": "node infra/scripts/devnet.mjs wait && node infra/scripts/devnet.mjs e2e-prepare && node infra/scripts/devnet.mjs e2e",
+    "testnet:init": "node infra/scripts/testnet.mjs init",
+    "testnet:up": "node infra/scripts/testnet.mjs up",
+    "testnet:ceremony": "node infra/scripts/testnet.mjs ceremony",
+    "testnet:tokens": "node infra/scripts/testnet.mjs tokens",
+    "testnet:restore-c": "node infra/scripts/testnet.mjs restore-c",
+    "testnet:status": "node infra/scripts/testnet.mjs status",
+    "testnet:logs": "node infra/scripts/testnet.mjs logs",
+    "testnet:compose": "node infra/scripts/testnet.mjs compose",
+    "testnet:down": "node infra/scripts/testnet.mjs down",
     "drill:recovery": "npm --prefix signer run test:oxide -- recovery"
   }
 }

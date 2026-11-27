@@ -1,0 +1,329 @@
+# OPEN XMR PriFi public testnet on ONE PC (SPEC D30): Sepolia + Monero stagenet.
+#
+# Machine A = signer-a, vault-a, keeper, web.   Machine B = signer-b, vault-b.
+# Machine C = signer-c, vault-c: profile "ceremony", data in memory (tmpfs), started only for the key
+# ceremony and for a recovery drill, removed right after. Key C lives on paper.
+# One shared `monerod --stagenet`. No WireGuard, no Anvil, no faucet, no miner, no test keys.
+#
+# Ethereum keys: one file per role in testnet/wallets/ (git-ignored). Each container gets ONLY its own
+# key file, mounted read-only, and reads it through its *_FILE variable. No key is in an environment
+# variable or in this file.
+#
+# Always use the driver (it reads infra/.secrets/testnet.env and sets the signer set):
+#   bash testnet/wallets/generate.sh    make the Ethereum key files, one per role (once; local only)
+#   npm run testnet:init       make the settings file infra/.secrets/testnet.env (once)
+#   npm run testnet:up         start what can start; stops with a plain message when YOU must act
+#   npm run testnet:ceremony   the 2-of-3 key ceremony (interactive, pen and paper)
+#   npm run testnet:status     npm run testnet:logs     npm run testnet:down
+# Guide: docs/testnet-one-pc.md
+#
+# Host ports, bound to 127.0.0.1 only: the web app (8090) and machine A's read API (7111).
+# Machine B publishes NO port. The vault daemons, monerod's RPC and the keeper publish none either.
+#
+# Networks stand in for the wiring of the two servers (docs/two-servers.md):
+#   link        signer-a <-> signer-b (<-> signer-c during the ceremony): the stand-in for the tunnel
+#   machine-a   what runs on A      machine-b   what runs on B      machine-c   the temporary machine
+# A vault daemon is reachable from its own signer only. What one PC cannot give: A and B share the
+# stagenet node, the Docker host and (unless SEPOLIA_RPC_URL_B is set) the Ethereum endpoint.
+# Mainnet stays two separate VMs at two providers.
+
+name: oxmr-testnet
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Vault daemon (vault/, Rust, monero-oxide): holds one key share in /data. Never published.
+x-vault: &vault
+  image: xmrdex/vault:${TESTNET_IMAGE_TAG:-testnet}
+  build:
+    context: ../vault
+  restart: unless-stopped
+  logging: *logging
+  depends_on:
+    monerod: { condition: service_healthy }
+
+x-vault-env: &vault-env
+  VAULT_MONEROD_URL: http://monerod:38081
+  VAULT_NETWORK: stagenet
+
+# The signer. SPEC D31: it becomes a Rust binary. To swap it, change `image` and `build` HERE (one place).
+x-signer: &signer
+  image: xmrdex/signer:${TESTNET_IMAGE_TAG:-testnet}
+  build:
+    context: ..
+    dockerfile: signer/Dockerfile
+  restart: unless-stopped
+  logging: *logging
+
+# Same on every signer. Everything not listed keeps the signer's own default, which is the value for a
+# real network: deposit depth 10 / 30 (D14), payout depth = deposit depth, slot 120 s, EVM depth 12.
+# AUTO_APPROVE_ADMIN is not set: the signer refuses it outside chain id 31337 anyway.
+x-signer-env: &signer-env
+  VAULT_BACKEND: oxide
+  THRESHOLD: "2"
+  OFFLINE_SIGNERS: ${OFFLINE_SIGNERS:-}      # set by the driver: key C (during the ceremony: the temporary machine)
+  MONERO_NETWORK: stagenet
+  MONERO_DAEMON_RPC_URL: http://monerod:38081
+  EVM_CHAIN_ID: "${EVM_CHAIN_ID:-11155111}"     # Sepolia by default; a setting, not a constant
+  SIGNER_EVM_KEY_FILE: /run/keys/signer.key
+  DEPLOYMENTS_FILE: /deployments/deployments/${EVM_CHAIN_ID:-11155111}.json
+  BRIDGE_DEPLOY_BLOCK: ${BRIDGE_DEPLOY_BLOCK:-0}   # set by the driver: the block just before the deployment
+  API_PORT: "7100"
+
+services:
+  # ---- Monero stagenet node (shared by A and B on this PC) -----------------------------------
+  # A real node on the public stagenet: it syncs from the network (hours the first time).
+  # No host port: outbound connections only (--hide-my-port, no inbound peers).
+  # Pruned: the vault daemon and the signer only ever read pruned transactions (docs/testnet-one-pc.md).
+  monerod:
+    image: xmrdex/monero:0.18.5.4
+    build:
+      context: ./monero
+    platform: linux/amd64
+    restart: unless-stopped
+    logging: *logging
+    stop_grace_period: 2m
+    command:
+      - monerod
+      - --stagenet
+      - --non-interactive
+      - --data-dir=/data
+      - --prune-blockchain
+      - --sync-pruned-blocks
+      - --rpc-bind-ip=0.0.0.0
+      - --rpc-bind-port=38081
+      - --confirm-external-bind
+      - --rpc-ssl=disabled
+      - --p2p-bind-port=38080
+      - --hide-my-port
+      - --in-peers=0
+      - --no-zmq
+      - --no-igd
+      - --enable-dns-blocklist
+      - --check-updates=disabled
+      - --log-level=0
+    volumes:
+      - monerod-data:/data
+    networks: [machine-a, machine-b, machine-c]
+    healthcheck:
+      test: ["CMD", "rpc-check", "38081", "get_info"]
+      interval: 15s
+      timeout: 8s
+      retries: 8
+      start_period: 120s
+      start_interval: 2s
+
+  # ---- Machine A ------------------------------------------------------------------------------
+  vault-a:
+    <<: *vault
+    environment:
+      <<: *vault-env
+      VAULT_API_TOKEN: ${VAULT_A_API_TOKEN:-}
+    volumes: ["vault-a:/data"]
+    networks: [machine-a]
+  signer-a:
+    <<: *signer
+    environment:
+      <<: *signer-env
+      PEERS: ${SIGNER_A_PEERS:-}
+      EVM_RPC_URL: ${SEPOLIA_RPC_URL:-}
+      RELAYER_ENABLED: "true"
+      VAULT_URL: http://vault-a:7400
+      VAULT_API_TOKEN: ${VAULT_A_API_TOKEN:-}
+    depends_on:
+      monerod: { condition: service_healthy }
+      vault-a: { condition: service_healthy }
+    ports: ["127.0.0.1:${TESTNET_PORT_SIGNER_A:-7111}:7100"]
+    volumes:
+      - signer-a-data:/data
+      - deployments:/deployments:ro
+      - ${TESTNET_WALLETS_DIR:-../testnet/wallets}/signer-a.key:/run/keys/signer.key:ro
+    networks: [machine-a, link]
+
+  # Limit orders, deposit-swap intents, TWAP updates. SPEC D31: becomes a Rust binary; swap `image`
+  # and `build` here. ORACLE is switched on by the driver once the stablecoin phase made the oracle.
+  keeper:
+    image: xmrdex/keeper:${TESTNET_IMAGE_TAG:-testnet}
+    build:
+      context: ../keeper
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      RPC_URL: ${SEPOLIA_RPC_URL:-}
+      KEEPER_KEY_FILE: /run/keys/keeper.key
+      DEPLOYMENTS_FILE: /data/deployments/${EVM_CHAIN_ID:-11155111}.json
+      START_BLOCK: ${BRIDGE_DEPLOY_BLOCK:-0}
+      ORDERS: "1"
+      INTENTS: "1"
+      ORACLE: ${KEEPER_ORACLE:-0}
+      LIQUIDATE: "0"
+    volumes:
+      - deployments:/data:ro
+      - ${TESTNET_WALLETS_DIR:-../testnet/wallets}/keeper.key:/run/keys/keeper.key:ro
+    networks: [machine-a]
+
+  # The static app with the generated config.json (single file, read-only).
+  web:
+    image: xmrdex/web:${TESTNET_IMAGE_TAG:-testnet}
+    build:
+      context: ../web
+      additional_contexts:
+        xmrutils: ../packages/xmr-utils
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      # every origin the page may call: the Ethereum endpoint of the browser and machine A's read API
+      CSP_CONNECT_SRC: "${WEB_RPC_ORIGIN:-} http://localhost:${TESTNET_PORT_SIGNER_A:-7111} http://127.0.0.1:${TESTNET_PORT_SIGNER_A:-7111}"
+    volumes:
+      - type: volume
+        source: deployments
+        target: /usr/share/nginx/html/config.json
+        read_only: true
+        volume:
+          subpath: config.json
+    ports: ["127.0.0.1:${TESTNET_PORT_WEB:-8090}:8080"]
+    networks: [machine-a]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  # ---- Machine B: no "ports:" on purpose ------------------------------------------------------
+  vault-b:
+    <<: *vault
+    environment:
+      <<: *vault-env
+      VAULT_API_TOKEN: ${VAULT_B_API_TOKEN:-}
+    volumes: ["vault-b:/data"]
+    networks: [machine-b]
+  signer-b:
+    <<: *signer
+    environment:
+      <<: *signer-env
+      PEERS: ${SIGNER_B_PEERS:-}
+      EVM_RPC_URL: ${SEPOLIA_RPC_URL_B:-}     # the driver falls back to SEPOLIA_RPC_URL
+      RELAYER_ENABLED: "false"
+      VAULT_URL: http://vault-b:7400
+      VAULT_API_TOKEN: ${VAULT_B_API_TOKEN:-}
+    depends_on:
+      monerod: { condition: service_healthy }
+      vault-b: { condition: service_healthy }
+    # One PC: B reads the deployment file from the same volume as A. On two servers the file is copied.
+    volumes:
+      - signer-b-data:/data
+      - deployments:/deployments:ro
+      - ${TESTNET_WALLETS_DIR:-../testnet/wallets}/signer-b.key:/run/keys/signer.key:ro
+    networks: [machine-b, link]
+
+  # ---- Machine C: temporary, memory only (profile "ceremony") ---------------------------------
+  # The driver starts both for the key ceremony (signer/RUNBOOK.md, 1a) and removes them when the
+  # recovery phrase is proven. The API token is a random value made for that run only. For a recovery
+  # drill, vault-c alone is started and key C restored into it.
+  vault-c:
+    <<: *vault
+    profiles: ["ceremony"]
+    restart: "no"
+    environment:
+      <<: *vault-env
+      VAULT_API_TOKEN: ${VAULT_C_API_TOKEN:-}
+      VAULT_SCAN_FROM: ${VAULT_C_SCAN_FROM:-}     # recovery drill only: the block the public package names
+    tmpfs: ["/data:uid=10002,gid=10002,mode=0700"]
+    networks: [machine-c]
+  signer-c:
+    <<: *signer
+    profiles: ["ceremony"]
+    restart: "no"
+    command: ["setup"]
+    environment:
+      <<: *signer-env
+      PEERS: ${SIGNER_C_PEERS:-}
+      EVM_RPC_URL: ${SEPOLIA_RPC_URL:-}
+      RELAYER_ENABLED: "false"
+      VAULT_URL: http://vault-c:7400
+      VAULT_API_TOKEN: ${VAULT_C_API_TOKEN:-}
+    depends_on:
+      monerod: { condition: service_healthy }
+      vault-c: { condition: service_healthy }
+    tmpfs: ["/data:uid=1000,gid=1000,mode=0700"]
+    # signer-c.key only identifies this temporary machine during the ceremony. It is never a bridge signer.
+    volumes:
+      - ${TESTNET_WALLETS_DIR:-../testnet/wallets}/signer-c.key:/run/keys/signer.key:ro
+    networks: [machine-c, link]
+
+  # ---- Contract deployment: one-shot, run by the driver (profile "init") ----------------------
+  # Runs on your PC like the deployer workstation of the checklist. Phases: deploy, deploy-periphery,
+  # deploy-stable, deploy-governance, deploy-lend, verify (contracts/deploy/README.md).
+  deployer:
+    profiles: ["init"]
+    image: xmrdex/deployer:${TESTNET_IMAGE_TAG:-testnet}
+    build:
+      context: ..
+      dockerfile: contracts/deploy/Dockerfile
+    logging: *logging
+    environment:
+      RPC_URL: ${SEPOLIA_RPC_URL:-}
+      EXPECTED_CHAIN_ID: "${EVM_CHAIN_ID:-11155111}"
+      DEPLOYER_KEY_FILE: /run/keys/deployer.key
+      SIGNERS: ${SIGNERS:-}                   # set by the driver: A, B and key C
+      THRESHOLD: "2"
+      MONERO_NETWORK: "2"                     # stagenet
+      TREASURY: ${TREASURY:-}
+      GUARDIAN: ${GUARDIAN:-}
+      FEE_SWITCH: ${FEE_SWITCH:-on}
+      PAIR_CREATOR: ${PAIR_CREATOR:-}
+      DEPLOY_TEST_TOKENS: "1"                 # mock WBTC/USDT/USDC/DAI and WETH9; the deployer refuses this on chain id 1
+      ADMIN_DELAY: ${ADMIN_DELAY:-}
+      RECOVERY_DELAY: ${RECOVERY_DELAY:-}
+      LIMIT_SUPPLY_CAP: ${LIMIT_SUPPLY_CAP:-}
+      LIMIT_MINT_WINDOW_CAP: ${LIMIT_MINT_WINDOW_CAP:-}
+      LIMIT_INSTANT_MINT_MAX: ${LIMIT_INSTANT_MINT_MAX:-}
+      LIMIT_LARGE_MINT_DELAY: ${LIMIT_LARGE_MINT_DELAY:-}
+      LIMIT_MINT_WINDOW: ${LIMIT_MINT_WINDOW:-}
+      LIMIT_MIN_DEPOSIT: ${LIMIT_MIN_DEPOSIT:-}
+      LIMIT_MIN_WITHDRAWAL: ${LIMIT_MIN_WITHDRAWAL:-}
+      VOTE_WEIGHTS: auto
+      GOV_TIMELOCK_DELAY: ${GOV_TIMELOCK_DELAY:-}
+      GOV_VOTING_DELAY: ${GOV_VOTING_DELAY:-}
+      GOV_VOTING_PERIOD: ${GOV_VOTING_PERIOD:-}
+      GOV_QUORUM_PERCENT: ${GOV_QUORUM_PERCENT:-}
+      GOV_QUORUM_FLOOR_USD: ${GOV_QUORUM_FLOOR_USD:-}
+      GOV_PROPOSAL_THRESHOLD_USD: ${GOV_PROPOSAL_THRESHOLD_USD:-}
+      GOV_GUARDIAN: ${GOV_GUARDIAN:-}
+      # the test user holds the first liquidity; its pool tokens are staked before voting opens
+      GOV_BOOTSTRAP_KEY_FILE: /run/keys/test-user.key
+      UNSAFE_TESTNET_GOVERNANCE_OVERRIDE: ${UNSAFE_TESTNET_GOVERNANCE_OVERRIDE:-}
+      DEPOSIT_SWAP_HEAD_START: ${DEPOSIT_SWAP_HEAD_START:-}
+      DEPOSIT_SWAP_KEEPER: ${KEEPER_ADDRESS:-}
+      CHAIN_NAME: ${CHAIN_NAME:-Sepolia}
+      PUBLIC_RPC_URL: ${WEB_RPC_URL:-}        # set by the driver: SEPOLIA_PUBLIC_RPC_URL, else SEPOLIA_RPC_URL
+      EXPLORER_URL: ${EXPLORER_URL:-}
+      NATIVE_SYMBOL: ETH
+      SIGNER_APIS: http://localhost:${TESTNET_PORT_SIGNER_A:-7111}
+      MONERO_CONFIRMATIONS: "10"
+      OUT_DIR: /out
+    volumes:
+      - deployments:/out
+      - ${TESTNET_WALLETS_DIR:-../testnet/wallets}/deployer.key:/run/keys/deployer.key:ro
+      - ${TESTNET_WALLETS_DIR:-../testnet/wallets}/test-user.key:/run/keys/test-user.key:ro
+    networks: [machine-a]
+
+networks:
+  link:
+  machine-a:
+  machine-b:
+  machine-c:
+
+# `npm run testnet:down` keeps every volume. Only `-- --wipe` (key shares, stores, deployment) and
+# `-- --wipe-chain` (the synced stagenet chain too) delete, after a typed confirmation.
+volumes:
+  monerod-data:
+  vault-a:
+  vault-b:
+  signer-a-data:
+  signer-b-data:
+  deployments:

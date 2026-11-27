@@ -68,6 +68,9 @@ layout is kept in `infra/.secrets/devnet-TEST-ONLY-recovery-phrase.<project>.jso
 can be tried by hand; a real phrase is on paper only. `DEVNET_PROJECT`, `DEVNET_PORT_BASE` and `DEVNET_IMAGE_TAG`
 run a second devnet next to the first (`infra/README.md`).
 
+The public testnet (Sepolia + Monero stagenet on one PC, `npm run testnet:*`) is a separate stack. It is built
+but not started yet: `infra/docs/testnet-one-pc.md`.
+
 ```
 npm run drill:recovery                  # the recovery drill on its own regtest stack (needs Docker)
 ```

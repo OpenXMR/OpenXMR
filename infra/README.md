@@ -5,6 +5,11 @@ The whole system on one machine, in Docker: a Monero regtest chain, the vault da
 no RPC login, regtest coins, well-known Anvil keys and fixed, labelled test tokens for the vault API.
 Nothing here is hardened for a public network (see "For production").
 
+**The public testnet on one PC** (Sepolia + Monero stagenet, SPEC D30) is a separate stack:
+`docker-compose.testnet.yml`, `scripts/testnet.mjs` (`npm run testnet:*`), `testnet.env.example`. Guide:
+`docs/testnet-one-pc.md`. `docker-compose.testnet.dryrun.yml` is an override for testing that stack
+against local stand-ins only. The rest of this file is about the devnet.
+
 ## Up and down
 
 From the repo root, always through the scripts (they pass `devnet.env`, the signer-count settings and

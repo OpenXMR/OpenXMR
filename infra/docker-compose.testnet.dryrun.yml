@@ -1,0 +1,72 @@
+# DRY RUN ONLY. Not the testnet. Never use this file with real keys or on a public network.
+#
+# An override for docker-compose.testnet.yml that replaces the two public networks by local stand-ins,
+# so that the wiring of the testnet stack and its driver can be tested without Sepolia ETH, stagenet
+# XMR or a stagenet sync:
+#   - "anvil": a local EVM chain that reports Sepolia's chain id (11155111). In the settings file used
+#     for the dry run, SEPOLIA_RPC_URL is http://anvil:8545.
+#   - "monerod": a private regtest chain instead of stagenet (regtest uses the mainnet address format,
+#     so the vault daemons, the signers and the deployer are told "mainnet" here).
+# Everything else (services, networks, ports, profiles, the driver's steps) is the testnet file unchanged.
+#
+#   TESTNET_PROJECT=oxmr-testnet-dryrun \
+#   TESTNET_ENV_FILE=<a settings file made for the dry run> \
+#   TESTNET_COMPOSE_OVERRIDE=infra/docker-compose.testnet.dryrun.yml \
+#   node infra/scripts/testnet.mjs up
+#
+# Blocks appear only when someone calls the node's `generateblocks` RPC; Anvil accounts are funded with
+# `anvil_setBalance`. Remove everything afterwards with `down --wipe-chain`.
+
+x-regtest-vault: &regtest-vault
+  environment:
+    VAULT_NETWORK: mainnet
+x-regtest-signer: &regtest-signer
+  environment:
+    MONERO_NETWORK: mainnet
+    # The dry run tests the later deployment phases with OXMR minted on Anvil WITHOUT a deposit
+    # (anvil_impersonateAccount). The signers see supply above reserves and would, rightly, pause the
+    # bridge after their grace time; the deployer's read-back then fails. Longest grace time, dry run only.
+    AUDIT_GRACE_SECONDS: "86400"
+
+services:
+  monerod:
+    command: !override
+      - monerod
+      - --non-interactive
+      - --regtest
+      - --offline
+      - --fixed-difficulty=1
+      - --keep-fakechain
+      - --data-dir=/data
+      - --rpc-bind-ip=0.0.0.0
+      - --rpc-bind-port=38081
+      - --confirm-external-bind
+      - --rpc-ssl=disabled
+      - --no-zmq
+      - --no-igd
+      - --disable-dns-checkpoints
+      - --check-updates=disabled
+      - --log-level=0
+
+  anvil:
+    image: ghcr.io/foundry-rs/foundry:v1.10.1@sha256:477ed6a2574fcec250633915433201994a92dc7476697cda02adf684d9b42092
+    entrypoint: ["anvil"]
+    command: ["--host", "0.0.0.0", "--port", "8545", "--chain-id", "11155111", "--hardfork", "osaka", "--block-time", "2"]
+    networks: [machine-a, machine-b, machine-c]
+    healthcheck:
+      test: ["CMD", "cast", "chain-id", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 30s
+      start_interval: 1s
+
+  vault-a: *regtest-vault
+  vault-b: *regtest-vault
+  vault-c: *regtest-vault
+  signer-a: *regtest-signer
+  signer-b: *regtest-signer
+  signer-c: *regtest-signer
+  deployer:
+    environment:
+      MONERO_NETWORK: "0"
