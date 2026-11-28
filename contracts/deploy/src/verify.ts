@@ -20,6 +20,8 @@ export interface Check {
 export interface VerifyReport {
   ok: boolean;
   checks: Check[];
+  /** Facts worth telling the operator that are not failures (for example: the bridge is paused). */
+  notes: string[];
 }
 
 function show(v: unknown): string {
@@ -75,13 +77,60 @@ function sortedLower(a: readonly string[]): string[] {
 }
 
 export interface VerifyOptions {
-  /** First block for the role-history scan of the timelock. Default 0. */
+  /** First block for the role-history scan of the timelock. Default: the deployment's `deployBlock`, else 0. */
   fromBlock?: bigint;
+  /**
+   * true right after phase 1 only: a bridge that was just deployed must not be paused. Later phases and `verify` read
+   * back a bridge that may be running; a pause is a normal state there (a signer's solvency or veto alarm, or an
+   * operator), so it is reported as a note and is not a failure.
+   */
+  requireUnpaused?: boolean;
+}
+
+/** The note for a paused bridge in a later phase or in `verify`. */
+export function pausedNote(pauseCount: bigint | null): string {
+  return (
+    `the bridge is PAUSED${pauseCount === null ? '' : ` (pause number ${pauseCount})`}. This read-back does not count that as a ` +
+    'failure: a pause is a normal state of a running bridge (a signer paused it on a solvency or veto alarm, or an operator ' +
+    'did). The contracts of this phase were checked as usual. Deposits and withdrawals stay stopped until the signers ' +
+    'unpause it with a proposal (signer/RUNBOOK.md, section 7); later deployment phases can run meanwhile.'
+  );
+}
+
+/** Blocks per `eth_getLogs` of the role-history scan. Public RPCs refuse wide ranges; see `chunkedEvents`. */
+export const LOG_CHUNK = 2000n;
+
+/** A provider's refusal of a log query because of its size ("range too large", "more than 10000 results"...). */
+export function isRangeError(e: unknown): boolean {
+  const details = e instanceof Error ? (e as { details?: unknown }).details : undefined;
+  const text = e instanceof Error ? `${e.message} ${typeof details === 'string' ? details : ''}` : String(e);
+  return /range|too large|too many|too much|exceed|limit|more than|10000|query returned/i.test(text);
+}
+
+/**
+ * Every event of one kind from `fromBlock` to the latest block, read in windows of `chunk` blocks. When the provider
+ * refuses a window as too large, that window is read again in halves, down to one block.
+ */
+export async function chunkedEvents<T>(fetch: (from: bigint, to: bigint) => Promise<T[]>, fromBlock: bigint, toBlock: bigint, chunk = LOG_CHUNK): Promise<T[]> {
+  const out: T[] = [];
+  let size = chunk;
+  for (let from = fromBlock; from <= toBlock; ) {
+    const to = from + size - 1n < toBlock ? from + size - 1n : toBlock;
+    try {
+      out.push(...(await fetch(from, to)));
+      from = to + 1n;
+    } catch (e) {
+      if (!isRangeError(e) || size === 1n) throw e;
+      size = size / 2n > 0n ? size / 2n : 1n;
+    }
+  }
+  return out;
 }
 
 export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: VerifyOptions = {}): Promise<VerifyReport> {
   const { cfg } = ctx;
   const c = new Checker(ctx);
+  const notes: string[] = [];
   const deployer = cfg.deployer;
   const timelock = d.timelock;
   const treasury = cfg.treasury;
@@ -166,7 +215,14 @@ export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: Verify
   await c.eq('bridge recoveryDelay', d.bridge, bAbi, 'recoveryDelay', cfg.recoveryDelay);
   if (d.adminDelay !== undefined) c.record('deployments adminDelay', BigInt(d.adminDelay), cfg.adminDelay);
   if (d.recoveryDelay !== undefined) c.record('deployments recoveryDelay', BigInt(d.recoveryDelay), cfg.recoveryDelay);
-  await c.eq('bridge paused', d.bridge, bAbi, 'paused', false);
+  if (opts.requireUnpaused === true) await c.eq('bridge paused', d.bridge, bAbi, 'paused', false);
+  else {
+    await c.safe('bridge paused', async () => {
+      if (!(await read<boolean>(ctx, d.bridge, bAbi, 'paused'))) return;
+      const count = await read<bigint>(ctx, d.bridge, bAbi, 'pauseCount').catch(() => null);
+      notes.push(pausedNote(count));
+    });
+  }
   await c.eq('bridge pendingRecoveryId', d.bridge, bAbi, 'pendingRecoveryId', 0n);
   for (const s of cfg.signers) await c.eq(`bridge isSigner ${s}`, d.bridge, bAbi, 'isSigner', true, [s]);
   await c.eq('bridge isSigner(deployer)', d.bridge, bAbi, 'isSigner', false, [deployer]);
@@ -278,9 +334,12 @@ export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: Verify
       ['DEFAULT_ADMIN_ROLE', await role('DEFAULT_ADMIN_ROLE'), d.governor === null ? [timelockAddress, deployer] : [timelockAddress]],
     ];
     // Role history: every grant and revoke since the timelock exists.
-    const from = opts.fromBlock ?? 0n;
-    const granted = await ctx.pub.getContractEvents({ address: timelockAddress, abi: tl, eventName: 'RoleGranted', fromBlock: from, toBlock: 'latest' });
-    const revoked = await ctx.pub.getContractEvents({ address: timelockAddress, abi: tl, eventName: 'RoleRevoked', fromBlock: from, toBlock: 'latest' });
+    const from = opts.fromBlock ?? BigInt(d.deployBlock ?? 0);
+    const latest = await ctx.pub.getBlockNumber({ cacheTime: 0 });
+    const scan = (eventName: 'RoleGranted' | 'RoleRevoked') =>
+      chunkedEvents((fromBlock, toBlock) => ctx.pub.getContractEvents({ address: timelockAddress, abi: tl, eventName, fromBlock, toBlock }), from, latest);
+    const granted = await scan('RoleGranted');
+    const revoked = await scan('RoleRevoked');
     const events = [...granted.map((e) => ({ e, add: true })), ...revoked.map((e) => ({ e, add: false }))].sort(
       (a, b) => Number(a.e.blockNumber! - b.e.blockNumber!) || a.e.logIndex! - b.e.logIndex!,
     );
@@ -432,12 +491,13 @@ export async function verifyDeployment(ctx: Ctx, d: DeploymentFile, opts: Verify
     }
   }
 
-  return { ok: c.checks.every((x) => x.ok), checks: c.checks };
+  return { ok: c.checks.every((x) => x.ok), checks: c.checks, notes };
 }
 
 export function formatReport(r: VerifyReport): string {
   const bad = r.checks.filter((x) => !x.ok);
   const lines = bad.map((x) => `MISMATCH ${x.name}: expected ${x.expected}, got ${x.actual}`);
+  for (const n of r.notes) lines.push(`NOTE: ${n}`);
   lines.push(`${r.checks.length - bad.length}/${r.checks.length} checks passed`);
   return lines.join('\n');
 }

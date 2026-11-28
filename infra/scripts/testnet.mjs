@@ -5,8 +5,12 @@
 //   node infra/scripts/testnet.mjs up         start everything that can start; re-run it after every owner step
 //   node infra/scripts/testnet.mjs ceremony   the 2-of-3 key ceremony: key C leaves as 24 words on the terminal
 //   node infra/scripts/testnet.mjs tokens <address>    mint test tokens (mock WBTC, USDT, USDC, DAI) to an address
-//   node infra/scripts/testnet.mjs restore-c  recovery drill: key C from the paper into the temporary vault daemon
+//   node infra/scripts/testnet.mjs drill [--lost a|b]   the recovery drill (RUNBOOK 9): sweep to a new vault, move the bridge
+//   node infra/scripts/testnet.mjs restore-c  only RUNBOOK 9 step 4: key C from the paper into a temporary vault daemon
 //   node infra/scripts/testnet.mjs status | logs | compose <args...>
+//
+// Machines A and B run the Rust signer and keeper (no Node.js there, SPEC D31). The driver's own helpers (RPC
+// calls, status reads) run in a one-shot container of the deployer image, the setup tool of this PC.
 //   node infra/scripts/testnet.mjs down [--wipe | --wipe-chain]
 //
 // "up" never guesses and never waits for hours. When the next step is yours (get Sepolia ETH, wait for the
@@ -17,7 +21,8 @@
 // after a typed confirmation; "--wipe-chain" deletes the synced stagenet chain as well.
 //
 // The recovery phrase of key C is shown on the terminal by the vault daemon, typed back by the owner and
-// held in this process's memory for the two checks only. It is never written to a file or a log.
+// held in this process's memory for the checks (and, in the drill, for one signing command) only. It is never
+// written to a file or a log.
 //
 // The Ethereum keys are NOT made here. They are files in testnet/wallets/ (made by the owner with
 // "bash testnet/wallets/generate.sh"), one per role, and are mounted read-only into the one container that
@@ -50,9 +55,9 @@ const STATE_FILE = join(SECRETS, `testnet-state.${PROJECT}.json`);
 /** Sepolia unless the settings file names another public test chain (EVM_CHAIN_ID). Never chain id 1. */
 const chainId = () => Number(SETTINGS.EVM_CHAIN_ID || 11155111);
 const deploymentsPath = () => `/out/deployments/${chainId()}.json`;
-const ALL_PROFILES = ['init', 'ceremony'];
+const ALL_PROFILES = ['init', 'ceremony', 'drill'];
 /** Volumes that hold keys and records (removed by --wipe); the chain volume goes only with --wipe-chain. */
-const KEY_VOLUMES = ['vault-a', 'vault-b', 'signer-a-data', 'signer-b-data', 'deployments'];
+const KEY_VOLUMES = ['vault-a', 'vault-b', 'signer-a-data', 'signer-b-data', 'vault-a2', 'vault-b2', 'signer-a2-data', 'signer-b2-data', 'vault-r', 'deployments'];
 const CHAIN_VOLUME = 'monerod-data';
 /** Exit code of "the next step is yours". */
 const EXIT_OWNER = 10;
@@ -184,6 +189,10 @@ function composeEnv(s, state, extra = {}) {
     // Run configuration: A and B know each other; key C is the signer without a machine.
     SIGNER_A_PEERS: peer(w['signer-b'], 'signer-b'),
     SIGNER_B_PEERS: peer(w['signer-a'], 'signer-a'),
+    // The new vault of a recovery drill (profile "drill"): the same two signer keys on new machines.
+    SIGNER_A2_PEERS: peer(w['signer-b'], 'signer-b2'),
+    SIGNER_B2_PEERS: peer(w['signer-a'], 'signer-a2'),
+    DRILL_OFFLINE_SIGNERS: state.drill?.next?.recoveryAddress ?? '',
     OFFLINE_SIGNERS: c,
     SIGNERS: [w['signer-a'], w['signer-b'], c].filter(Boolean).join(','),
     BRIDGE_DEPLOY_BLOCK: String(state.deployFromBlock ?? 0),
@@ -236,16 +245,24 @@ async function must(args, opts = {}) {
   return r;
 }
 
-/** Runs a Node script inside the signer image on machine A's network (it has `fetch` and viem). */
+/**
+ * Runs a Node script in a one-shot deployer container (it has `fetch` and viem). The deployer image is the
+ * setup tool of the operator's PC: machines A and B run the Rust binaries and have no Node.js (SPEC D31).
+ * It sits on machine A's network and on "link", so it reaches monerod, the Ethereum endpoint and the read
+ * APIs of signer-a and signer-b (B has no host port).
+ */
 async function inNet(script, { input = '', args = [] } = {}) {
-  const r = await compose(['run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'signer-a', '-e', script, ...args], { input });
+  const r = await compose(['run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'deployer', '-e', script, ...args], { input, profiles: ['init'] });
   if (r.code !== 0) throw new Error(`helper container failed: ${tail(r.err, 8)}`);
   return r.out;
 }
 
 // The scripts below run inside a container. They contain no double quotes on purpose (Windows argument passing).
-const RPC_SCRIPT = `let s='';process.stdin.on('data',d=>s+=d).on('end',async()=>{const q=JSON.parse(s);const url=q.target==='evm'?process.env.EVM_RPC_URL:'http://monerod:38081/json_rpc';const out=[];for(const c of q.calls){try{const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:c.method,params:c.params}),signal:AbortSignal.timeout(20000)});out.push(await r.json())}catch(e){out.push({error:{message:String((e.cause&&e.cause.code)||e.name)}})}}process.stdout.write(JSON.stringify(out))})`;
-const STATUS_SCRIPT = `fetch('http://127.0.0.1:7100/v1/status').then(r=>r.text()).then(t=>process.stdout.write(t))`;
+const RPC_SCRIPT = `let s='';process.stdin.on('data',d=>s+=d).on('end',async()=>{const q=JSON.parse(s);const url=q.target==='evm'?process.env.RPC_URL:'http://monerod:38081/json_rpc';const out=[];for(const c of q.calls){try{const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:c.method,params:c.params}),signal:AbortSignal.timeout(20000)});out.push(await r.json())}catch(e){out.push({error:{message:String((e.cause&&e.cause.code)||e.name)}})}}process.stdout.write(JSON.stringify(out))})`;
+// GET http://<arg> (for example signer-a:7100/v1/status) for every argument; null for one that does not answer.
+const STATUS_SCRIPT = `Promise.all(process.argv.slice(1).map(s=>fetch('http://'+s,{signal:AbortSignal.timeout(10000)}).then(r=>r.json()).catch(()=>null))).then(a=>process.stdout.write(JSON.stringify(a)))`;
+// The bridge as the recovery drill shows it: vault keys, signer set, epoch, pause; OXMR supply.
+const bridgeScript = () => `Promise.all([import('viem'),import('node:fs')]).then(async([v,fs])=>{const d=JSON.parse(fs.readFileSync('${deploymentsPath()}','utf8'));const pub=v.createPublicClient({transport:v.http(process.env.RPC_URL)});const abi=v.parseAbi(['function vaultSpendPub() view returns (bytes32)','function vaultViewPriv() view returns (bytes32)','function getSigners() view returns (address[])','function threshold() view returns (uint8)','function epoch() view returns (uint64)','function paused() view returns (bool)','function totalSupply() view returns (uint256)']);const r=(address,functionName)=>pub.readContract({address,abi,functionName});const out={bridge:d.bridge,spendPub:await r(d.bridge,'vaultSpendPub'),viewPriv:await r(d.bridge,'vaultViewPriv'),signers:await r(d.bridge,'getSigners'),threshold:Number(await r(d.bridge,'threshold')),epoch:String(await r(d.bridge,'epoch')),paused:await r(d.bridge,'paused'),supply:String(await r(d.oxmr,'totalSupply'))};process.stdout.write(JSON.stringify(out))}).catch(e=>{console.error(e.shortMessage||e.message);process.exit(1)})`;
 const mintScript = () => `const to=process.argv[1];Promise.all([import('viem'),import('viem/accounts'),import('node:fs')]).then(async([v,a,fs])=>{const d=JSON.parse(fs.readFileSync('${deploymentsPath()}','utf8'));const account=a.privateKeyToAccount(fs.readFileSync(process.env.DEPLOYER_KEY_FILE,'utf8').trim());const transport=v.http(process.env.RPC_URL);const chain={id:${chainId()},name:'testnet',nativeCurrency:{name:'ETH',symbol:'ETH',decimals:18},rpcUrls:{default:{http:[]}}};const pub=v.createPublicClient({chain,transport});const w=v.createWalletClient({account,chain,transport});const abi=v.parseAbi(['function mint(address to,uint256 amount)']);for(const [sym,dec,n] of [['WBTC',8,10n],['USDT',6,100000n],['USDC',6,100000n],['DAI',18,100000n]]){const hash=await w.writeContract({address:d.tokens[sym],abi,functionName:'mint',args:[to,n*10n**BigInt(dec)]});await pub.waitForTransactionReceipt({hash});console.log('minted '+n+' test '+sym+'  tx '+hash)}}).catch(e=>{console.error('mint failed: '+(e.shortMessage||e.name));process.exit(1)})`;
 
 async function rpc(target, calls) {
@@ -272,17 +289,23 @@ async function waitFor(what, check, { timeoutMs = 120_000, everyMs = 3000 } = {}
   }
 }
 
-/** GET /v1/status of a signer, asked from inside its own container (B has no host port). */
-async function signerStatus(service) {
-  const r = await compose(['exec', '-T', service, 'node', '-e', STATUS_SCRIPT]);
-  if (r.code !== 0) return null;
+/** GET /v1/status of the named signers, asked by the setup helper over the "link" network (B has no host port). */
+async function signerStatuses(services, path = '/v1/status') {
   try {
-    return JSON.parse(r.out);
+    const out = JSON.parse(await inNet(STATUS_SCRIPT, { args: services.map((s) => `${s}:7100${path}`) }));
+    return services.map((_, i) => out[i] ?? null);
   } catch {
-    return null;
+    return services.map(() => null);
   }
 }
-const bothStatus = () => Promise.all(['signer-a', 'signer-b'].map(signerStatus));
+/**
+ * The two machines in service: signer-a / signer-b, or after a completed recovery drill the machines of the new
+ * vault, signer-a2 / signer-b2 (same signer keys, new vault daemons and stores).
+ */
+const machines = () => (STATE.drill?.done ? ['a2', 'b2'] : ['a', 'b']);
+const bothStatus = () => signerStatuses(machines().map((m) => `signer-${m}`));
+/** The compose profiles the machines in service need (the new vault's services are in profile "drill"). */
+const machineProfiles = () => (STATE.drill?.done ? ['drill'] : []);
 
 /** Waits until A and B report the same vault keys; returns them. */
 function sameVaultKeys(timeoutMs = 600_000) {
@@ -339,23 +362,32 @@ function needTerminal(what) {
 
 // --- init ------------------------------------------------------------------------------------
 
-/** Makes the settings file from the template and fills in the two vault API tokens. Never touches an Ethereum key. */
-async function init() {
-  if (!existsSync(TEMPLATE)) fail('infra/testnet.env.example is missing');
-  ROLES = loadWallets();
-  const fresh = !existsSync(ENV_FILE);
+/** The vault API tokens of the settings file: machines A and B, and the new vault of a recovery drill. */
+const VAULT_TOKENS = ['VAULT_A_API_TOKEN', 'VAULT_B_API_TOKEN', 'VAULT_A2_API_TOKEN', 'VAULT_B2_API_TOKEN'];
+
+/** Writes a random value for every vault API token that the settings file lacks (from the template when new). */
+function fillTokens(fresh) {
   let text = readFileSync(fresh ? TEMPLATE : ENV_FILE, 'utf8');
   const have = parseEnv(text);
   const set = {};
-  for (const name of ['VAULT_A_API_TOKEN', 'VAULT_B_API_TOKEN']) if (!have[name]) set[name] = randomBytes(32).toString('hex');
+  for (const name of VAULT_TOKENS) if (!have[name]) set[name] = randomBytes(32).toString('hex');
   for (const [k, v] of Object.entries(set)) {
     const line = new RegExp(`^${k}=.*$`, 'm');
     text = line.test(text) ? text.replace(line, `${k}=${v}`) : `${text.replace(/\n*$/, '\n')}${k}=${v}\n`;
   }
   mkdirSync(dirname(ENV_FILE), { recursive: true });
   if (fresh || Object.keys(set).length > 0) writeFileSync(ENV_FILE, text, { mode: 0o600 });
+  return Object.keys(set);
+}
+
+/** Makes the settings file from the template and fills in the vault API tokens. Never touches an Ethereum key. */
+async function init() {
+  if (!existsSync(TEMPLATE)) fail('infra/testnet.env.example is missing');
+  ROLES = loadWallets();
+  const fresh = !existsSync(ENV_FILE);
+  const set = fillTokens(fresh);
   console.log(`${fresh ? 'Created' : 'Checked'} the settings file (git-ignored): infra/.secrets/testnet.env`);
-  console.log(Object.keys(set).length === 0 ? 'Nothing was missing; nothing was changed.' : `New random values: ${Object.keys(set).join(', ')}`);
+  console.log(set.length === 0 ? 'Nothing was missing; nothing was changed.' : `New random values: ${set.join(', ')}`);
   console.log('\nRole addresses (public, from testnet/wallets/addresses.json):');
   for (const [role, address] of Object.entries(ROLES)) console.log(`  ${role.padEnd(10)} ${address}`);
   console.log('\nNext: open infra/.secrets/testnet.env, fill in SEPOLIA_RPC_URL, then run: npm run testnet:up');
@@ -424,7 +456,7 @@ async function emptyPools(pairs) {
 }
 
 function deployerVaultArgs(vault) {
-  return ['-e', 'VAULT_STATUS_URL=http://signer-a:7100/v1/status', '-e', `VAULT_SPEND_PUB=${vault.spendPub}`];
+  return ['-e', `VAULT_STATUS_URL=http://signer-${machines()[0]}:7100/v1/status`, '-e', `VAULT_SPEND_PUB=${vault.spendPub}`];
 }
 
 async function up() {
@@ -432,7 +464,10 @@ async function up() {
   ROLES = loadWallets();
   checkSettings(SETTINGS);
   STATE = readState();
+  if (STATE.drill && !STATE.drill.done) fail('a recovery drill is in progress: the old machines must stay stopped. Continue it with: npm run testnet:drill');
   const s = SETTINGS;
+  const [ma, mb] = machines();
+  const mp = { profiles: machineProfiles() };
   const webUrl = `http://localhost:${s.TESTNET_PORT_WEB || 8090}`;
   const apiUrl = `http://localhost:${s.TESTNET_PORT_SIGNER_A || 7111}`;
   const steps = [];
@@ -442,7 +477,7 @@ async function up() {
 
   add('Monero stagenet node (monerod --stagenet, pruned)', async () => {
     await must(['up', '-d', '--build', '--wait', 'monerod']);
-    await must(['build', 'signer-a']);
+    await must(['build', 'deployer'], { profiles: ['init'] }); // the setup helper (inNet)
     const info = await requireSynced();
     console.log(`    synced at block ${info.height}`);
   });
@@ -452,7 +487,7 @@ async function up() {
   });
 
   add('vault daemons A and B, key ceremony done', async () => {
-    await must(['up', '-d', '--build', '--wait', 'vault-a', 'vault-b']);
+    await must(['up', '-d', '--build', '--wait', `vault-${ma}`, `vault-${mb}`], mp);
     if (!STATE.recoveryAddress) {
       ownerStep('run the key ceremony', [
         'The vault has no key yet. The ceremony makes the 2-of-3 key: machine A, machine B and key C.',
@@ -465,7 +500,7 @@ async function up() {
   });
 
   add('signers A and B (B has no host port)', async () => {
-    await must(['up', '-d', '--build', '--wait', 'signer-a', 'signer-b']);
+    await must(['up', '-d', '--build', '--wait', `signer-${ma}`, `signer-${mb}`], mp);
     vault = await sameVaultKeys();
     const all = await bothStatus();
     if (!all.every((st) => st?.offlineSigners?.length === 1 && st.offlineSigners[0].toLowerCase() === STATE.recoveryAddress.toLowerCase())) {
@@ -484,7 +519,7 @@ async function up() {
       const [block] = await rpc('evm', [{ method: 'eth_blockNumber', params: [] }]);
       STATE.deployFromBlock = Number(block);
       writeState(STATE);
-      await must(['up', '-d', '--wait', 'signer-a', 'signer-b']);
+      await must(['up', '-d', '--wait', `signer-${ma}`, `signer-${mb}`], mp);
       vault = await sameVaultKeys();
     }
     const phases = dep ? ['deploy-periphery'] : ['deploy', 'deploy-periphery'];
@@ -591,6 +626,51 @@ async function up() {
 
 // --- ceremony --------------------------------------------------------------------------------
 
+/**
+ * Key C on paper (RUNBOOK 1a, steps 2 to 4) on the temporary machine C of a ceremony: vault-c shows the 24 words on
+ * the terminal, the owner types them back from the paper, vault-c checks them, and a one-shot container of machine
+ * C derives key C's bridge address from the same words (it needs no network, so the phrase never reaches machine A
+ * or B). Returns public facts only; the phrase is dropped.
+ */
+async function provePaper(stepShow, stepProve, again) {
+  const ps = { profiles: ['ceremony'] };
+  process.stdout.write(`\n${stepShow} KEY C ON PAPER\n`);
+  console.log('      The next screen shows 24 English words. They ARE key C: the third part of the vault key');
+  console.log('      and the third signer of the bridge. Write them on paper, by hand, in order, with numbers 1 to 24.');
+  console.log('      No photo, no screenshot, no file, no printer. Nobody else in the room, no camera on the screen.');
+  for (;;) {
+    await ask('      Pen and paper ready? Press Enter to show the words. ');
+    const code = await composeTerminal(['exec', 'vault-c', 'oxmr-vault', 'recovery-export'], ps);
+    if (code !== 0) fail(`the vault daemon did not show the words (see the message above). ${again}`);
+    await ask('\n      Written down and checked word by word? Press Enter: the screen is cleared. ');
+    clearScreen();
+    process.stdout.write(`${stepProve} PROVE THE PAPER\n`);
+    console.log('      Type the 24 words FROM THE PAPER on one line, with one space between words, then Enter.');
+    let phrase = (await ask('      > ')).trim().toLowerCase().split(/\s+/).join(' ');
+    const verified = await compose(['exec', '-T', 'vault-c', 'oxmr-vault', 'recovery-verify'], { ...ps, input: `${phrase}\n` });
+    let address = null;
+    if (verified.code === 0) address = await compose(['run', '--rm', '--no-deps', '-T', '--entrypoint', 'oxmr-signer', 'signer-c', 'recover', 'address'], { ...ps, input: `${phrase}\n` });
+    phrase = '';
+    clearScreen();
+    if (verified.code !== 0) {
+      console.log('The words you typed are NOT key C. The vault daemon says:');
+      console.log(`  ${tail(verified.err, 4)}`);
+      console.log('Nothing is lost: the words are shown once more, compare them with your paper and fix it.\n');
+      continue;
+    }
+    const recoveryAddress = address.out.trim();
+    if (address.code !== 0 || !isAddress(recoveryAddress)) fail(`could not derive the bridge address of key C: ${tail(address.err || address.out, 4)}`);
+    let publicPackage;
+    try {
+      publicPackage = JSON.parse(verified.out);
+    } catch {
+      fail('recovery-verify did not print the public package');
+    }
+    console.log('      The paper is proven: the typed words restore exactly key C.');
+    return { recoveryAddress, publicPackage };
+  }
+}
+
 async function ceremony() {
   SETTINGS = loadSettings();
   ROLES = loadWallets();
@@ -642,44 +722,10 @@ async function ceremony() {
   }
   console.log(`      vault address (same on A and B): ${vault.address}`);
 
-  process.stdout.write('\n[3/5] KEY C ON PAPER\n');
-  console.log('      The next screen shows 24 English words. They ARE key C: the third part of the vault key');
-  console.log('      and the third signer of the bridge. Write them on paper, by hand, in order, with numbers 1 to 24.');
-  console.log('      No photo, no screenshot, no file, no printer. Nobody else in the room, no camera on the screen.');
-  for (;;) {
-    await ask('      Pen and paper ready? Press Enter to show the words. ');
-    const code = await composeTerminal(['exec', 'vault-c', 'oxmr-vault', 'recovery-export'], ps);
-    if (code !== 0) fail('the vault daemon did not show the words (see the message above). The ceremony can be run again: npm run testnet:ceremony');
-    await ask('\n      Written down and checked word by word? Press Enter: the screen is cleared. ');
-    clearScreen();
-    process.stdout.write('[4/5] PROVE THE PAPER\n');
-    console.log('      Type the 24 words FROM THE PAPER on one line, with one space between words, then Enter.');
-    let phrase = (await ask('      > ')).trim().toLowerCase().split(/\s+/).join(' ');
-    const verified = await compose(['exec', '-T', 'vault-c', 'oxmr-vault', 'recovery-verify'], { ...ps, input: `${phrase}\n` });
-    let address = null;
-    if (verified.code === 0) address = await compose(['exec', '-T', 'signer-a', 'node', 'dist/cli.js', 'recover', 'address'], { ...ps, input: `${phrase}\n` });
-    phrase = '';
-    clearScreen();
-    if (verified.code !== 0) {
-      console.log('The words you typed are NOT key C. The vault daemon says:');
-      console.log(`  ${tail(verified.err, 4)}`);
-      console.log('Nothing is lost: the words are shown once more, compare them with your paper and fix it.\n');
-      continue;
-    }
-    const recoveryAddress = address.out.trim();
-    if (address.code !== 0 || !isAddress(recoveryAddress)) fail(`could not derive the bridge address of key C: ${tail(address.err || address.out, 4)}`);
-    let publicPackage;
-    try {
-      publicPackage = JSON.parse(verified.out);
-    } catch {
-      fail('recovery-verify did not print the public package');
-    }
-    // Public facts only. The phrase is not in here and was never written anywhere by this script.
-    STATE = { ...STATE, recoveryAddress, publicPackage, vault: { address: vault.address, spendPub: vault.spendPub, viewPriv: vault.viewPriv }, ceremonyAt: utcNow() };
-    writeState(STATE);
-    console.log('      The paper is proven: the typed words restore exactly key C.');
-    break;
-  }
+  const paper = await provePaper('[3/5]', '[4/5]', 'The ceremony can be run again: npm run testnet:ceremony');
+  // Public facts only. The phrase is not in here and was never written anywhere by this script.
+  STATE = { ...STATE, ...paper, vault: { address: vault.address, spendPub: vault.spendPub, viewPriv: vault.viewPriv }, ceremonyAt: utcNow() };
+  writeState(STATE);
 
   process.stdout.write('[5/5] removing the temporary machine C; A and B restart with key C as the offline signer ...\n');
   await must(['rm', '-s', '-f', '-v', 'signer-c', 'vault-c'], ps);
@@ -710,29 +756,364 @@ async function tokens() {
   process.exit(code);
 }
 
-/** Recovery drill, RUNBOOK section 9 step 4: key C from the paper into the temporary vault daemon (memory only). */
+/** Removes vault-r and its in-memory volume (the restored old key C). */
+async function removeVaultR() {
+  await must(['rm', '-s', '-f', '-v', 'vault-r'], { profiles: ['drill'] });
+  await new Promise((done) => spawn('docker', ['volume', 'rm', '-f', `${PROJECT}_vault-r`], { stdio: 'ignore' }).on('close', done));
+}
+
+/** Asks for the 24 words of the OLD key C (the paper of the vault in service before a drill). */
+async function askOldPhrase(why) {
+  console.log(`Type the 24 words of the OLD key C from the paper on one line, then Enter (${why}).`);
+  return (await ask('> ')).trim().toLowerCase().split(/\s+/).join(' ');
+}
+
+/**
+ * RUNBOOK section 9 step 4: key C from the paper into "vault-r", a fresh vault daemon whose volume is deleted after the sweep
+ * (profile "drill"; reachable from machine A and machine B for the sweep). Returns its one-time API token.
+ */
+async function restoreOldC(pkg) {
+  const token = randomBytes(32).toString('hex');
+  const env = { VAULT_R_API_TOKEN: token, VAULT_R_SCAN_FROM: pkg.scan_from === undefined || pkg.scan_from === null ? '' : String(pkg.scan_from) };
+  const opts = { profiles: ['drill'], env };
+  await removeVaultR();
+  await must(['up', '-d', '--wait', 'vault-r'], opts);
+  await must(['exec', '-T', 'vault-r', 'sh', '-c', 'cat > /tmp/package.json'], { ...opts, input: JSON.stringify(pkg) });
+  let phrase = await askOldPhrase('restore it into the temporary vault daemon');
+  const r = await compose(['exec', '-T', 'vault-r', 'oxmr-vault', 'recovery-restore', '--package', '/tmp/package.json'], { ...opts, input: `${phrase}\n` });
+  phrase = '';
+  clearScreen();
+  if (r.code !== 0) {
+    await removeVaultR();
+    fail(`the restore was refused (nothing was kept): ${tail(r.err, 4)}`);
+  }
+  await must(['restart', 'vault-r'], opts);
+  await must(['up', '-d', '--wait', 'vault-r'], opts); // healthy again, now with the key
+  return token;
+}
+
+/** RUNBOOK section 9 step 4 on its own (the drill below does it as one of its steps). */
 async function restoreC() {
   SETTINGS = loadSettings();
   ROLES = loadWallets();
   STATE = readState();
   needTerminal('Restoring key C');
   if (!STATE.publicPackage) fail('there is no public package: the ceremony was not run on this PC');
-  const env = { VAULT_C_API_TOKEN: randomBytes(32).toString('hex'), VAULT_C_SCAN_FROM: STATE.publicPackage.scan_from === undefined || STATE.publicPackage.scan_from === null ? '' : String(STATE.publicPackage.scan_from) };
-  const opts = { profiles: ['ceremony'], env };
-  await must(['rm', '-s', '-f', '-v', 'vault-c'], opts);
-  await must(['up', '-d', '--wait', 'vault-c'], opts);
-  await must(['exec', '-T', 'vault-c', 'sh', '-c', 'cat > /tmp/package.json'], { ...opts, input: JSON.stringify(STATE.publicPackage) });
-  console.log('Type the 24 words of key C from the paper on one line, then Enter.');
-  let phrase = (await ask('> ')).trim().toLowerCase().split(/\s+/).join(' ');
-  const r = await compose(['exec', '-T', 'vault-c', 'oxmr-vault', 'recovery-restore', '--package', '/tmp/package.json'], { ...opts, input: `${phrase}\n` });
-  phrase = '';
-  clearScreen();
-  if (r.code !== 0) fail(`the restore was refused: ${tail(r.err, 4)}`);
-  await must(['restart', 'vault-c'], opts);
-  console.log('Key C is restored in the temporary vault daemon "vault-c" (memory only).');
-  console.log(`Its API token for "recover sweep" (RECOVER_VAULT_TOKEN_<n>), valid until vault-c is removed:\n  ${env.VAULT_C_API_TOKEN}`);
-  console.log('Go on with signer/RUNBOOK.md, section 9, step 5. When the drill is over, remove it:');
-  console.log('  npm run testnet:compose -- --profile ceremony rm -s -f -v vault-c');
+  const token = await restoreOldC(STATE.publicPackage);
+  console.log('Key C is restored in the temporary vault daemon "vault-r" (its volume is deleted when the drill removes it), reachable from machine A and machine B.');
+  console.log(`Its API token for "recover sweep" (RECOVER_VAULT_TOKEN_3), valid until vault-r is removed:\n  ${token}`);
+  console.log('The whole drill is: npm run testnet:drill. When you are done here, remove it:');
+  console.log('  npm run testnet:compose -- --profile drill rm -s -f -v vault-r   and   docker volume rm ' + PROJECT + '_vault-r');
+}
+
+// --- recovery drill (signer/RUNBOOK.md section 9) --------------------------------------------
+//
+// One machine is "lost"; the other one (S) and the old paper move the funds to a NEW vault (machines A2 and B2, a new
+// ceremony, a new paper) and move the bridge to the new keys and signer set. The old volumes are kept. Resumable:
+// every step is recorded in the state file, and "testnet:drill" continues where it stopped.
+
+const DRILL_STEPS = ['before', 'pause', 'stop', 'ceremony', 'restore', 'sweep', 'old-empty', 'propose-keys', 'execute-keys', 'propose-signers', 'execute-signers', 'start-new', 'ledger', 'top-up', 'propose-unpause', 'execute-unpause', 'after'];
+const NO_BRIDGE = '/deployments/none.json'; // the new machines wait for "their" bridge until the bridge is moved
+
+const bridgeNow = async () => JSON.parse(await inNet(bridgeScript(), {}));
+const firstJson = (text) => JSON.parse(text.slice(text.indexOf('{')));
+const actionId = (text) => /proposed as admin action (\d+)/.exec(text)?.[1] ?? null;
+/** Piconero as exact XMR text (12 decimals). */
+const xmr = (pico) => {
+  const n = BigInt(pico ?? 0);
+  return `${n / 10n ** 12n}.${(n % 10n ** 12n).toString().padStart(12, '0')} XMR`;
+};
+const showBridge = (b) =>
+  [`    vault keys    spend ${b.spendPub}`, `                  view  ${b.viewPriv}`, `    signers       ${b.signers.join(', ')} (threshold ${b.threshold}, epoch ${b.epoch})`, `    paused        ${b.paused}      OXMR supply ${xmr(b.supply)}`].join('\n');
+
+/** Runs an `oxmr-signer` command in a one-shot container of the surviving machine (its store, key and settings). */
+function survivorCli(d, args, { input = null, env = {} } = {}) {
+  const e = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
+  return compose(['run', '--rm', '--no-deps', '-T', ...e, '--entrypoint', 'oxmr-signer', `signer-${d.survivor}`, ...args], { input });
+}
+
+/** Waits until `atMs` when that is at most 15 minutes away; otherwise stops with a plain message. */
+async function waitUntil(atMs, what) {
+  const left = atMs - Date.now();
+  if (left <= 0) return;
+  if (left > 15 * 60_000) ownerStep(`wait for ${what}`, [`The bridge's waiting time is not over. It ends at ${new Date(atMs).toISOString()} (UTC).`, 'After that run again: npm run testnet:drill']);
+  console.log(`    waiting ${fmt(left)} for ${what} (until ${new Date(atMs).toISOString()}) ...`);
+  await sleep(left);
+}
+
+/** `admin execute <id>` from the surviving machine once the delay is over (the node's clock may lag a little). */
+async function executeAction(d, id) {
+  await waitFor(`admin action ${id} executed`, async () => {
+    const r = await survivorCli(d, ['admin', 'execute', String(id)]);
+    if (r.code === 0) return r;
+    if (/NotReady|not yet|too early/i.test(r.err + r.out)) return false;
+    throw Object.assign(new Error(`admin execute ${id} failed: ${tail(r.err || r.out, 4)}`), { fatal: true });
+  }, { timeoutMs: 300_000, everyMs: 5000 });
+}
+
+/** `admin ledger-fund <txid>` on both new machines; waits up to 10 minutes for the confirmations, then stops. */
+async function ledgerFund(txid, what) {
+  for (const m of ['a2', 'b2']) {
+    try {
+      const r = await waitFor(`${what} counted on machine ${m.toUpperCase()}`, async () => {
+        const x = await compose(['exec', '-T', `signer-${m}`, 'oxmr-signer', 'admin', 'ledger-fund', txid], { profiles: ['drill'] });
+        if (x.code === 0) return x;
+        if (/confirmations|heights differ|no key image|sees no output/i.test(x.err + x.out)) throw new Error(tail(x.err || x.out, 2));
+        throw Object.assign(new Error(`ledger-fund on ${m}: ${tail(x.err || x.out, 4)}`), { fatal: true });
+      }, { timeoutMs: 600_000, everyMs: 10_000 });
+      console.log(`    machine ${m.toUpperCase()}: ${tail(r.out, 1)}`);
+    } catch (e) {
+      if (e?.fatal) throw e;
+      ownerStep(`wait for the confirmations of the ${what}`, [`The new machines count a transfer only when it is deep enough (slow lane: 30 blocks, about an hour on stagenet).`, `Last answer: ${e.message}`, 'Run again later: npm run testnet:drill']);
+    }
+  }
+}
+
+async function drill() {
+  SETTINGS = loadSettings();
+  ROLES = loadWallets();
+  checkSettings(SETTINGS);
+  STATE = readState();
+  if (!STATE.recoveryAddress || !STATE.publicPackage) fail('there is no vault yet: run the ceremony and "npm run testnet:up" first');
+  if (STATE.drill?.done) fail(`the recovery drill was done (${STATE.drill.doneAt}). The testnet runs on the new vault (machines A2 and B2). Another drill needs a fresh testnet ("npm run testnet:down -- --wipe").`);
+  const dep = await readDeployments();
+  if (!dep) fail('there is no bridge yet: finish "npm run testnet:up" first');
+  if (fillTokens(false).length > 0) SETTINGS = loadSettings(); // the new vault's two API tokens
+  const flags = process.argv.slice(3);
+  const flag = (name) => (flags.includes(name) ? (flags[flags.indexOf(name) + 1] ?? '') : null);
+  let d = STATE.drill;
+  if (!d) {
+    const lost = flag('--lost') ?? 'a';
+    if (lost !== 'a' && lost !== 'b') fail('usage: npm run testnet:drill [-- --lost a|b]   (which machine is "lost"; default a)', 64);
+    d = { lost, survivor: lost === 'a' ? 'b' : 'a', at: 0, startedAt: utcNow() };
+  }
+  const save = () => {
+    STATE.drill = d;
+    writeState(STATE);
+  };
+  if (flag('--reset-new-vault') !== null) {
+    if (d.at > DRILL_STEPS.indexOf('ceremony')) fail('the new vault already holds the swept funds: it can no longer be reset');
+    await must(['rm', '-s', '-f', '-v', 'signer-a2', 'signer-b2', 'vault-a2', 'vault-b2', 'signer-c', 'vault-c'], { profiles: ['drill', 'ceremony'] });
+    for (const v of ['vault-a2', 'vault-b2', 'signer-a2-data', 'signer-b2-data']) await new Promise((done) => spawn('docker', ['volume', 'rm', '-f', `${PROJECT}_${v}`], { stdio: 'ignore' }).on('close', done));
+    delete d.next;
+    d.at = Math.min(d.at, DRILL_STEPS.indexOf('ceremony'));
+    save();
+    return console.log('The unfinished new vault was removed. Run again: npm run testnet:drill');
+  }
+  const S = d.survivor.toUpperCase();
+  const L = d.lost.toUpperCase();
+  const t = ROLES['signer-c'];
+  const drillEnv = { DRILL_DEPLOYMENTS_FILE: NO_BRIDGE };
+  const sorted = [ROLES['signer-a'], ROLES['signer-b']].map((a) => a.toLowerCase()).sort();
+  const sIndex = sorted.indexOf(ROLES[`signer-${d.survivor}`].toLowerCase()) + 1; // machines by address, then key C (3)
+
+  const steps = {
+    async before() {
+      const b = await bridgeNow();
+      const [r] = await signerStatuses([`signer-${d.survivor}`], '/v1/reserves');
+      d.before = { bridge: b, vaultBalance: r?.vaultBalance ?? null, vaultAddress: STATE.vault?.address, at: utcNow() };
+      console.log(`    BEFORE (${d.before.at})\n    old vault     ${d.before.vaultAddress}\n    old balance   ${r ? xmr(r.vaultBalance) : 'unknown (machine ' + S + ' does not answer)'}\n${showBridge(b)}`);
+      console.log(`    Drill: machine ${L} is "lost". Machine ${S} and the OLD paper move everything to a new vault.`);
+    },
+    async pause() {
+      if ((await bridgeNow()).paused) return console.log('    the bridge is already paused');
+      const r = await compose(['exec', '-T', `signer-${d.survivor}`, 'oxmr-signer', 'admin', 'pause']);
+      if (r.code !== 0) throw new Error(`admin pause on machine ${S} failed: ${tail(r.err || r.out, 4)}`);
+      console.log(`    machine ${S}: ${tail(r.out, 1)}`);
+      if (!(await bridgeNow()).paused) throw new Error('the bridge is not paused');
+    },
+    async stop() {
+      // The lost machine is gone (its volumes stay); the surviving machine's signer daemon is stopped, its vault daemon stays up.
+      await must(['stop', `signer-${d.lost}`, `vault-${d.lost}`, `signer-${d.survivor}`]);
+      const st = await survivorCli(d, ['admin', 'status']);
+      if (st.code !== 0) throw new Error(`admin status on machine ${S} failed: ${tail(st.err || st.out, 4)}`);
+      const open = firstJson(st.out).openPayoutSets ?? [];
+      if (open.length > 0) fail(`machine ${S} has open payout sets (${JSON.stringify(open)}). Read signer/RUNBOOK.md section 9 step 2 before going on.`);
+      console.log(`    machine ${L} stopped (its volumes are kept); machine ${S}: signer stopped, vault daemon running, no open payout set`);
+    },
+    async ceremony() {
+      needTerminal('The new ceremony');
+      const running = await containers();
+      const isUp = (svc) => running.some((c) => c.Service === svc && c.State === 'running');
+      const opts = { profiles: ['drill', 'ceremony'], env: { ...drillEnv, OFFLINE_SIGNERS: t, DRILL_OFFLINE_SIGNERS: t, SIGNER_A2_PEERS: `${peer(ROLES['signer-b'], 'signer-b2')},${peer(t, 'signer-c')}`, SIGNER_B2_PEERS: `${peer(ROLES['signer-a'], 'signer-a2')},${peer(t, 'signer-c')}`, SIGNER_C_PEERS: `${peer(ROLES['signer-a'], 'signer-a2')},${peer(ROLES['signer-b'], 'signer-b2')}` } };
+      const have = (await signerStatuses(['signer-a2', 'signer-b2'])).every((x) => x?.vault);
+      if (!isUp('vault-c')) {
+        if (have) fail('the new machines hold a vault key whose paper was never proven, and the temporary machine is gone. Remove that unfinished vault: npm run testnet:drill -- --reset-new-vault');
+        console.log('    a new ceremony: machines A2 and B2 (new vault daemons, new stores) and a temporary machine C');
+        opts.env.VAULT_C_API_TOKEN = randomBytes(32).toString('hex'); // machine C's vault daemon and signer, this run only
+        await must(['up', '-d', '--wait', 'vault-a2', 'vault-b2', 'vault-c'], opts);
+        await must(['up', '-d', '--no-deps', 'signer-a2', 'signer-b2', 'signer-c'], opts);
+      }
+      const v = await waitFor('the same new vault keys on A2 and B2', async () => {
+        const all = (await signerStatuses(['signer-a2', 'signer-b2'])).map((x) => x?.vault);
+        if (!all.every((x) => x?.spendPub && x?.viewPriv)) return false;
+        if (new Set(all.map((x) => `${x.spendPub}/${x.viewPriv}`)).size !== 1) throw Object.assign(new Error('A2 and B2 report different vault keys'), { fatal: true });
+        return all[0];
+      }, { timeoutMs: 300_000 });
+      if (v.spendPub === d.before.bridge.spendPub) throw new Error('the new vault has the old keys');
+      console.log(`    new vault address: ${v.address}`);
+      const paper = await provePaper('[NEW KEY C]', '[NEW KEY C]', 'Run again: npm run testnet:drill');
+      d.next = { ...paper, vault: { address: v.address, spendPub: v.spendPub, viewPriv: v.viewPriv } };
+      save();
+      await must(['rm', '-s', '-f', '-v', 'signer-c', 'vault-c'], { profiles: ['ceremony'] });
+      await must(['up', '-d', '--no-deps', '--wait', 'signer-a2', 'signer-b2'], { profiles: ['drill'], env: drillEnv });
+      console.log(`    the new paper is proven; new key C = ${d.next.recoveryAddress}; the temporary machine is removed`);
+    },
+    async restore() {
+      needTerminal('Restoring the old key C');
+      d.restoreToken = await restoreOldC(STATE.publicPackage);
+      console.log('    the OLD key C is restored in "vault-r" (its volume is deleted right after the sweep)');
+    },
+    async sweep() {
+      const args = ['recover', 'sweep', '--to', d.next.vault.address, '--daemon', `${sIndex}@http://vault-${d.survivor}:7400`, '--daemon', `3@http://vault-r:7400`, '--wait-seconds', '120', '--record'];
+      const r = await survivorCli(d, args, { env: { [`RECOVER_VAULT_TOKEN_${sIndex}`]: SETTINGS[`VAULT_${S}_API_TOKEN`], RECOVER_VAULT_TOKEN_3: d.restoreToken } });
+      if (r.code === 3) ownerStep('the sweep needs another round', ['Too many inputs for one transaction: part of the vault was swept.', 'Wait ten blocks (about 20 minutes), then run again: npm run testnet:drill']);
+      if (r.code !== 0) {
+        if (/locked/i.test(r.err + r.out)) ownerStep('wait: some XMR in the old vault is still locked', [tail(r.err || r.out, 3), 'Wait ten blocks (about 20 minutes), then run again: npm run testnet:drill']);
+        throw new Error(`the sweep failed: ${tail(r.err || r.out, 6)}`);
+      }
+      d.sweep = firstJson(r.out);
+      console.log(`    sweep: ${d.sweep.txid ?? 'nothing to sweep'}  swept ${xmr(d.sweep.swept)}, fee ${xmr(d.sweep.fee)}, received ${xmr(d.sweep.received)}, complete ${d.sweep.complete}, left behind (never spendable) ${(d.sweep.leftBehind ?? []).length} output(s)`);
+    },
+    async 'old-empty'() {
+      if (d.sweep.txid) {
+        const mined = `fetch('http://monerod:38081/get_transactions',{method:'POST',body:JSON.stringify({txs_hashes:[process.argv[1]]})}).then(r=>r.json()).then(j=>process.stdout.write(String(Boolean(j.txs&&j.txs[0]&&j.txs[0].in_pool===false))))`;
+        await waitFor('the sweep in a block', async () => (await inNet(mined, { args: [d.sweep.txid] })).trim() === 'true', { timeoutMs: 900_000, everyMs: 10_000 })
+          .catch(() => ownerStep('wait for the sweep to be mined', ['The sweep transaction is not in a block yet.', 'Run again in a few minutes: npm run testnet:drill']));
+      }
+      // The same sweep again must find nothing: the old vault is empty.
+      const again = await survivorCli(d, ['recover', 'sweep', '--to', d.next.vault.address, '--daemon', `${sIndex}@http://vault-${d.survivor}:7400`, '--daemon', `3@http://vault-r:7400`, '--wait-seconds', '120'], { env: { [`RECOVER_VAULT_TOKEN_${sIndex}`]: SETTINGS[`VAULT_${S}_API_TOKEN`], RECOVER_VAULT_TOKEN_3: d.restoreToken } });
+      if (again.code !== 0) throw new Error(`the check sweep failed: ${tail(again.err || again.out, 6)}`);
+      const rep = firstJson(again.out);
+      if (rep.txid !== null || rep.swept !== '0' || rep.lockedNow !== '0') throw new Error(`the old vault is not empty: ${JSON.stringify(rep)}`);
+      // Outputs that can never be spent (time-locked) stay behind; the sweep report names them.
+      const behind = (rep.leftBehind ?? []).reduce((n, x) => n + BigInt(x.amount), 0n);
+      d.oldEmpty = { swept: rep.swept, txid: rep.txid, leftBehind: (rep.leftBehind ?? []).length, leftBehindAmount: behind.toString(), at: utcNow() };
+      if (behind > 0n) console.log(`    left behind for good: ${d.oldEmpty.leftBehind} output(s), ${xmr(behind)} (${[...new Set(rep.leftBehind.map((x) => x.why))].join(', ')})`);
+      await removeVaultR();
+      delete d.restoreToken;
+      console.log(`    the old vault holds nothing spendable any more (a second sweep finds nothing); the restored old key C is deleted`);
+    },
+    async 'propose-keys'() {
+      needTerminal('Signing with the old key C');
+      let phrase = await askOldPhrase('it signs the move of the bridge to the new vault keys');
+      const r = await survivorCli(d, ['recover', 'propose', 'set-vault-keys', JSON.stringify({ spendPub: d.next.vault.spendPub, viewPriv: d.next.vault.viewPriv }), '--phrase-stdin'], { input: `${phrase}\n` });
+      phrase = '';
+      clearScreen();
+      const id = actionId(r.out);
+      if (r.code !== 0 || id === null) throw new Error(`the proposal failed: ${tail(r.err || r.out, 6)}`);
+      d.keysAction = { id, executableAt: Date.now() + (Number(dep.adminDelay ?? SETTINGS.ADMIN_DELAY) + 5) * 1000 };
+      console.log(`    new vault keys proposed as admin action ${id} (signed by machine ${S} and the old key C); executable after ${new Date(d.keysAction.executableAt).toISOString()}`);
+    },
+    async 'execute-keys'() {
+      await waitUntil(d.keysAction.executableAt, 'the new vault keys');
+      await executeAction(d, d.keysAction.id);
+      const b = await bridgeNow();
+      if (b.spendPub.toLowerCase() !== d.next.vault.spendPub.toLowerCase() || b.viewPriv.toLowerCase() !== d.next.vault.viewPriv.toLowerCase()) throw new Error('the bridge does not hold the new vault keys');
+      console.log('    the bridge holds the new vault keys');
+    },
+    async 'propose-signers'() {
+      needTerminal('Signing with the old key C');
+      d.newSigners = [ROLES['signer-a'], ROLES['signer-b'], d.next.recoveryAddress].sort((x, y) => (BigInt(x) < BigInt(y) ? -1 : 1));
+      let phrase = await askOldPhrase('it signs the new signer set with the new key C');
+      const r = await survivorCli(d, ['recover', 'propose', 'rotate-signers', JSON.stringify({ signers: d.newSigners, threshold: 2 }), '--phrase-stdin'], { input: `${phrase}\n` });
+      phrase = '';
+      clearScreen();
+      const id = actionId(r.out);
+      if (r.code !== 0 || id === null) throw new Error(`the proposal failed: ${tail(r.err || r.out, 6)}`);
+      d.signersAction = { id, executableAt: Date.now() + (Number(dep.adminDelay ?? SETTINGS.ADMIN_DELAY) + 5) * 1000 };
+      console.log(`    new signer set proposed as admin action ${id}; executable after ${new Date(d.signersAction.executableAt).toISOString()}`);
+    },
+    async 'execute-signers'() {
+      await waitUntil(d.signersAction.executableAt, 'the new signer set');
+      await executeAction(d, d.signersAction.id);
+      const b = await bridgeNow();
+      if (b.signers.map((x) => x.toLowerCase()).sort().join() !== d.newSigners.map((x) => x.toLowerCase()).sort().join()) throw new Error('the bridge does not hold the new signer set');
+      console.log(`    the bridge holds the new signer set (epoch ${b.epoch}); the old paper is no bridge signer any more`);
+    },
+    async 'start-new'() {
+      // The new machines now read the bridge (the deployment record) and enter the run phase.
+      await must(['up', '-d', '--no-deps', 'signer-a2', 'signer-b2'], { profiles: ['drill'] });
+      await waitFor('machines A2 and B2 in the run phase with the bridge signer set', async () => {
+        const all = await signerStatuses(['signer-a2', 'signer-b2']);
+        if (all.some((x) => x?.phase === 'halted')) throw Object.assign(new Error(`a new machine halted: ${all.map((x) => x?.haltReason).filter(Boolean).join('; ')}`), { fatal: true });
+        return all.every((x) => x?.phase === 'run' && x.bridge?.signerSetMatches === true);
+      }, { timeoutMs: 300_000 });
+      console.log('    machines A2 and B2: phase run, signer set matches');
+    },
+    async ledger() {
+      if (!d.sweep.txid) return console.log('    nothing was swept: nothing to count');
+      await ledgerFund(d.sweep.txid, 'sweep');
+    },
+    async 'top-up'() {
+      const topup = flag('--top-up');
+      if (topup) await ledgerFund(topup, 'top-up');
+      const [r] = await signerStatuses(['signer-a2'], '/v1/reserves');
+      const need = BigInt(r?.supply ?? 0) + BigInt(r?.pendingWithdrawals ?? 0);
+      const have = BigInt(r?.vaultBalance ?? 0);
+      if (have >= need) return console.log(`    the new vault holds ${xmr(have)}, the bridge owes ${xmr(need)}: nothing to top up`);
+      ownerStep('replace the sweep fee', [`The new vault holds ${xmr(have)}; the bridge owes ${xmr(need)}. The sweep fee is the difference: ${xmr(need - have)}.`, `Send exactly that much stagenet XMR (or a little more) to the NEW vault's address:`, `  ${d.next.vault.address}`, 'When it is sent, run with its transaction id (the new machines count it once it is 30 blocks deep):', '  npm run testnet:drill -- --top-up <txid>']);
+    },
+    async 'propose-unpause'() {
+      // A2 proposes; B2's operator approves the digest while A2 waits for the second signature (RUNBOOK 7).
+      const child = spawn('docker', composeArgs(['exec', '-T', 'signer-a2', 'oxmr-signer', 'admin', 'propose-unpause', '--wait', '300'], ['drill']), { env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '';
+      let err = '';
+      child.stdout.on('data', (x) => (out += x));
+      child.stderr.on('data', (x) => (err += x));
+      const ended = new Promise((done) => child.on('close', (code) => done(code ?? 1)));
+      const digest = await waitFor('the digest of the Unpause message', async () => /digest (0x[0-9a-f]{64})/.exec(out)?.[1] ?? false, { timeoutMs: 120_000, everyMs: 1000 });
+      const ok = await compose(['exec', '-T', 'signer-b2', 'oxmr-signer', 'admin', 'approve', digest], { profiles: ['drill'] });
+      if (ok.code !== 0) throw new Error(`approve on B2 failed: ${tail(ok.err || ok.out, 4)}`);
+      const code = await ended;
+      const id = actionId(out);
+      if (code !== 0 || id === null) throw new Error(`propose-unpause failed: ${tail(err || out, 6)}`);
+      await compose(['exec', '-T', 'signer-b2', 'oxmr-signer', 'admin', 'approve', id], { profiles: ['drill'] });
+      d.unpauseAction = { id, executableAt: Date.now() + (Number(dep.adminDelay ?? SETTINGS.ADMIN_DELAY) + 5) * 1000 };
+      console.log(`    unpause proposed by the new set as admin action ${id}; executable after ${new Date(d.unpauseAction.executableAt).toISOString()}`);
+    },
+    async 'execute-unpause'() {
+      await waitUntil(d.unpauseAction.executableAt, 'the unpause');
+      await waitFor(`admin action ${d.unpauseAction.id} executed`, async () => {
+        const r = await compose(['exec', '-T', 'signer-a2', 'oxmr-signer', 'admin', 'execute', d.unpauseAction.id], { profiles: ['drill'] });
+        if (r.code === 0) return true;
+        if (/NotReady|not yet|too early/i.test(r.err + r.out)) return false;
+        throw Object.assign(new Error(`admin execute failed: ${tail(r.err || r.out, 4)}`), { fatal: true });
+      }, { timeoutMs: 300_000, everyMs: 5000 });
+      if ((await bridgeNow()).paused) throw new Error('the bridge is still paused');
+      console.log('    the bridge is unpaused');
+    },
+    async after() {
+      const b = await bridgeNow();
+      const res = await signerStatuses(['signer-a2', 'signer-b2'], '/v1/reserves');
+      const st = await signerStatuses(['signer-a2', 'signer-b2']);
+      d.after = { bridge: b, vaultBalance: res[0]?.vaultBalance ?? null, solvent: res.map((x) => x?.solvent ?? null), phases: st.map((x) => x?.phase ?? null), at: utcNow() };
+      console.log(`\n    BEFORE (${d.before.at})\n    vault         ${d.before.vaultAddress}   balance ${d.before.vaultBalance === null ? 'unknown' : xmr(d.before.vaultBalance)}\n${showBridge(d.before.bridge)}`);
+      console.log(`\n    AFTER (${d.after.at})\n    old vault     ${d.before.vaultAddress}   nothing spendable left (a second sweep found nothing at ${d.oldEmpty.at}; never spendable, left behind: ${xmr(d.oldEmpty.leftBehindAmount ?? 0)})\n    new vault     ${d.next.vault.address}   balance ${d.after.vaultBalance === null ? 'unknown' : xmr(d.after.vaultBalance)}\n${showBridge(b)}`);
+      console.log(`    machines A2, B2: phase ${d.after.phases.join(', ')}; solvent ${d.after.solvent.join(', ')}`);
+      if (!d.after.phases.every((p) => p === 'run') || b.paused) throw new Error('the new vault is not in service');
+    },
+  };
+
+  needTerminal('The recovery drill');
+  console.log(`Recovery drill (signer/RUNBOOK.md section 9): machine ${L} is lost, machine ${S} and the old paper recover.`);
+  for (; d.at < DRILL_STEPS.length; d.at++) {
+    const name = DRILL_STEPS[d.at];
+    save();
+    process.stdout.write(`[${d.at + 1}/${DRILL_STEPS.length}] ${name} ...\n`);
+    try {
+      await steps[name]();
+    } catch (e) {
+      save();
+      fail(`the drill stopped at step ${d.at + 1} (${name}): ${e instanceof Error ? e.message : e}\n       Fix the cause and run again: npm run testnet:drill   (logs: npm run testnet:logs)`);
+    }
+  }
+  // The new vault is the vault in service from now on.
+  STATE = { ...STATE, recoveryAddress: d.next.recoveryAddress, publicPackage: d.next.publicPackage, vault: d.next.vault, ceremonyAt: utcNow(), drill: { ...d, done: true, doneAt: utcNow() } };
+  writeState(STATE);
+  console.log('\nRecovery drill done. The testnet runs on the new vault: machines A2 and B2 (same signer keys), the NEW paper is key C.');
+  console.log('  The OLD paper is worth nothing on the bridge any more. Keep it and the old volumes until nothing arrives at the old vault.');
+  console.log('  "npm run testnet:up" and "npm run testnet:status" now use A2 and B2.');
 }
 
 async function status() {
@@ -805,10 +1186,10 @@ async function down() {
   console.log(`\nDeleted: ${chain ? 'the vault, the records and the stagenet chain' : 'the vault and the records (the stagenet chain is kept)'}.`);
 }
 
-const commands = { init, up, ceremony, tokens, 'restore-c': restoreC, status, logs, compose: passthrough, down };
+const commands = { init, up, ceremony, tokens, 'restore-c': restoreC, drill, status, logs, compose: passthrough, down };
 const cmd = process.argv[2];
 if (!commands[cmd]) {
-  console.error('usage: testnet.mjs <init | up | ceremony | tokens <address> | restore-c | status | logs | compose <args...> | down [--wipe | --wipe-chain]>');
+  console.error('usage: testnet.mjs <init | up | ceremony | tokens <address> | restore-c | drill [--lost a|b] | status | logs | compose <args...> | down [--wipe | --wipe-chain]>');
   process.exit(64);
 }
 commands[cmd]().catch((e) => {

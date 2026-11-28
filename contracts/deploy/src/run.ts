@@ -39,7 +39,8 @@ export async function runDeploy(env: Env, log: Logger = jsonLogger): Promise<Dep
   const { file, endBlock } = await deployCore(ctx);
   const paths = await writeOutputs(ctx, file);
   log('written', paths);
-  const report = await verifyDeployment(ctx, file);
+  // a bridge deployed a moment ago must not be paused; later phases accept a paused bridge (see VerifyOptions)
+  const report = await verifyDeployment(ctx, file, { requireUnpaused: true });
   log('verified', { ok: report.ok, checks: report.checks.length, endBlock: endBlock.toString() });
   return { file, report, paths, ctx };
 }
@@ -110,8 +111,9 @@ export async function runVerify(env: Env, log: Logger = jsonLogger): Promise<{ r
   const cfg = await prepare(env, 'verify');
   const ctx = await connect(cfg, log);
   const d = readDeployments(cfg.outDir, ctx.chainId);
-  const fromBlock = env.VERIFY_FROM_BLOCK ? BigInt(env.VERIFY_FROM_BLOCK) : 0n;
-  return { report: await verifyDeployment(ctx, d, { fromBlock }), ctx };
+  // the role-history scan starts at VERIFY_FROM_BLOCK, else at the deployment's own first block
+  const fromBlock = env.VERIFY_FROM_BLOCK ? BigInt(env.VERIFY_FROM_BLOCK) : undefined;
+  return { report: await verifyDeployment(ctx, d, fromBlock === undefined ? {} : { fromBlock }), ctx };
 }
 
 export { formatReport };

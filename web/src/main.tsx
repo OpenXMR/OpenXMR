@@ -4,6 +4,7 @@ import { App } from './App'
 import { PRODUCT_NAME } from './constants'
 import { loadConfig } from './config/load'
 import { ConfigError } from './config/schema'
+import { setLogRange } from './chain/read'
 import { applyTheme, readTheme } from './ui/theme'
 import './styles/app.css'
 
@@ -30,12 +31,14 @@ if (container === null) throw new Error('missing #root element')
 const root = createRoot(container)
 
 loadConfig().then(
-  (config) =>
+  (config) => {
+    setLogRange(config.chain)
     root.render(
       <StrictMode>
         <App config={config} />
       </StrictMode>,
-    ),
+    )
+  },
   (error: unknown) =>
     root.render(<ConfigErrorPage problems={error instanceof ConfigError ? error.problems : [error instanceof Error ? error.message : String(error)]} />),
 )

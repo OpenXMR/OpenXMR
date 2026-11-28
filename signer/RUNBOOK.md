@@ -1,11 +1,13 @@
 # Signer runbook
 
 For the person who operates one vault signer. Configuration and API shapes are in [README.md](README.md).
-Commands are given for a container named `signer1`; without containers run `node dist/cli.js ...` with the
-daemon's environment.
+Commands are given for the Rust signer `oxmr-signer` (`signer-rs/`, the signer of the testnet and of
+mainnet) in a container named `signer1`; without containers run `oxmr-signer ...` with the daemon's
+environment. The TypeScript signer (`signer/`, still the devnet default) has the same commands as
+`node dist/cli.js ...`.
 
 ```
-docker compose exec signer1 node dist/cli.js admin status
+docker compose exec signer1 oxmr-signer admin status
 ```
 
 Rules that hold in every situation:
@@ -85,7 +87,7 @@ is a tmpfs, and a signer in `setup` mode with a throwaway `SIGNER_EVM_KEY` gener
    public package. The package is not secret: keep copies on A, on B and with the paper.
 4. **C's bridge address** (type the phrase once more; only the address is printed):
    ```
-   node dist/cli.js recover address
+   oxmr-signer recover address
    ```
 5. **Wipe T**: stop its containers and remove them (`docker compose down -v`); the share was only in the
    tmpfs. Destroy the throwaway signer key with it.
@@ -209,7 +211,7 @@ signers of the round took part (`info exchange done` in the leader's log): it di
 incomplete set depends on, so honest wallets can no longer complete it. Then, on each signer that lists it:
 
 ```
-docker compose exec signer1 node dist/cli.js admin release-payout <setId> --force
+docker compose exec signer1 oxmr-signer admin release-payout <setId> --force
 ```
 
 A set in state `signing` belongs here too: the daemon stopped between recording the set and returning its
@@ -233,7 +235,7 @@ restarted since the last attempt (its nonces are gone, and no other signer can c
 proposer combines the shares). Then, on each signer that lists the set:
 
 ```
-docker compose exec signer1 node dist/cli.js admin release-payout <setId> --force
+docker compose exec signer1 oxmr-signer admin release-payout <setId> --force
 ```
 
 On the oxide backend the command also tells the vault daemon to stop reserving the set's inputs. If a
@@ -253,7 +255,7 @@ withdrawals are still Pending after that transaction has `DEPOSIT_CONFIRMATIONS`
 signer has another open set for them:
 
 ```
-docker compose exec signer1 node dist/cli.js admin release-payout <setId>
+docker compose exec signer1 oxmr-signer admin release-payout <setId>
 ```
 
 The command refuses while the conflicting transaction is not deep enough.
@@ -284,7 +286,7 @@ consume it). Every signer must use the same value, or the refund does not reach 
 **Pause** (one signer, immediately):
 
 ```
-docker compose exec signer1 node dist/cli.js admin pause
+docker compose exec signer1 oxmr-signer admin pause
 ```
 
 A pause stops `mint`, `executeQueuedMint` and `requestWithdrawal`. While paused the daemons attest
@@ -329,18 +331,18 @@ the bridge is paused.
 
 1. One operator proposes. The command signs, asks the other signers' daemons, and submits the proposal:
    ```
-   docker compose exec signer1 node dist/cli.js admin propose-unpause --wait 600
+   docker compose exec signer1 oxmr-signer admin propose-unpause --wait 600
    ```
    It prints the digest of the Unpause message and, once M signatures are in, the proposal id.
 2. A daemon signs only after its own operator approved that digest (`admin status` shows it under
    `requestedByPeers`):
    ```
-   docker compose exec signer2 node dist/cli.js admin approve 0x<digest>
+   docker compose exec signer2 oxmr-signer admin approve 0x<digest>
    ```
    An operator who approved the digest has approved the proposal made from it. **Every other operator**
    must approve the proposal id within half the delay, or their signer cancels it:
    ```
-   docker compose exec signer3 node dist/cli.js admin approve <id>
+   docker compose exec signer3 oxmr-signer admin approve <id>
    ```
 3. After `adminDelay`: `admin execute <id>`. Queued mints become executable `largeMintDelay` after the
    unpause; use that time to look at the queue (`queuedTotal`, the queue watcher's log).
@@ -361,7 +363,7 @@ cannot block a rotation for ever; for the same reason **one signer cannot cancel
 3. **Nobody among you proposed it: M signer keys are in other hands.** Pause (`admin pause`) and cancel it
    before `executableAt`. Cancelling needs M signatures:
    ```
-   docker compose exec signer1 node dist/cli.js admin cancel-recovery <id> --wait 600
+   docker compose exec signer1 oxmr-signer admin cancel-recovery <id> --wait 600
    ```
    The command prints the digest of the `CancelRecovery` message; every other operator who agrees runs
    `admin approve 0x<digest>` on their signer, and the command submits once M signatures are in. If the
@@ -412,7 +414,7 @@ the moment of the loss (step 2), and a sweep that needs more than one transactio
    It refuses a phrase that does not fit the package, and a package that is not consistent in itself.
 5. **Sweep** (tokens in `RECOVER_VAULT_TOKEN_<n>`; `<n>` is the participant number shown by `/v1/keys`):
    ```
-   MONERO_NETWORK=mainnet node dist/cli.js recover sweep --to <new vault primary address> \
+   MONERO_NETWORK=mainnet oxmr-signer recover sweep --to <new vault primary address> \
      --daemon <S number>@http://<S vault daemon>:7400 --daemon <C number>@http://<restored daemon>:7400 --record
    ```
    It checks that both daemons hold the same vault, list the same outputs and know every key image; that
@@ -423,10 +425,10 @@ the moment of the loss (step 2), and a sweep that needs more than one transactio
    many inputs for one transaction): run it again after ten blocks. Wipe the restored daemon afterwards.
 6. **Move the bridge**, signed by S and the paper (each command reads the phrase from stdin):
    ```
-   node dist/cli.js recover propose set-vault-keys '{"spendPub":"0x..","viewPriv":"0x.."}' --phrase-stdin
-   node dist/cli.js admin execute <id>          # after adminDelay
-   node dist/cli.js recover propose rotate-signers '{"signers":["0x..","0x..","0x.."],"threshold":2}' --phrase-stdin
-   node dist/cli.js admin execute <id>          # after adminDelay
+   oxmr-signer recover propose set-vault-keys '{"spendPub":"0x..","viewPriv":"0x.."}' --phrase-stdin
+   oxmr-signer admin execute <id>          # after adminDelay
+   oxmr-signer recover propose rotate-signers '{"signers":["0x..","0x..","0x.."],"threshold":2}' --phrase-stdin
+   oxmr-signer admin execute <id>          # after adminDelay
    ```
    The vault keys go first: an executed rotation voids every other pending proposal. **If the lost
    machine is compromised** it can cancel both (`cancelAdmin` needs one signer): then use

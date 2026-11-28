@@ -235,8 +235,10 @@ Behaviour worth knowing:
   and the proposer. The page shows the quorum as the larger of the share of staked votes and the governor's fixed
   minimum (`quorumFloor()`), the votes needed to propose next to the user's votes (the button is disabled with the
   reason when they are too few), and names the guardian when `contracts.timelockGuardian` is set.
-- Event history (routes, proposals, orders, swaps for volume) is read with `getContractEvents` from block 0, fine for a devnet or
-  testnet; a public chain would need a start block in the config or an indexer.
+- Event history (routes, proposals, orders, swaps for volume) is read with `getContractEvents` from `chain.startBlock` of
+  `config.json` (the deployment's first block, written by the deployer) to the latest block, in windows of
+  `chain.logChunk` blocks (default 2,000; a window the RPC refuses as too large is read again in halves). Public RPCs
+  refuse one query over the whole chain. Long histories mean many requests; an indexer would be the next step.
 - Stats: volume and fees are counted from `Swap` events over the last 24 h, or since the chain started when it is younger.
 - OUSD debt grows with interest (3% a year at the start; the page reads `borrowRatePerYear`). The Borrow page shows
   the rate, the loan to value in use and its maximum, the liquidation threshold, the health factor (the engine's own

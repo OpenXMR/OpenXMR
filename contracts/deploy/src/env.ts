@@ -128,6 +128,8 @@ export interface Config {
     devnetToolsUrl: string | null;
     devnetTestKeys: string[];
     moneroConfirmations: number;
+    /** WEB_LOG_CHUNK: most blocks per `eth_getLogs` of the app; `null` = the app's default (2,000). */
+    logChunk: number | null;
   };
 }
 
@@ -454,6 +456,7 @@ export function loadConfig(env: Env, mode: 'deploy' | 'verify'): Config {
     devnetToolsUrl: c.raw('DEVNET_TOOLS_URL') ?? null,
     devnetTestKeys: c.list('DEVNET_TEST_KEYS'),
     moneroConfirmations: Number(c.uint('MONERO_CONFIRMATIONS', confirmDefault, { min: 1n, max: 1000n })),
+    logChunk: c.raw('WEB_LOG_CHUNK') === undefined ? null : Number(c.uint('WEB_LOG_CHUNK', undefined, { min: 1n, max: 1_000_000n })),
   };
   for (const u of web.signerApis) if (!/^https?:\/\/\S+$/.test(u)) c.bad('SIGNER_APIS', `"${u}" is not an http(s) URL`);
   for (const k of web.devnetTestKeys) if (!/^0x[0-9a-fA-F]{64}$/.test(k)) c.bad('DEVNET_TEST_KEYS', 'must be 32-byte hex keys');

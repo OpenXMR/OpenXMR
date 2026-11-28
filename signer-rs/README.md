@@ -8,7 +8,7 @@ peer protocol, the same commands, the same environment variables and refusals, t
 EIP-191 messages byte for byte, the same store file, the same log lines. A Rust signer and a TypeScript
 signer work in the same signer set. Everything in `signer/README.md` (configuration table, public API, how
 the money paths work, conservation ledger, two machines and a recovery key) and in `signer/RUNBOOK.md`
-holds for this binary; where the runbook writes `node dist/cli.js <command>`, use `oxmr-signer <command>`.
+holds for this binary; the runbook writes its commands as `oxmr-signer <command>`.
 
 `signer/` stays in the repo as the reference until this crate has had its own review (D31, D22). Nothing
 here has been audited, and this port has not been reviewed by anybody but its authors.

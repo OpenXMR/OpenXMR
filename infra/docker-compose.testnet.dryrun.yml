@@ -64,9 +64,14 @@ services:
   vault-a: *regtest-vault
   vault-b: *regtest-vault
   vault-c: *regtest-vault
+  vault-a2: *regtest-vault
+  vault-b2: *regtest-vault
+  vault-r: *regtest-vault
   signer-a: *regtest-signer
   signer-b: *regtest-signer
   signer-c: *regtest-signer
+  signer-a2: *regtest-signer
+  signer-b2: *regtest-signer
   deployer:
     environment:
       MONERO_NETWORK: "0"

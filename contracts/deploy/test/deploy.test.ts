@@ -44,7 +44,7 @@ describe('deployment from nothing', () => {
     const raw = JSON.parse(readFileSync(join(out.dir, 'deployments', '31337.json'), 'utf8')) as Record<string, unknown>;
     expect(Object.keys(raw).sort()).toEqual(
       [
-        'adminDelay', 'bridge', 'cdpEngine', 'chainId', 'depositSwapKeeper', 'depositSwapper', 'factory', 'gov', 'governor', 'lendIrm', 'lendLens',
+        'adminDelay', 'bridge', 'cdpEngine', 'chainId', 'deployBlock', 'depositSwapKeeper', 'depositSwapper', 'factory', 'gov', 'governor', 'lendIrm', 'lendLens',
         'lendMarkets', 'lendRouter', 'limitOrders', 'lpVotes', 'morpho', 'oracle', 'ousd', 'oxmr', 'pairs', 'psm', 'recoveryDelay', 'router', 'timelock',
         'timelockGuardian', 'tokens', 'weth',
       ],
@@ -65,7 +65,8 @@ describe('deployment from nothing', () => {
   it('writes config.json in the shape of SPEC 5.5 and the validator accepts it', () => {
     const text = readFileSync(join(out.dir, 'config.json'), 'utf8');
     const cfg = parseWebConfig(JSON.parse(text));
-    expect(cfg.chain).toEqual({ id: 31337, name: 'Local devnet', rpcUrl: 'http://127.0.0.1:8565', explorerUrl: null, nativeSymbol: 'ETH' });
+    // startBlock: the deployment's first block (a fresh chain: 0); no logChunk unless WEB_LOG_CHUNK is set
+    expect(cfg.chain).toEqual({ id: 31337, name: 'Local devnet', rpcUrl: 'http://127.0.0.1:8565', explorerUrl: null, nativeSymbol: 'ETH', startBlock: 0 });
     expect(cfg.monero).toEqual({ network: 2, confirmations: 10 });
     expect(cfg.signerApis).toHaveLength(3);
     expect(cfg.devnet?.toolsUrl).toBe('http://localhost:7200');

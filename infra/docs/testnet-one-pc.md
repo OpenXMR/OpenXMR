@@ -4,10 +4,11 @@ SPEC D30. The testnet runs on the owner's one PC, in Docker: Sepolia (Ethereum t
 stagenet (Monero test chain). Files: `infra/docker-compose.testnet.yml`, `infra/scripts/testnet.mjs`,
 `infra/testnet.env.example`.
 
-**Status: built and dry-run, not started.** The owner decided "Rust first": the public testnet is
-started only when the Rust signer and the Rust keeper exist (SPEC D31). Until then this stack runs the
-Node.js signer and keeper. The swap is one place per service in the compose file (`x-signer` and
-`keeper`: `image` and `build`). What was tested and what was not: "The dry run" at the end of this page.
+**Status: built and dry-run, not started.** The stack runs the Rust signer (`signer-rs/`, program
+`oxmr-signer`) and the Rust keeper (`keeper-rs/`, program `oxmr-keeper`), SPEC D31: there is no Node.js
+on machine A or machine B. Node.js runs only on your PC: the driver script, and the one-shot `deployer`
+container that deploys the contracts and does the driver's small helper jobs (RPC calls, reading the
+signers' status). What was tested and what was not: "The dry run" at the end of this page.
 
 ## What runs
 
@@ -17,12 +18,17 @@ Node.js signer and keeper. The swap is one place per service in the compose file
 | B | `signer-b`, `vault-b` | **none** |
 | C (temporary) | `signer-c`, `vault-c`, data in memory | none |
 | shared | `monerod` (stagenet, pruned) | none |
+| your PC (setup only) | `deployer`, one-shot: deploys, and runs the driver's helpers | none |
+| recovery drill only | `signer-a2`, `vault-a2`, `signer-b2`, `vault-b2` (the new vault), `vault-r` (old key C, deleted after the sweep) | `signer-a2` takes over `127.0.0.1:7111` |
 
 - The vault key is 2-of-3: A, B and key C. Key C is 24 words on paper. Machine C exists only during
   the key ceremony (and a recovery drill) and is removed afterwards.
 - Docker networks stand in for the wiring of two servers: `link` joins the signers (the stand-in for
   the tunnel); `machine-a`, `machine-b`, `machine-c` hold what runs on each machine. A vault daemon is
   reachable from its own signer only.
+- Machine B has no host port. The driver still reads B's status: its one-shot helper container joins the
+  `link` network for a few seconds and asks `signer-b:7100`. On two servers this is your workstation
+  asking B over the tunnel; the helper never runs on A or B.
 - No WireGuard and no firewall on the testnet. No Anvil, no faucet, no miner, no test keys, no
   `AUTO_APPROVE_ADMIN`. The signers use their real-network defaults (deposit depth 10 or 30, D14).
 
@@ -88,7 +94,7 @@ ends (exit code 10).
 
 Other commands: `npm run testnet:status`, `npm run testnet:logs`, `npm run testnet:down` (stops; keeps
 every volume), `npm run testnet:compose -- <docker compose arguments>` (for example
-`npm run testnet:compose -- exec signer-a node dist/cli.js admin status`).
+`npm run testnet:compose -- exec signer-a oxmr-signer admin status`).
 
 `npm run testnet:down -- --wipe` deletes the key parts of A and B, the signer stores and the deployment
 record. `-- --wipe-chain` deletes the synced stagenet chain too. Both ask you to type a sentence first,
@@ -105,7 +111,8 @@ and both keep your key files and settings.
 3. The screen is cleared. You type the words back **from the paper**. The vault daemon checks that they
    are exactly key C. A typing mistake is not a problem: the words are shown again and you correct the
    paper.
-4. The script reads key C's bridge address from the same typed words, saves that address and the
+4. The script reads key C's bridge address from the same typed words (`oxmr-signer recover address`
+   in a one-shot container of machine C, so the words never reach A or B), saves that address and the
    vault's public package (both public), removes machine C and restarts A and B with key C as the
    signer without a machine.
 
@@ -137,20 +144,58 @@ OXMR exists only against real deposits to the vault. There is no faucet for it a
 Do them from `signer/RUNBOOK.md`. Commands run inside a container, for example:
 
 ```
-npm run testnet:compose -- exec signer-a node dist/cli.js admin pause
-npm run testnet:compose -- exec signer-b node dist/cli.js admin status
+npm run testnet:compose -- exec signer-a oxmr-signer admin pause
+npm run testnet:compose -- exec signer-b oxmr-signer admin status
 ```
 
 - Deposit and withdraw stagenet XMR end to end.
 - Pause from A alone, then from B alone. Unpause with a proposal; it waits `ADMIN_DELAY` (1 hour here).
-- **Recovery drill** (RUNBOOK section 9: one machine is lost; the other one and the paper move the
-  funds to a new vault). `npm run testnet:restore-c` does step 4: it starts `vault-c` in memory, gives
-  it the saved public package and asks for the 24 words. Step 5 (`recover sweep`) then names the two
-  daemons, for example `--daemon <n>@http://vault-b:7400 --daemon 3@http://vault-c:7400`.
-  **Open:** the drill needs a NEW vault (step 3) while the old vault's volume is kept. This compose
-  file has one vault per project. Run the new vault as a second project (`TESTNET_PROJECT=<name>`, its
-  own ports); a second project starts its own stagenet node. This was not tried. The automated drill on
-  a private chain exists: `npm run drill:recovery`.
+- **Recovery drill**: next section.
+
+## The recovery drill
+
+`npm run testnet:drill` walks you through `signer/RUNBOOK.md` section 9 on this PC: one machine is
+"lost", the other one and the OLD paper move all XMR to a NEW vault and move the bridge to the new keys.
+Run it in PowerShell or Windows Terminal, with the old paper, a pen and fresh paper. It stops with
+**YOUR TURN** when you must wait (the bridge's waiting time, confirmations); run it again and it goes on
+where it stopped. `-- --lost b` loses machine B instead of A (default A).
+
+1. **Before.** It prints the old vault's balance and the bridge's vault keys and signers.
+2. **Pause** from the surviving machine alone.
+3. **Stop** the lost machine (its volumes are kept) and the surviving machine's signer (its vault daemon
+   stays up). It checks that no payout is open.
+4. **New ceremony** for the new vault: machines A2 and B2 (new vault daemons `vault-a2`, `vault-b2`, new
+   stores) and the temporary machine C. You write down the NEW 24 words and prove them, as in the first
+   ceremony. A2 and B2 use the signer keys of A and B: nothing is really lost on one PC. (After a real
+   loss the replacement machine gets a new key.)
+5. **Restore the OLD key C**: you type the OLD words; they go into `vault-r`, a temporary vault daemon.
+   Its data is on a Docker volume, not in memory: the daemon loads a restored key only when it starts
+   again, and a restart empties memory. The drill deletes that volume right after the sweep.
+6. **Sweep** (`oxmr-signer recover sweep`): the surviving machine and the restored old key C send
+   everything to the new vault in one transaction.
+7. **Old vault empty**: once the sweep is in a block, the same sweep again must find nothing. `vault-r`
+   and its volume are removed.
+8. **New vault keys on the bridge**: you type the OLD words once more; the surviving machine and the old
+   key C propose them. After `ADMIN_DELAY` (1 hour) the drill executes the proposal.
+9. **New signer set** (A, B and the NEW key C): the same, once more with the OLD words.
+10. **A2 and B2 start** on the bridge (`phase: run`).
+11. **Count the sweep** on A2 and B2 (`admin ledger-fund`), once it is 30 blocks deep (about an hour).
+12. **Replace the fee**: if the new vault holds less than the bridge owes (by the sweep fee), it asks you
+    to send that much stagenet XMR to the new vault's address, then
+    `npm run testnet:drill -- --top-up <txid>`.
+13. **Unpause** with a proposal of the new set (A2 proposes, B2 approves); after `ADMIN_DELAY` it is
+    executed.
+14. **After.** It prints the old vault (empty), the new vault's balance and the bridge's new keys and
+    signers next to the "before" values.
+
+Afterwards the testnet runs on A2 and B2: `testnet:up` and `testnet:status` use them, and `signer-a2`
+serves the read API on `127.0.0.1:7111`. The old paper is worth nothing on the bridge any more; keep it
+and the old volumes until nothing arrives at the old vault. A second drill needs a fresh testnet
+(`down -- --wipe`). If the new ceremony is interrupted before its paper is proven:
+`npm run testnet:drill -- --reset-new-vault`, then run the drill again.
+
+`npm run testnet:restore-c` does step 5 alone (into `vault-r`) for a manual drill. The automated drill
+on a private chain is `npm run drill:recovery`.
 
 ## What is deliberately weaker than mainnet
 
@@ -191,19 +236,18 @@ compose file before the first start.
 
 ## Known limits (found while building this)
 
-- **The web app reads event history from block 0** (`web/src/chain/read.ts`; `web/README.md` says so).
-  Many RPC providers refuse such a wide `eth_getLogs` on a public chain. The Bridge, Stats, Vote and
-  swap pages may then show no history. Not changed here: it needs a start block in `config.json` and
-  chunked reads in the app.
-- **Log ranges.** The signers read bridge events in chunks of 2,000 blocks and the keeper in chunks of
-  5,000, starting at the block just before the deployment (the driver records it and sets
-  `BRIDGE_DEPLOY_BLOCK` and `START_BLOCK`). An RPC plan that allows fewer blocks per request will fail.
+- **Log ranges.** The web app reads event history from the deployment's first block (`chain.startBlock`
+  in `config.json`) in windows of 2,000 blocks, and halves a window the RPC refuses as too large. The
+  deployer's read-back does the same. The signers read bridge events in chunks of 2,000 blocks and the
+  keeper in chunks of 5,000, starting at the block just before the deployment (the driver records it
+  and sets `BRIDGE_DEPLOY_BLOCK` and `START_BLOCK`); they do not shrink a window, so an RPC plan that
+  allows fewer blocks per request fails for them.
 - **Ethereum rule changes.** A local Anvil that is told to use chain id 11155111 picks the rules of the
   "Amsterdam" upgrade by default; under those rules the bridge deployment needs more than 30,000,000
   gas and fails. Under the "Osaka" rules it needs about 5.9 million. Which rules Sepolia runs on the
   day of the start must be checked; if it is Amsterdam, the deployment fails as it is.
-- **A paused bridge stops the later deployment phases.** Every phase ends with a read-back that expects the
-  bridge not to be paused; while it is paused the phase deploys and then ends with an error.
+- **A paused bridge** no longer stops the later deployment phases: their read-back prints a `NOTE` that
+  the bridge is paused and passes (a pause is a normal state; `contracts/deploy/README.md`).
 - A and B read the deployment record from one shared volume. On two servers the file is copied.
 
 ## The dry run (how this was tested without the public networks)
@@ -214,11 +258,29 @@ stagenet. Everything else is the testnet file and the driver unchanged. It runs 
 name, with its own settings file and wallets folder (`TESTNET_PROJECT`, `TESTNET_ENV_FILE`,
 `TESTNET_WALLETS_DIR`, `TESTNET_COMPOSE_OVERRIDE`). Never use it with real keys.
 
-Run this way, with the Node.js signer and keeper: the ceremony through a real pseudo-terminal (a wrong
-phrase refused, the right one accepted, machine C removed, no word of the phrase in any container log,
-volume or file), every step of `up` to "The testnet is up" with all five deployment phases, `verify`,
-`tokens`, `restore-c`, `down` and both wipes. Two things in that run were NOT real: the pools were
-filled with OXMR minted on Anvil without a deposit (so the override also lengthens the signers' solvency
-grace time), and no deposit or withdrawal was made. Not run at all: anything on Sepolia or with stagenet
-coins, a full stagenet sync (a real node was started and stopped at 4%), the ceremony in a Windows
-terminal, the web app in a browser, the recovery drill beyond `restore-c`.
+Run with the Rust signer and keeper (2026-11-28 UTC). The dry-run keys were made by a copy of
+`testnet/wallets/generate.sh` in a scratch folder.
+
+- The ceremony through a real pseudo-terminal: a wrong phrase refused, the right one proven, machine C
+  removed, no run of three words of the phrase in any container log, volume or file. Key C's address
+  came from `oxmr-signer recover address` in a one-shot container of machine C.
+- Every step of `up` to "The testnet is up" with all five deployment phases, each with its read-back;
+  both signers in `phase: run`, the keeper healthy; `command -v node` finds nothing in signer-a,
+  signer-b and the keeper; machine B has no host port; no `KEY=0x...` in any container's environment.
+- The deployer's `verify` with the bridge paused (`oxmr-signer admin pause`): `NOTE: the bridge is
+  PAUSED`, 206/206 checks passed, exit code 0.
+- The whole recovery drill (`testnet:drill`, machine A lost) on a real deposit: 5 XMR sent from a
+  regtest wallet to a deposit address and minted as 5 OXMR by the signers; then the new ceremony, the
+  restore of the old key C, the sweep (5 XMR swept, fee 0.0018084 XMR), a second sweep that found
+  nothing, the new vault keys and the new signer set on the bridge (epoch 1 to 2) after `ADMIN_DELAY`,
+  A2 and B2 in `phase: run`, the sweep counted on both, the fee replaced with `--top-up`, the unpause
+  by the new set, and `up` and `status` afterwards on A2 and B2. Neither phrase was in any container
+  log, volume or file.
+
+Not real in that run: in the first dry run the pools were filled with OXMR minted on Anvil without a
+deposit (so the override lengthens the signers' solvency grace time); `ADMIN_DELAY` was 120 seconds;
+blocks were mined on demand. Not run at all: anything on Sepolia or with stagenet coins, a full stagenet
+sync (a real node was started and stopped at 4%), the ceremony and the drill in a Windows terminal (a
+Linux pseudo-terminal was used), the web app in a browser on this stack, a withdrawal, and a deposit to
+the new vault after the drill.
+

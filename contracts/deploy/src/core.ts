@@ -78,7 +78,9 @@ export async function deployCore(ctx: Ctx): Promise<CoreResult> {
   const vaultViewPriv = cfg.vaultViewPriv;
   if (vaultViewPriv === null) throw new Error('vault view key not resolved');
   const pairCreator = resolvePairCreator(ctx);
-  ctx.log('start', { chainId: ctx.chainId, deployer, testTokens: cfg.deployTestTokens, pairCreator });
+  // No event of the contracts below can be older than this block: readers of event history start here.
+  const deployBlock = await ctx.pub.getBlockNumber({ cacheTime: 0 });
+  ctx.log('start', { chainId: ctx.chainId, deployer, testTokens: cfg.deployTestTokens, pairCreator, deployBlock: deployBlock.toString() });
 
   // 1. Tokens.
   const tokens: Partial<Record<TokenSymbol, Address>> = { ...cfg.tokens };
@@ -133,6 +135,7 @@ export async function deployCore(ctx: Ctx): Promise<CoreResult> {
     chainId: ctx.chainId,
     adminDelay: Number(cfg.adminDelay),
     recoveryDelay: Number(cfg.recoveryDelay),
+    deployBlock: Number(deployBlock),
     bridge,
     oxmr,
     factory,

@@ -19,6 +19,7 @@
     "testnet:ceremony": "node infra/scripts/testnet.mjs ceremony",
     "testnet:tokens": "node infra/scripts/testnet.mjs tokens",
     "testnet:restore-c": "node infra/scripts/testnet.mjs restore-c",
+    "testnet:drill": "node infra/scripts/testnet.mjs drill",
     "testnet:status": "node infra/scripts/testnet.mjs status",
     "testnet:logs": "node infra/scripts/testnet.mjs logs",
     "testnet:compose": "node infra/scripts/testnet.mjs compose",

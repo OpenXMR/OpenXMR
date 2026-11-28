@@ -14,7 +14,14 @@ export interface ChainConfig {
   rpcUrl: string
   explorerUrl: string | null
   nativeSymbol: string
+  /** First block of the event history (the deployment's first block). Optional in the file; default 0. */
+  startBlock: number
+  /** Most blocks per `eth_getLogs` request. Optional in the file; default {@link DEFAULT_LOG_CHUNK}. */
+  logChunk: number
 }
+
+/** Blocks per `eth_getLogs` when config.json names no `chain.logChunk`. */
+export const DEFAULT_LOG_CHUNK = 2000
 
 export interface TokenConfig {
   symbol: string
@@ -109,7 +116,7 @@ export function parseConfig(input: unknown): AppConfig {
 
   // chain
   const chainIn = input.chain
-  let chain: ChainConfig = { id: 0, name: '', rpcUrl: '', explorerUrl: null, nativeSymbol: 'ETH' }
+  let chain: ChainConfig = { id: 0, name: '', rpcUrl: '', explorerUrl: null, nativeSymbol: 'ETH', startBlock: 0, logChunk: DEFAULT_LOG_CHUNK }
   if (!isObject(chainIn)) bad('chain: missing or not an object')
   else {
     if (!isUint(chainIn.id) || chainIn.id === 0) bad('chain.id: must be a positive integer')
@@ -119,12 +126,16 @@ export function parseConfig(input: unknown): AppConfig {
       bad('chain.explorerUrl: must be an http(s) URL or null')
     }
     if (!isNonEmptyString(chainIn.nativeSymbol)) bad('chain.nativeSymbol: must be a non-empty string')
+    if (chainIn.startBlock !== undefined && !isUint(chainIn.startBlock)) bad('chain.startBlock: must be a block number (an integer >= 0)')
+    if (chainIn.logChunk !== undefined && (!isUint(chainIn.logChunk, 1_000_000) || chainIn.logChunk === 0)) bad('chain.logChunk: must be an integer from 1 to 1000000')
     chain = {
       id: Number(chainIn.id),
       name: String(chainIn.name),
       rpcUrl: String(chainIn.rpcUrl),
       explorerUrl: typeof chainIn.explorerUrl === 'string' ? chainIn.explorerUrl.replace(/\/+$/, '') : null,
       nativeSymbol: String(chainIn.nativeSymbol),
+      startBlock: isUint(chainIn.startBlock) ? chainIn.startBlock : 0,
+      logChunk: isUint(chainIn.logChunk, 1_000_000) && chainIn.logChunk > 0 ? chainIn.logChunk : DEFAULT_LOG_CHUNK,
     }
   }
 

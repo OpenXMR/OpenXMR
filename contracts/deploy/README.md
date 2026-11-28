@@ -139,9 +139,9 @@ Optional (defaults in brackets):
   `LEND_RATE_AT_FULL` [1e18], `LEND_LLTV` [0.667e18], `LEND_BORROW_LTV` [0.5e18].
 - config.json: `CHAIN_NAME`, `PUBLIC_RPC_URL` [RPC_URL], `EXPLORER_URL`, `NATIVE_SYMBOL`, `SIGNER_APIS`,
   `DEVNET_TOOLS_URL` (absent means `devnet: null`), `DEVNET_TEST_KEYS`, `MONERO_CONFIRMATIONS` [10, or 32 on Monero
-  mainnet].
+  mainnet], `WEB_LOG_CHUNK` (most blocks per `eth_getLogs` of the app, written as `chain.logChunk`) [the app's 2000].
 - `CONTRACTS_DIR` [`..`]; `ALLOW_REDEPLOY=1` (an existing `deployments/<chainId>.json` otherwise stops phase 1);
-  `EXPECTED_CHAIN_ID`; `VERIFY_FROM_BLOCK` (start of the role-history scan).
+  `EXPECTED_CHAIN_ID`; `VERIFY_FROM_BLOCK` (start of the role-history scan) [`deployBlock`, else 0].
 
 The treasury, the stablecoin guardian and every signer must differ from the deployer.
 
@@ -150,7 +150,7 @@ The treasury, the stablecoin guardian and every signer must differ from the depl
 ### `deployments/<chainId>.json`
 
 ```json
-{ "chainId": 31337, "adminDelay": 600, "recoveryDelay": 1200,
+{ "chainId": 31337, "adminDelay": 600, "recoveryDelay": 1200, "deployBlock": 0,
   "bridge": "0x…", "oxmr": "0x…", "factory": "0x…", "router": "0x…", "weth": "0x…",
   "limitOrders": "0x…", "depositSwapper": "0x…", "depositSwapKeeper": "0x…",
   "lpVotes": "0x…", "governor": "0x…", "timelock": "0x…", "timelockGuardian": "0x…",
@@ -167,6 +167,7 @@ The treasury, the stablecoin guardian and every signer must differ from the depl
 | Key | Phase | Meaning |
 |---|---|---|
 | `bridge oxmr factory router weth`, `tokens`, the five `OXMR/…` pairs, `adminDelay`, `recoveryDelay` | `deploy` | always present |
+| `deployBlock` | `deploy` | the block number read just before the first transaction of phase 1; no event of these contracts is older. Readers of event history start there (public RPCs refuse a log query from block 0). Absent in older files: read as 0 |
 | `limitOrders`, `depositSwapper` | `deploy-periphery` | `null` until then |
 | `depositSwapKeeper` | `deploy-periphery` | the keeper address the app names in new intents (`DEPOSIT_SWAP_KEEPER`); `null` when none |
 | `ousd`, `cdpEngine`, `psm`, `oracle` | `deploy-stable` | `null` until then; `oracle` can be set while the others are still `null` (oracle pending) |
@@ -185,7 +186,8 @@ A file written before the phases were split (without the new keys) still loads: 
 As SPEC 5.5, with every later-phase contract key `null` until its phase has run, and these additions:
 
 ```json
-{ "contracts": { "…": "…", "timelockGuardian": "0x…", "depositSwapKeeper": "0x…",
+{ "chain": { "…": "…", "startBlock": 7100000, "logChunk": 2000 },
+  "contracts": { "…": "…", "timelockGuardian": "0x…", "depositSwapKeeper": "0x…",
                  "morpho": "0x…", "lendIrm": "0x…", "lendRouter": "0x…", "lendLens": "0x…" },
   "pools": [ { "tokenA": "OUSD", "tokenB": "DAI", "pair": "0x…" } ],
   "depositSwap": { "keeper": "0x…" },
@@ -196,6 +198,7 @@ As SPEC 5.5, with every later-phase contract key `null` until its phase has run,
 
 | Key | Meaning |
 |---|---|
+| `chain.startBlock` | the first block of event history: `deployBlock` (0 when unknown). The app reads events from here in windows of `chain.logChunk` blocks (optional, written only with `WEB_LOG_CHUNK`; the app's default is 2000, and a window the RPC refuses as too large is read again in halves) |
 | `pools` | pools that do not contain OXMR (the app finds OXMR pools through the factory); token symbols as in `tokens`; `[]` when there is none |
 | `depositSwap` | `null` without a deposit swapper; otherwise `keeper` is the address the app names in new intents, or `null` |
 | `lend` | `null` without the lending market; otherwise the only market ids the app may show, with the loan token's symbol and the market's oracle adapter |
@@ -210,10 +213,15 @@ signers, threshold, epoch, network, vault keys, limits, pause; OXMR; factory `fe
 (the timelock once governance is deployed; `PAIR_CREATOR` before); the router's embedded pair init-code hash; every
 launch pair's tokens and `factory`, and OUSD/DAI when it exists.
 
+**A paused bridge.** Right after phase 1 the bridge must not be paused (it was deployed a moment ago). In every later
+phase and in `verify` a paused bridge is a normal state of a running bridge (a signer paused it on a solvency or veto
+alarm, or an operator did): the read-back prints a `NOTE: the bridge is PAUSED ...` line and does not fail for that
+reason; the phase's own contracts are checked as usual.
+
 Only for the phases that have run: LimitOrders and DepositSwapper immutables, the head start and the recorded keeper;
 LpVotes owner, pending owner, factory and the weight of each pair against the recorded numbers; governor parameters,
 quorum floor and proposal threshold against the recorded numbers; the timelock's roles both by `hasRole` and by
-replaying every `RoleGranted`/`RoleRevoked` event (proposer: the governor; cancellers: the governor and the guardian;
+replaying every `RoleGranted`/`RoleRevoked` event from `deployBlock` on, in windows of 2,000 blocks (proposer: the governor; cancellers: the governor and the guardian;
 the guardian holds no other role; nobody else holds any role; the deployer holds none; before `deploy-governance`: no
 proposer, the deployer still temporary admin); OUSD minters, engine and PSM owner/parameters/treasury/guardian, the
 oracle chain; Morpho's owner (the timelock), no fee recipient, the enabled rate model and LLTV, the rate model's

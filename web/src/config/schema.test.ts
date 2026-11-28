@@ -53,6 +53,16 @@ describe('parseConfig', () => {
     expect(contractAddress(config, 'oracle')).toBe(A(99))
   })
 
+  it('reads the start block and the log chunk of the event history, with defaults 0 and 2000', () => {
+    expect(parseConfig(valid()).chain).toMatchObject({ startBlock: 0, logChunk: 2000 })
+    const input = valid()
+    Object.assign(input.chain as object, { startBlock: 7_100_000, logChunk: 500 })
+    expect(parseConfig(input).chain).toMatchObject({ startBlock: 7_100_000, logChunk: 500 })
+    expect(problemsOf((c) => (c.chain.startBlock = -1))).toEqual(['chain.startBlock: must be a block number (an integer >= 0)'])
+    expect(problemsOf((c) => (c.chain.startBlock = '5'))).toEqual(['chain.startBlock: must be a block number (an integer >= 0)'])
+    expect(problemsOf((c) => (c.chain.logChunk = 0))).toEqual(['chain.logChunk: must be an integer from 1 to 1000000'])
+  })
+
   it('reads the deposit-swap keeper, and treats a missing section or keeper as none', () => {
     expect(parseConfig(valid()).depositSwap).toEqual({ keeper: null })
     const input = valid()

@@ -7,8 +7,10 @@ Nothing here is hardened for a public network (see "For production").
 
 **The public testnet on one PC** (Sepolia + Monero stagenet, SPEC D30) is a separate stack:
 `docker-compose.testnet.yml`, `scripts/testnet.mjs` (`npm run testnet:*`), `testnet.env.example`. Guide:
-`docs/testnet-one-pc.md`. `docker-compose.testnet.dryrun.yml` is an override for testing that stack
-against local stand-ins only. The rest of this file is about the devnet.
+`docs/testnet-one-pc.md`. It always runs the Rust signer (`oxmr-signer`) and the Rust keeper (`oxmr-keeper`):
+no Node.js on machines A and B; operator commands there are `oxmr-signer admin ...` (`signer/RUNBOOK.md`).
+`docker-compose.testnet.dryrun.yml` is an override for testing that stack against local stand-ins only. The
+rest of this file is about the devnet.
 
 ## Up and down
 

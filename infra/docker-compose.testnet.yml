@@ -1,6 +1,7 @@
 # OPEN XMR PriFi public testnet on ONE PC (SPEC D30): Sepolia + Monero stagenet.
 #
 # Machine A = signer-a, vault-a, keeper, web.   Machine B = signer-b, vault-b.
+# Signer and keeper are the Rust binaries (oxmr-signer, oxmr-keeper; SPEC D31): no Node.js on A or B.
 # Machine C = signer-c, vault-c: profile "ceremony", data in memory (tmpfs), started only for the key
 # ceremony and for a recovery drill, removed right after. Key C lives on paper.
 # One shared `monerod --stagenet`. No WireGuard, no Anvil, no faucet, no miner, no test keys.
@@ -49,14 +50,20 @@ x-vault-env: &vault-env
   VAULT_MONEROD_URL: http://monerod:38081
   VAULT_NETWORK: stagenet
 
-# The signer. SPEC D31: it becomes a Rust binary. To swap it, change `image` and `build` HERE (one place).
+# The signer: the Rust binary `oxmr-signer` (signer-rs/, SPEC D31). One binary, no Node.js, user uid 10001.
 x-signer: &signer
-  image: xmrdex/signer:${TESTNET_IMAGE_TAG:-testnet}
+  image: xmrdex/signer-rs:${TESTNET_IMAGE_TAG:-testnet}
   build:
-    context: ..
-    dockerfile: signer/Dockerfile
+    context: ../signer-rs
   restart: unless-stopped
   logging: *logging
+  healthcheck:
+    test: ["CMD", "oxmr-signer", "healthcheck"]
+    interval: 15s
+    timeout: 6s
+    retries: 4
+    start_period: 30s
+    start_interval: 2s
 
 # Same on every signer. Everything not listed keeps the signer's own default, which is the value for a
 # real network: deposit depth 10 / 30 (D14), payout depth = deposit depth, slot 120 s, EVM depth 12.
@@ -143,14 +150,21 @@ services:
       - ${TESTNET_WALLETS_DIR:-../testnet/wallets}/signer-a.key:/run/keys/signer.key:ro
     networks: [machine-a, link]
 
-  # Limit orders, deposit-swap intents, TWAP updates. SPEC D31: becomes a Rust binary; swap `image`
-  # and `build` here. ORACLE is switched on by the driver once the stablecoin phase made the oracle.
+  # Limit orders, deposit-swap intents, TWAP updates: the Rust binary `oxmr-keeper` (keeper-rs/, SPEC D31),
+  # no Node.js. ORACLE is switched on by the driver once the stablecoin phase made the oracle.
   keeper:
-    image: xmrdex/keeper:${TESTNET_IMAGE_TAG:-testnet}
+    image: xmrdex/keeper-rs:${TESTNET_IMAGE_TAG:-testnet}
     build:
-      context: ../keeper
+      context: ../keeper-rs
     restart: unless-stopped
     logging: *logging
+    healthcheck:
+      test: ["CMD", "oxmr-keeper", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     environment:
       RPC_URL: ${SEPOLIA_RPC_URL:-}
       KEEPER_KEY_FILE: /run/keys/keeper.key
@@ -249,15 +263,99 @@ services:
     depends_on:
       monerod: { condition: service_healthy }
       vault-c: { condition: service_healthy }
-    tmpfs: ["/data:uid=1000,gid=1000,mode=0700"]
+    tmpfs: ["/data:uid=10001,gid=10001,mode=0700"]     # the signer image's user
     # signer-c.key only identifies this temporary machine during the ceremony. It is never a bridge signer.
     volumes:
       - ${TESTNET_WALLETS_DIR:-../testnet/wallets}/signer-c.key:/run/keys/signer.key:ro
     networks: [machine-c, link]
 
+  # ---- Recovery drill (profile "drill"; npm run testnet:drill, signer/RUNBOOK.md section 9) -----
+  # A NEW vault next to the old one: machines A2 and B2 with their own vault daemons and stores. The old
+  # volumes (vault-a, vault-b, signer-a-data, signer-b-data) are kept. A2 and B2 use the signer keys of A
+  # and B (nothing is really lost on one PC; after a real loss the replacement machine gets a new key).
+  # The new ceremony's temporary machine is vault-c / signer-c above. After the drill A2 and B2 are the
+  # machines in service and "testnet:up" starts them instead of A and B.
+  vault-a2:
+    <<: *vault
+    profiles: ["drill"]
+    environment:
+      <<: *vault-env
+      VAULT_API_TOKEN: ${VAULT_A2_API_TOKEN:-}
+    volumes: ["vault-a2:/data"]
+    networks: [machine-a]
+  signer-a2:
+    <<: *signer
+    profiles: ["drill"]
+    environment:
+      <<: *signer-env
+      PEERS: ${SIGNER_A2_PEERS:-}
+      OFFLINE_SIGNERS: ${DRILL_OFFLINE_SIGNERS:-}   # set by the driver: the NEW key C (during the ceremony: machine C)
+      DEPLOYMENTS_FILE: ${DRILL_DEPLOYMENTS_FILE:-/deployments/deployments/${EVM_CHAIN_ID:-11155111}.json}
+      EVM_RPC_URL: ${SEPOLIA_RPC_URL:-}
+      RELAYER_ENABLED: "true"
+      VAULT_URL: http://vault-a2:7400
+      VAULT_API_TOKEN: ${VAULT_A2_API_TOKEN:-}
+    depends_on:
+      monerod: { condition: service_healthy }
+      vault-a2: { condition: service_healthy }
+    # the same host port as signer-a: only one of the two runs at a time
+    ports: ["127.0.0.1:${TESTNET_PORT_SIGNER_A:-7111}:7100"]
+    volumes:
+      - signer-a2-data:/data
+      - deployments:/deployments:ro
+      - ${TESTNET_WALLETS_DIR:-../testnet/wallets}/signer-a.key:/run/keys/signer.key:ro
+    networks: [machine-a, link]
+  vault-b2:
+    <<: *vault
+    profiles: ["drill"]
+    environment:
+      <<: *vault-env
+      VAULT_API_TOKEN: ${VAULT_B2_API_TOKEN:-}
+    volumes: ["vault-b2:/data"]
+    networks: [machine-b]
+  signer-b2:
+    <<: *signer
+    profiles: ["drill"]
+    environment:
+      <<: *signer-env
+      PEERS: ${SIGNER_B2_PEERS:-}
+      OFFLINE_SIGNERS: ${DRILL_OFFLINE_SIGNERS:-}
+      DEPLOYMENTS_FILE: ${DRILL_DEPLOYMENTS_FILE:-/deployments/deployments/${EVM_CHAIN_ID:-11155111}.json}
+      EVM_RPC_URL: ${SEPOLIA_RPC_URL_B:-}
+      RELAYER_ENABLED: "false"
+      VAULT_URL: http://vault-b2:7400
+      VAULT_API_TOKEN: ${VAULT_B2_API_TOKEN:-}
+    depends_on:
+      monerod: { condition: service_healthy }
+      vault-b2: { condition: service_healthy }
+    volumes:
+      - signer-b2-data:/data
+      - deployments:/deployments:ro
+      - ${TESTNET_WALLETS_DIR:-../testnet/wallets}/signer-b.key:/run/keys/signer.key:ro
+    networks: [machine-b, link]
+  # The OLD key C restored from the paper (RUNBOOK 9, step 4), with a random token for this drill only.
+  # It joins machine A's and machine B's networks so that the surviving machine can sweep with it.
+  # Container and volume are removed by the driver after the sweep.
+  vault-r:
+    <<: *vault
+    profiles: ["drill"]
+    restart: "no"
+    environment:
+      <<: *vault-env
+      VAULT_API_TOKEN: ${VAULT_R_API_TOKEN:-}
+      VAULT_SCAN_FROM: ${VAULT_R_SCAN_FROM:-}
+    # A volume, not a tmpfs mount: the daemon loads a restored key only when it starts again, and a restart
+    # empties a tmpfs (a tmpfs volume too). The driver deletes the volume right after the sweep.
+    volumes: ["vault-r:/data"]
+    networks: [machine-a, machine-b]
+
   # ---- Contract deployment: one-shot, run by the driver (profile "init") ----------------------
   # Runs on your PC like the deployer workstation of the checklist. Phases: deploy, deploy-periphery,
   # deploy-stable, deploy-governance, deploy-lend, verify (contracts/deploy/README.md).
+  # It is also the driver's setup helper (Node.js lives HERE, not on A or B): it asks monerod, the
+  # Ethereum endpoint and the read APIs of signer-a and signer-b. To reach signer-b, which has no host
+  # port, it joins the "link" network. It is a one-shot container on the operator's PC, never a service
+  # of machine A or B; on two servers this is the operator's workstation reaching B over the tunnel.
   deployer:
     profiles: ["init"]
     image: xmrdex/deployer:${TESTNET_IMAGE_TAG:-testnet}
@@ -310,7 +408,7 @@ services:
       - deployments:/out
       - ${TESTNET_WALLETS_DIR:-../testnet/wallets}/deployer.key:/run/keys/deployer.key:ro
       - ${TESTNET_WALLETS_DIR:-../testnet/wallets}/test-user.key:/run/keys/test-user.key:ro
-    networks: [machine-a]
+    networks: [machine-a, link]
 
 networks:
   link:
@@ -326,4 +424,9 @@ volumes:
   vault-b:
   signer-a-data:
   signer-b-data:
+  vault-a2:          # recovery drill: the new vault
+  vault-b2:
+  signer-a2-data:
+  signer-b2-data:
+  vault-r:           # the restored old key C during a drill; deleted right after the sweep
   deployments:

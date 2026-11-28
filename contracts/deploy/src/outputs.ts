@@ -60,7 +60,7 @@ export async function buildWebConfig(ctx: Ctx, d: DeploymentFile): Promise<WebCo
     const m = await tokenMeta(ctx, e.address, e.key);
     tokens.push({ symbol: m.symbol, name: m.name, address: e.address, decimals: m.decimals, freezable: e.freezable, role: e.role });
   }
-  const { chainId: _chainId, adminDelay: _a, recoveryDelay: _r, tokens: _t, pairs: _p, gov: _g, lendMarkets: _l, ...contracts } = d;
+  const { chainId: _chainId, adminDelay: _a, recoveryDelay: _r, deployBlock: _b, tokens: _t, pairs: _p, gov: _g, lendMarkets: _l, ...contracts } = d;
   const symbolOf = (address: Address): string => tokens.find((t) => t.address.toLowerCase() === address.toLowerCase())?.symbol ?? '';
   // Pools without OXMR: the app finds OXMR pools through the factory, these it has to be told about.
   const pools: WebPool[] = [];
@@ -75,7 +75,16 @@ export async function buildWebConfig(ctx: Ctx, d: DeploymentFile): Promise<WebCo
     lend = { markets };
   }
   const cfg: WebConfig = {
-    chain: { id: d.chainId, name: w.chainName, rpcUrl: w.publicRpcUrl, explorerUrl: w.explorerUrl, nativeSymbol: w.nativeSymbol },
+    chain: {
+      id: d.chainId,
+      name: w.chainName,
+      rpcUrl: w.publicRpcUrl,
+      explorerUrl: w.explorerUrl,
+      nativeSymbol: w.nativeSymbol,
+      // the app reads event history from here on, in chunks (public RPCs refuse a log query from block 0)
+      startBlock: d.deployBlock ?? 0,
+      ...(w.logChunk !== null ? { logChunk: w.logChunk } : {}),
+    },
     monero: { network: ctx.cfg.moneroNetwork, confirmations: w.moneroConfirmations },
     contracts,
     tokens,

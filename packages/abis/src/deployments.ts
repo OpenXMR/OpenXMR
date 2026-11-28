@@ -61,8 +61,13 @@ export interface GovParams {
   bootstrapUnits: string;
 }
 
-/** adminDelay / recoveryDelay (seconds) are the bridge's immutable delays; written by the deployer for consumers. */
-export type Deployments = { chainId: number; adminDelay?: number; recoveryDelay?: number } & Record<Phase1Key, Address> &
+/**
+ * adminDelay / recoveryDelay (seconds) are the bridge's immutable delays; written by the deployer for consumers.
+ * deployBlock: the block number read just before the first transaction of phase 1. No event of these contracts is
+ * older, so readers of event history start there instead of block 0 (public RPCs refuse a log query from 0).
+ * Absent in files written before it existed: readers then start at 0.
+ */
+export type Deployments = { chainId: number; adminDelay?: number; recoveryDelay?: number; deployBlock?: number } & Record<Phase1Key, Address> &
   Record<OptionalKey, Address | null> & {
     tokens: Record<(typeof TOKEN_KEYS)[number], Address>;
     pairs: Record<(typeof PAIR_KEYS)[number], Address> & Partial<Record<(typeof OPTIONAL_PAIR_KEYS)[number], Address>>;
@@ -95,7 +100,11 @@ export interface WebLendMarket {
 }
 
 export interface WebConfig {
-  chain: { id: number; name: string; rpcUrl: string; explorerUrl: string | null; nativeSymbol: string };
+  /**
+   * startBlock: the first block the app reads event history from (the deployment's `deployBlock`; 0 when unknown).
+   * logChunk: the most blocks the app asks for in one `eth_getLogs` (optional; the app's default is 2,000).
+   */
+  chain: { id: number; name: string; rpcUrl: string; explorerUrl: string | null; nativeSymbol: string; startBlock?: number; logChunk?: number };
   monero: { network: 0 | 1 | 2; confirmations: number };
   contracts: Record<Phase1Key, Address> & Record<OptionalKey, Address | null>;
   tokens: WebToken[];
@@ -197,6 +206,7 @@ export function parseDeployments(input: unknown): Deployments {
   const out: Record<string, unknown> = { chainId: r.int(o.chainId, 'chainId', 1) };
   if (o.adminDelay !== undefined) out.adminDelay = r.int(o.adminDelay, 'adminDelay', 1);
   if (o.recoveryDelay !== undefined) out.recoveryDelay = r.int(o.recoveryDelay, 'recoveryDelay', 1);
+  if (o.deployBlock !== undefined) out.deployBlock = r.int(o.deployBlock, 'deployBlock');
   for (const k of PHASE1_CONTRACT_KEYS) out[k] = r.address(o[k], k);
   for (const k of OPTIONAL_CONTRACT_KEYS) out[k] = r.optAddress(o[k], k);
   const tokens = r.obj(o.tokens, 'tokens');
@@ -280,6 +290,8 @@ export function parseWebConfig(input: unknown): WebConfig {
       rpcUrl: r.str(chain.rpcUrl, 'chain.rpcUrl'),
       explorerUrl: chain.explorerUrl === null ? null : r.str(chain.explorerUrl, 'chain.explorerUrl'),
       nativeSymbol: r.str(chain.nativeSymbol, 'chain.nativeSymbol'),
+      ...(chain.startBlock !== undefined ? { startBlock: r.int(chain.startBlock, 'chain.startBlock') } : {}),
+      ...(chain.logChunk !== undefined ? { logChunk: r.int(chain.logChunk, 'chain.logChunk', 1) } : {}),
     },
     monero: { network: network as 0 | 1 | 2, confirmations: r.int(monero.confirmations, 'monero.confirmations', 1) },
     contracts: c as WebConfig['contracts'],
